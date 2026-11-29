@@ -271,4 +271,142 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
 
     return res.json({ ok: false, fallbackToLocal: true });
   });
+
+  app.post('/api/chat/meeting-notes', express.json({ limit: '512kb' }), deps.requireAuth, async (req, res) => {
+    const authReq = req as typeof req & { authUsername?: string };
+    const actorKey = `mnotes:${String(authReq.authUsername || req.ip || 'anon').toLowerCase()}`;
+    const now = Date.now();
+    const rl = rateLimits.get(actorKey);
+    if (!rl || now >= rl.resetAt) {
+      rateLimits.set(actorKey, { count: 1, resetAt: now + 60_000 });
+    } else if (rl.count >= 10) {
+      return res.status(429).json({ ok: false, error: 'Toplantı notu istek sınırı aşıldı.' });
+    } else {
+      rl.count += 1;
+    }
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      transcript?: unknown;
+      channelName?: unknown;
+      participants?: unknown;
+    };
+    const transcript = typeof body.transcript === 'string' ? body.transcript.trim().slice(0, 12_000) : '';
+    if (!transcript) {
+      return res.status(400).json({ ok: false, error: 'Döküm metni boş olamaz.' });
+    }
+    const channelName =
+      typeof body.channelName === 'string' && body.channelName.trim()
+        ? body.channelName.trim().slice(0, 64)
+        : 'Ses Odası';
+    const participants = Array.isArray(body.participants)
+      ? body.participants
+          .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+          .map((p) => p.trim().slice(0, 48))
+          .slice(0, 32)
+      : [];
+
+    const cfg = deps.getSystemConfig();
+    const provider = cfg.aiSummaryProvider || 'builtin';
+    const apiKey = (cfg.aiSummaryApiKey || '').trim();
+
+    if (apiKey && (provider === 'gemini' || provider === 'openai')) {
+      const prompt = [
+        `Aşağıdaki sesli toplantı / sohbet dökümünü (${channelName}) Türkçe olarak yapılandırılmış toplantı notuna dönüştür.`,
+        participants.length > 0 ? `Katılımcılar: ${participants.join(', ')}` : '',
+        'Şu Markdown başlıklarını kullan: ### 📋 Toplantı Özeti, ### 📌 Önemli Noktalar, ### ✅ Aksiyon Maddeleri',
+        `Döküm:\n${transcript}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      try {
+        let markdown = '';
+        if (provider === 'gemini') {
+          const model = encodeURIComponent((cfg.aiSummaryModel || 'gemini-2.0-flash').trim());
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: AbortSignal.timeout(10_000),
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.25 },
+              }),
+            }
+          );
+          if (resp.ok) {
+            const json: any = await resp.json();
+            markdown = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+          }
+        } else {
+          const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+            },
+            signal: AbortSignal.timeout(10_000),
+            body: JSON.stringify({
+              model: (cfg.aiSummaryModel || 'gpt-4o-mini').trim(),
+              temperature: 0.25,
+              messages: [{ role: 'user', content: prompt }],
+            }),
+          });
+          if (resp.ok) {
+            const json: any = await resp.json();
+            markdown = String(json?.choices?.[0]?.message?.content || '').trim();
+          }
+        }
+        if (markdown) {
+          return res.json({ ok: true, markdown: markdown.slice(0, 3800), usedAi: true });
+        }
+      } catch {
+        // Fallback smoothly to deterministic formatter
+      }
+    }
+
+    const fallbackMd = buildDeterministicMeetingNotes(transcript, channelName, participants);
+    return res.json({ ok: true, markdown: fallbackMd, usedAi: false });
+  });
+}
+
+export function buildDeterministicMeetingNotes(
+  transcript: string,
+  channelName = 'Ses Odası',
+  participants: string[] = []
+): string {
+  const sentences = transcript
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 6);
+
+  const actionRe = /\b(yap[ıi]lacak|yapal[ıi]m|edelim|haz[ıi]rla|g[öo]nder|kontrol et|karar|laz[ıi]m|gerekiyor|plan|todo|action|next)\b/i;
+  const actions: string[] = [];
+  const highlights: string[] = [];
+
+  for (const s of sentences) {
+    if (actionRe.test(s) && actions.length < 6) {
+      actions.push(`- [ ] ${s.slice(0, 220)}`);
+    } else if (highlights.length < 6) {
+      highlights.push(`- ${s.slice(0, 220)}`);
+    }
+  }
+
+  if (highlights.length === 0 && sentences.length > 0) {
+    highlights.push(...sentences.slice(0, 4).map((s) => `- ${s.slice(0, 220)}`));
+  }
+
+  const lines: string[] = [
+    `### 📋 ${channelName} — Toplantı Notları`,
+    participants.length > 0 ? `**Katılımcılar:** ${participants.join(', ')}` : '',
+    '',
+    '### 📌 Önemli Noktalar',
+    ...(highlights.length > 0 ? highlights : [`- ${transcript.slice(0, 240)}`]),
+    '',
+    '### ✅ Aksiyon Maddeleri',
+    ...(actions.length > 0 ? actions : ['- Belirgin bir görev ifadesi tespit edilmedi; gerekirse elle ekleyin.']),
+  ].filter((l) => l !== undefined);
+
+  return lines.join('\n').slice(0, 3800);
 }

@@ -1,5 +1,6 @@
 import type { Socket } from 'socket.io-client';
 import type { SpatialPoint } from '../utils/spatialAudioEngine';
+import type { VoiceFxPreset } from '../utils/voiceFxChain';
 import type {
   User,
   AvatarFrameId,
@@ -674,6 +675,18 @@ export interface SocketContextType {
   setNoiseAggressiveness: (val: number) => void;
   noiseProfile: NoiseDspProfile;
   setNoiseProfile: (profile: NoiseDspProfile) => void;
+  voiceFxPreset: VoiceFxPreset;
+  setVoiceFxPreset: (preset: VoiceFxPreset) => Promise<void>;
+  fetchChannelStreamThumbnails: (
+    channelId: string
+  ) => Promise<Array<{ userId: string; username: string; dataUrl: string; updatedAt: number }>>;
+  activeMeetingNotesBanner: {
+    channelId: string;
+    active: boolean;
+    startedBy: string;
+    startedAt: string;
+  } | null;
+  setMeetingNotesState: (channelId: string, active: boolean) => void;
   voiceE2eeEnabled: boolean;
   voiceE2eeFingerprint: string | null;
   setVoiceE2eeConfig: (enabled: boolean, passphrase: string) => Promise<void>;

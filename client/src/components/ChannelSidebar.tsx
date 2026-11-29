@@ -100,6 +100,14 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   const [dragOverChannelId, setDragOverChannelId] = useState<string | null>(null);
   const [channelMenu, setChannelMenu] = useState<{ channel: Channel; x: number; y: number } | null>(null);
   const [editingChannel, setEditingChannel] = useState<{ channel: Channel; bitrateKbps: number; userLimit: number } | null>(null);
+  const [hoveredStreamPreview, setHoveredStreamPreview] = useState<{
+    channelId: string;
+    channelName: string;
+    top: number;
+    left: number;
+    items: Array<{ userId: string; username: string; dataUrl: string; updatedAt: number }>;
+    loading: boolean;
+  } | null>(null);
   const [isCreateGroupDmOpen, setIsCreateGroupDmOpen] = useState(false);
   const [draggingChannelId, setDraggingChannelId] = useState<string | null>(null);
   const [dragOverChannelTargetId, setDragOverChannelTargetId] = useState<string | null>(null);
@@ -157,6 +165,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
     unreadDMByUser,
     updateUserActivity,
     openDiagnostics,
+    fetchChannelStreamThumbnails,
     unlockedChannelIds,
     unlockChannel,
     voicePasswordError,
@@ -183,6 +192,26 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   } = useSocket();
   const ping = useNetworkPing();
   const drafts = useChannelDrafts();
+
+  useEffect(() => {
+    const chId = hoveredStreamPreview?.channelId;
+    if (!chId) return;
+    let cancelled = false;
+    const refresh = () => {
+      void fetchChannelStreamThumbnails(chId).then((items) => {
+        if (cancelled) return;
+        setHoveredStreamPreview((prev) =>
+          prev && prev.channelId === chId ? { ...prev, items, loading: false } : prev
+        );
+      });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [hoveredStreamPreview?.channelId, fetchChannelStreamThumbnails]);
 
   const canManageChannels = Boolean(
     activeServer &&
@@ -643,6 +672,21 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
         className="space-y-1"
       >
         <div
+          onMouseEnter={(e) => {
+            if (!usersInChannel.some((u) => u.isScreenSharing)) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            setHoveredStreamPreview({
+              channelId: channel.id,
+              channelName: channel.name,
+              top: Math.max(12, Math.min(rect.top, window.innerHeight - 230)),
+              left: Math.min(rect.right + 10, window.innerWidth - 290),
+              items: [],
+              loading: true,
+            });
+          }}
+          onMouseLeave={() => {
+            setHoveredStreamPreview((prev) => (prev?.channelId === channel.id ? null : prev));
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -2264,6 +2308,43 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                 </button>
               </div>
             </div>
+          </div>,
+          document.body
+        )}
+      {hoveredStreamPreview &&
+        createPortal(
+          <div
+            style={{ top: hoveredStreamPreview.top, left: hoveredStreamPreview.left }}
+            className="fixed z-[9990] w-68 max-w-[272px] rounded-2xl border border-blue-400/35 bg-[#10131e]/96 backdrop-blur-2xl p-2.5 shadow-2xl pointer-events-none space-y-2 animate-fade-in"
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-bold text-white truncate">🔊 {hoveredStreamPreview.channelName}</span>
+              <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[9px] font-bold uppercase shrink-0">
+                CANLI ÖNİZLEME
+              </span>
+            </div>
+            {hoveredStreamPreview.items.length > 0 ? (
+              <div className="space-y-1.5">
+                {hoveredStreamPreview.items.slice(0, 2).map((item) => (
+                  <div key={item.userId} className="space-y-1">
+                    <img
+                      src={item.dataUrl}
+                      alt={`${item.username} yayını`}
+                      className="w-full aspect-video object-cover rounded-xl border border-white/10 bg-black"
+                    />
+                    <div className="text-[10px] text-white/70 truncate">
+                      📺 {item.username} ekran paylaşıyor
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="h-28 rounded-xl bg-black/50 border border-white/10 flex items-center justify-center text-[11px] text-white/55 text-center px-3">
+                {hoveredStreamPreview.loading
+                  ? 'Yayın karesi yükleniyor...'
+                  : 'Yayın önizleme karesi birkaç saniye içinde hazır olacak.'}
+              </div>
+            )}
           </div>,
           document.body
         )}

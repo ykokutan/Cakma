@@ -19,6 +19,8 @@ import { ScreenAnnotationOverlay } from './voice/ScreenAnnotationOverlay';
 import { LiveCaptionsOverlay } from './voice/LiveCaptionsOverlay';
 import { ClipTrimModal } from './voice/ClipTrimModal';
 import { SpatialAudioRadarPanel } from './voice/SpatialAudioRadarPanel';
+import { MeetingNotesModal } from './voice/MeetingNotesModal';
+import { VOICE_FX_PRESETS } from '../utils/voiceFxChain';
 import { requestAndroidPip, syncAndroidStreamWatchState } from '../utils/mobileVoiceBridge';
 import { InlineMarkdown } from './chat/MessageTextRenderer';
 import { uploadAttachmentFile } from '../utils/uploadAttachment';
@@ -552,6 +554,9 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
     spatialPositions,
     setPeerSpatialPosition,
     autoArrangeSpatialPositions,
+    voiceFxPreset,
+    setVoiceFxPreset,
+    activeMeetingNotesBanner,
     isPrioritySpeakerActive,
     prioritySpeakerUsername,
     togglePrioritySpeaker,
@@ -619,6 +624,8 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
   const [isWatchTogetherOpen, setIsWatchTogetherOpen] = useState(false);
   const [isSpatialAudioOpen, setIsSpatialAudioOpen] = useState(false);
   const [isSpatialRadarOpen, setIsSpatialRadarOpen] = useState(false);
+  const [isMeetingNotesOpen, setIsMeetingNotesOpen] = useState(false);
+  const [isVoiceFxOpen, setIsVoiceFxOpen] = useState(false);
   const [isGoLiveOpen, setIsGoLiveOpen] = useState(false);
   const [isMiniGamesOpen, setIsMiniGamesOpen] = useState(false);
   const [isActivitiesMenuOpen, setIsActivitiesMenuOpen] = useState(false);
@@ -1070,6 +1077,63 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
             <span>3B Sahne</span>
           </button>
 
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsVoiceFxOpen((prev) => !prev)}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full border transition-all text-xs font-medium shrink-0 ${
+                voiceFxPreset !== 'none'
+                  ? 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-300'
+                  : 'bg-white/5 border-white/10 hover:bg-white/10 text-white/80'
+              }`}
+              title="Gerçek Zamanlı Mikrofon Ses Efekti (Voice FX)"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{voiceFxPreset === 'none' ? 'Ses FX' : `FX: ${voiceFxPreset}`}</span>
+            </button>
+            {isVoiceFxOpen && (
+              <div className="absolute right-0 top-9 z-50 w-56 rounded-2xl bg-[#141722]/98 backdrop-blur-2xl border border-white/15 p-2 shadow-2xl space-y-1">
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-white/45">
+                  Mikrofon Ses Efektleri
+                </div>
+                {VOICE_FX_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      void setVoiceFxPreset(preset.id);
+                      setIsVoiceFxOpen(false);
+                    }}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs transition ${
+                      voiceFxPreset === preset.id
+                        ? 'bg-fuchsia-500/25 text-fuchsia-200 font-bold'
+                        : 'text-white/80 hover:bg-white/10'
+                    }`}
+                  >
+                    <div>{preset.label}</div>
+                    <div className="text-[10px] text-white/45">{preset.description}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {isConnected && (
+            <button
+              type="button"
+              onClick={() => setIsMeetingNotesOpen(true)}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full border transition-all text-xs font-medium shrink-0 ${
+                activeMeetingNotesBanner?.active && activeMeetingNotesBanner.channelId === activeChannel.id
+                  ? 'bg-rose-500/25 border-rose-400/60 text-rose-200 animate-pulse'
+                  : 'bg-white/5 border-white/10 hover:bg-white/10 text-white/80'
+              }`}
+              title="Ortak Onaylı Toplantı Notu Çıkarıcı"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Toplantı Notu</span>
+            </button>
+          )}
+
           {hasAnyScreenShare && (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-500/15 text-red-400 border border-red-500/30 text-[11px] font-medium">
               <Tv className="w-3.5 h-3.5 animate-pulse" />
@@ -1131,6 +1195,14 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
             ducked={audioDuckingEnabled && usersInRoom.some((u) => u.isSpeaking)}
             duckFactor={duckingLevelPercent / 100}
           />
+        </div>
+      )}
+
+      {/* Live Consented Meeting Notes Banner */}
+      {activeMeetingNotesBanner?.active && activeMeetingNotesBanner.channelId === activeChannel.id && (
+        <div className="px-4 py-2 bg-rose-500/15 border-b border-rose-400/30 flex items-center justify-center gap-2 text-xs font-semibold text-rose-200 shrink-0">
+          <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+          <span>🔴 @{activeMeetingNotesBanner.startedBy} bu odada ortak toplantı notu kaydı başlattı.</span>
         </div>
       )}
 
@@ -2072,6 +2144,14 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
       {isWhisperListsOpen && (
         <WhisperListsModal onClose={() => setIsWhisperListsOpen(false)} />
       )}
+
+      <MeetingNotesModal
+        isOpen={isMeetingNotesOpen}
+        onClose={() => setIsMeetingNotesOpen(false)}
+        channelId={activeChannel.id}
+        channelName={activeChannel.name}
+        participants={usersInRoom}
+      />
 
       {/* Voice User Right-Click Context Menu (Portal to body for exact cursor positioning) */}
       <VoiceUserContextMenu

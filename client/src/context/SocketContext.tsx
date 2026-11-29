@@ -40,6 +40,13 @@ import {
 import { getDirectScreenShareConstraints, pruneExpiredAnnotations } from '../utils/remoteAssistHelpers';
 import { buildPersistentDmChannelId, parseDmChannelParticipants } from '../utils/dmChannel';
 import { uploadAttachmentFile, uploadDataUrlAttachment } from '../utils/uploadAttachment';
+import { captureVideoStreamThumbnailDataUrl } from '../utils/streamThumbnailCapture';
+import {
+  buildVoiceFxGraph,
+  normalizeVoiceFxPreset,
+  type VoiceFxGraphHandle,
+  type VoiceFxPreset,
+} from '../utils/voiceFxChain';
 import { appToast } from '../utils/appDialogs';
 import type { MessageContextResponse, MessageSearchHit } from '../sharedContracts';
 import { useOfflineMessageQueue } from './hooks/useOfflineMessageQueue';
@@ -663,6 +670,19 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
   const noiseProfileRef = useRef<NoiseDspProfile>(noiseProfile);
   noiseProfileRef.current = noiseProfile;
+  const [voiceFxPreset, setVoiceFxPresetState] = useState<VoiceFxPreset>(() => {
+    const raw = typeof window !== 'undefined' ? localStorage.getItem('cakma_voice_fx_preset') : null;
+    return normalizeVoiceFxPreset(raw);
+  });
+  const voiceFxPresetRef = useRef<VoiceFxPreset>(voiceFxPreset);
+  voiceFxPresetRef.current = voiceFxPreset;
+  const voiceFxGraphRef = useRef<VoiceFxGraphHandle | null>(null);
+  const [activeMeetingNotesBanner, setActiveMeetingNotesBanner] = useState<{
+    channelId: string;
+    active: boolean;
+    startedBy: string;
+    startedAt: string;
+  } | null>(null);
   const [voiceE2eeEnabled, setVoiceE2eeEnabled] = useState(false);
   const [voiceE2eePassphrase, setVoiceE2eePassphrase] = useState('');
   const [voiceE2eeFingerprint, setVoiceE2eeFingerprint] = useState<string | null>(null);
@@ -1856,72 +1876,88 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         gainNodeRef.current = gainNode;
 
         const source = ctx.createMediaStreamSource(stream);
-        if (studioAudioDsp) {
-          const highPass = ctx.createBiquadFilter();
-          highPass.type = 'highpass';
-          highPass.frequency.value = 80;
-          highPass.Q.value = 0.707;
+        voiceFxGraphRef.current?.dispose();
+        voiceFxGraphRef.current = null;
+        const activeFx = voiceFxPresetRef.current;
 
-          const compressor = ctx.createDynamicsCompressor();
-          compressor.threshold.value = -24;
-          compressor.knee.value = 18;
-          compressor.ratio.value = 4;
-          compressor.attack.value = 0.003;
-          compressor.release.value = 0.15;
+        if (studioAudioDsp || activeFx !== 'none') {
+          let lastStage: AudioNode = source;
+          if (studioAudioDsp) {
+            const highPass = ctx.createBiquadFilter();
+            highPass.type = 'highpass';
+            highPass.frequency.value = 80;
+            highPass.Q.value = 0.707;
+
+            const compressor = ctx.createDynamicsCompressor();
+            compressor.threshold.value = -24;
+            compressor.knee.value = 18;
+            compressor.ratio.value = 4;
+            compressor.attack.value = 0.003;
+            compressor.release.value = 0.15;
+
+            source.connect(highPass);
+            lastStage = highPass;
+            if (aiNoiseSuppression && ctx.audioWorklet) {
+              try {
+                if (!noiseWorkletLoadedCtxRef.current.has(ctx)) {
+                  await ctx.audioWorklet.addModule('/noise-suppressor-worklet.js');
+                  noiseWorkletLoadedCtxRef.current.add(ctx);
+                }
+                const workletNode = new AudioWorkletNode(ctx, 'spectral-noise-suppressor');
+                const profileCfg = NOISE_DSP_PROFILE_CONFIGS[noiseProfile];
+                workletNode.port.postMessage({
+                  enabled: true,
+                  profile: noiseProfile,
+                  aggressiveness: noiseAggressiveness,
+                  minGainFloor: profileCfg.minGainFloor,
+                  speechBias: profileCfg.speechBias,
+                  hangoverFrames: profileCfg.hangoverFrames,
+                  highBandBoost: profileCfg.highBandBoost,
+                  voiceGateDb,
+                });
+                workletNode.port.onmessage = (ev) => {
+                  const msg = ev?.data;
+                  if (msg && msg.type === 'level') {
+                    const bands = msg.bandSuppression;
+                    setLiveAudioTelemetry({
+                      db: Number(msg.db) || -90,
+                      noiseFloorDb: Number(msg.noiseFloorDb) || -60,
+                      gateOpen: Boolean(msg.gateOpen),
+                      gainReductionDb: Number(msg.gainReductionDb) || 0,
+                      bandSuppression:
+                        bands &&
+                        typeof bands.low === 'number' &&
+                        typeof bands.mid === 'number' &&
+                        typeof bands.high === 'number'
+                          ? {
+                              low: Number(bands.low) || 0,
+                              mid: Number(bands.mid) || 0,
+                              high: Number(bands.high) || 0,
+                            }
+                          : undefined,
+                    });
+                  }
+                };
+                noiseWorkletNodeRef.current = workletNode;
+                lastStage.connect(workletNode);
+                lastStage = workletNode;
+              } catch (workletErr) {
+                console.warn('Spectral Noise Suppressor Worklet yüklenemedi, standart DSP ile devam ediliyor:', workletErr);
+              }
+            }
+            lastStage.connect(compressor);
+            lastStage = compressor;
+          }
+
+          if (activeFx !== 'none') {
+            const fxGraph = buildVoiceFxGraph(ctx, activeFx);
+            voiceFxGraphRef.current = fxGraph;
+            lastStage.connect(fxGraph.input);
+            lastStage = fxGraph.output;
+          }
 
           const dest = ctx.createMediaStreamDestination();
-          source.connect(highPass);
-          let lastStage: AudioNode = highPass;
-          if (aiNoiseSuppression && ctx.audioWorklet) {
-            try {
-              if (!noiseWorkletLoadedCtxRef.current.has(ctx)) {
-                await ctx.audioWorklet.addModule('/noise-suppressor-worklet.js');
-                noiseWorkletLoadedCtxRef.current.add(ctx);
-              }
-              const workletNode = new AudioWorkletNode(ctx, 'spectral-noise-suppressor');
-              const profileCfg = NOISE_DSP_PROFILE_CONFIGS[noiseProfile];
-              workletNode.port.postMessage({
-                enabled: true,
-                profile: noiseProfile,
-                aggressiveness: noiseAggressiveness,
-                minGainFloor: profileCfg.minGainFloor,
-                speechBias: profileCfg.speechBias,
-                hangoverFrames: profileCfg.hangoverFrames,
-                highBandBoost: profileCfg.highBandBoost,
-                voiceGateDb,
-              });
-              workletNode.port.onmessage = (ev) => {
-                const msg = ev?.data;
-                if (msg && msg.type === 'level') {
-                  const bands = msg.bandSuppression;
-                  setLiveAudioTelemetry({
-                    db: Number(msg.db) || -90,
-                    noiseFloorDb: Number(msg.noiseFloorDb) || -60,
-                    gateOpen: Boolean(msg.gateOpen),
-                    gainReductionDb: Number(msg.gainReductionDb) || 0,
-                    bandSuppression:
-                      bands &&
-                      typeof bands.low === 'number' &&
-                      typeof bands.mid === 'number' &&
-                      typeof bands.high === 'number'
-                        ? {
-                            low: Number(bands.low) || 0,
-                            mid: Number(bands.mid) || 0,
-                            high: Number(bands.high) || 0,
-                          }
-                        : undefined,
-                  });
-                }
-              };
-              noiseWorkletNodeRef.current = workletNode;
-              lastStage.connect(workletNode);
-              lastStage = workletNode;
-            } catch (workletErr) {
-              console.warn('Spectral Noise Suppressor Worklet yüklenemedi, standart DSP ile devam ediliyor:', workletErr);
-            }
-          }
-          lastStage.connect(compressor);
-          compressor.connect(gainNode);
+          lastStage.connect(gainNode);
           gainNode.connect(analyser);
           gainNode.connect(dest);
           if (dest.stream.getAudioTracks().length > 0) {
@@ -2059,6 +2095,52 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       noiseWorkletNodeRef.current?.port.postMessage({ voiceGateDb: clamped });
     } catch {}
   }, []);
+
+  const setVoiceFxPreset = useCallback(async (preset: VoiceFxPreset) => {
+    const normalized = normalizeVoiceFxPreset(preset);
+    voiceFxPresetRef.current = normalized;
+    setVoiceFxPresetState(normalized);
+    try { localStorage.setItem('cakma_voice_fx_preset', normalized); } catch {}
+    if (localStreamRef.current || connectedVoiceChannelId) {
+      await getLocalAudioStream(true);
+    }
+  }, [connectedVoiceChannelId]);
+
+  const fetchChannelStreamThumbnails = useCallback(
+    (channelId: string) => {
+      return new Promise<Array<{ userId: string; username: string; dataUrl: string; updatedAt: number }>>((resolve) => {
+        if (!socket || !socket.connected || !channelId) {
+          resolve([]);
+          return;
+        }
+        let settled = false;
+        const timer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          resolve([]);
+        }, 2500);
+        socket.emit(
+          'get_channel_stream_thumbnails',
+          { channelId },
+          (res?: { channelId?: string; items?: Array<{ userId: string; username: string; dataUrl: string; updatedAt: number }> }) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            resolve(Array.isArray(res?.items) ? res.items : []);
+          }
+        );
+      });
+    },
+    [socket]
+  );
+
+  const setMeetingNotesState = useCallback(
+    (channelId: string, active: boolean) => {
+      if (!socket || !socket.connected || !channelId) return;
+      socket.emit('voice_meeting_notes_state', { channelId, active });
+    },
+    [socket]
+  );
 
   const setNoiseAggressiveness = useCallback((val: number) => {
     const clamped = Math.max(0.2, Math.min(1.0, Math.round(val * 100) / 100));
@@ -2324,10 +2406,15 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
     }
+    if (voiceFxGraphRef.current) {
+      voiceFxGraphRef.current.dispose();
+      voiceFxGraphRef.current = null;
+    }
     if (audioContextRef.current) {
       audioContextRef.current.close().catch(() => {});
       audioContextRef.current = null;
     }
+    setActiveMeetingNotesBanner(null);
     setIsSpeaking(false);
   }, []);
 
@@ -2776,6 +2863,14 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         [readerUsername]: Math.max(prev[readerUsername] || 0, readTs)
       }));
     });
+
+    newSocket.on(
+      'voice_meeting_notes_banner',
+      (payload: { channelId: string; active: boolean; startedBy: string; startedAt: string }) => {
+        if (!payload?.channelId) return;
+        setActiveMeetingNotesBanner(payload.active ? payload : null);
+      }
+    );
 
     newSocket.on('gdm_read_receipt', ({ channelId, readerUsername, readAt }: { channelId: string; readerUsername: string; readAt: number | string }) => {
       if (!channelId || !readerUsername) return;
@@ -6223,7 +6318,39 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setScreenStream(null);
     setIsScreenSharing(false);
     socket?.emit('screen_share_status', { isSharing: false });
+    socket?.emit('clear_stream_thumbnail');
   };
+
+  useEffect(() => {
+    if (!socket || !socket.connected || !isScreenSharing || !screenStream || !connectedVoiceChannelId) {
+      return;
+    }
+    let cancelled = false;
+    const captureAndPublish = async () => {
+      if (cancelled || !socket.connected) return;
+      const dataUrl = await captureVideoStreamThumbnailDataUrl(screenStream, 320, 0.52);
+      if (!cancelled && dataUrl && socket.connected) {
+        socket.emit('publish_stream_thumbnail', {
+          channelId: connectedVoiceChannelId,
+          dataUrl,
+        });
+      }
+    };
+    const initTimer = window.setTimeout(() => {
+      void captureAndPublish();
+    }, 1200);
+    const intervalId = window.setInterval(() => {
+      void captureAndPublish();
+    }, 5000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(initTimer);
+      window.clearInterval(intervalId);
+      if (socket.connected) {
+        socket.emit('clear_stream_thumbnail');
+      }
+    };
+  }, [socket, isScreenSharing, screenStream, connectedVoiceChannelId]);
 
   const requestScreenShareQuality = useCallback((presenterUserId: string, quality: ViewerStreamQuality) => {
     if (!socket || !presenterUserId) return;
@@ -7694,6 +7821,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setNoiseAggressiveness,
       noiseProfile,
       setNoiseProfile,
+      voiceFxPreset,
+      setVoiceFxPreset,
+      activeMeetingNotesBanner,
+      setMeetingNotesState,
+      fetchChannelStreamThumbnails,
       voiceE2eeEnabled,
       voiceE2eeFingerprint,
       setVoiceE2eeConfig,
@@ -8134,6 +8266,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setNoiseAggressiveness,
       noiseProfile,
       setNoiseProfile,
+      voiceFxPreset,
+      setVoiceFxPreset,
+      activeMeetingNotesBanner,
+      setMeetingNotesState,
+      fetchChannelStreamThumbnails,
       voiceE2eeEnabled,
       voiceE2eeFingerprint,
       setVoiceE2eeConfig,
@@ -8378,6 +8515,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setNoiseAggressiveness,
       noiseProfile,
       setNoiseProfile,
+      voiceFxPreset,
+      setVoiceFxPreset,
+      activeMeetingNotesBanner,
+      setMeetingNotesState,
+      fetchChannelStreamThumbnails,
       voiceE2eeEnabled,
       voiceE2eeFingerprint,
       setVoiceE2eeConfig,
@@ -8445,6 +8587,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setNoiseAggressiveness,
       noiseProfile,
       setNoiseProfile,
+      voiceFxPreset,
+      setVoiceFxPreset,
+      activeMeetingNotesBanner,
+      setMeetingNotesState,
+      fetchChannelStreamThumbnails,
       voiceE2eeEnabled,
       voiceE2eeFingerprint,
       setVoiceE2eeConfig,

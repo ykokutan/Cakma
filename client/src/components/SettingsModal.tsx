@@ -18,6 +18,7 @@ import { AudioNoiseGatePanel } from './settings/AudioNoiseGatePanel';
 import { MicLoopbackTester } from './settings/MicLoopbackTester';
 import { isAutoPipEnabled, setAutoPipEnabled } from '../utils/mobileVoiceBridge';
 import { NOISE_DSP_PROFILE_CONFIGS, type NoiseDspProfile } from '../utils/noiseDspProfiles';
+import { VOICE_FX_PRESETS } from '../utils/voiceFxChain';
 import {
   MIC_ECHO_DELAY_OPTIONS,
   createMicEchoLoopback,
@@ -188,6 +189,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
     setGlobalLoudnessNormalize,
     noiseProfile,
     setNoiseProfile,
+    voiceFxPreset,
+    setVoiceFxPreset,
   } = useVoice();
   const micVolumeLevel = useMicVolumeLevel();
 
@@ -1670,6 +1673,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                       })}
                     </div>
                   )}
+                </div>
+
+                {/* Low Latency Playout Delay */}
+                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-white flex items-center gap-2">
+                      <Sparkles className="w-3.5 h-3.5 text-fuchsia-400" />
+                      Gerçek Zamanlı Ses Efekti (WebAudio Voice FX)
+                    </div>
+                    <span className="text-[10px] font-mono text-fuchsia-300 uppercase">{voiceFxPreset}</span>
+                  </div>
+                  <p className="text-[11px] text-white/45">
+                    Mikrofon çıkışınıza gerçek zamanlı ekolayzer / radyo / oda akustik efekti uygular.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {VOICE_FX_PRESETS.map((preset) => {
+                      const active = voiceFxPreset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => void setVoiceFxPreset(preset.id)}
+                          title={preset.description}
+                          className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition ${
+                            active
+                              ? 'bg-fuchsia-500/25 border-fuchsia-400/60 text-fuchsia-200'
+                              : 'bg-white/5 border-white/10 text-white/65 hover:text-white'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Low Latency Playout Delay */}

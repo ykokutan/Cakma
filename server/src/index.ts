@@ -129,6 +129,7 @@ import { registerGroupDmSocketHandlers, getGroupDmsForUser } from './features/gr
 import { registerWebhooksAndTemplatesRoutes } from './features/webhooksAndTemplatesRoutes.js';
 import { registerPasskeyRoutes } from './features/passkeyRoutes.js';
 import { registerOAuthAndConnectionsRoutes } from './features/oauthAndConnectionsRoutes.js';
+import { registerVoiceMediaMetadataHandlers, VoiceStreamMetadataStore } from './features/voiceStreamThumbnails.js';
 import { ChannelBridgeService, registerChannelBridgeRoutes } from './features/channelBridgeService.js';
 import { registerTicketsAndFormsRoutes } from './features/ticketsAndFormsRoutes.js';
 import { registerE2eePairingRoutes } from './features/e2eePairingRoutes.js';
@@ -2284,6 +2285,7 @@ const accountSecurityDeps: AccountSecurityDeps = {
   isIpBanned: (ip) => Boolean(findActiveIpBan(ip)),
 };
 const accountSecurityManager = createAccountSecurityManager(accountSecurityDeps);
+const voiceStreamMetadataStore = new VoiceStreamMetadataStore();
 
 function checkServerPermission(user: User, server: Server, permission: ServerPermission): boolean {
   if (isServerOwner(user, server)) return true;
@@ -2314,6 +2316,15 @@ io.on('connection', (socket: Socket) => {
   }
 
   registerAccountSecuritySocketHandlers(socket, accountSecurityManager, accountSecurityDeps);
+  registerVoiceMediaMetadataHandlers(socket, {
+    io,
+    activeUsers,
+    servers,
+    messages,
+    groupDms,
+    socketEventLimiter,
+    store: voiceStreamMetadataStore,
+  });
   registerChatMessageHandlers(socket, {
     io,
     activeUsers,
@@ -3448,6 +3459,8 @@ io.on('connection', (socket: Socket) => {
     user.currentVoiceChannelId = undefined;
     user.isSpeaking = false;
     user.isScreenSharing = false;
+    voiceStreamMetadataStore.clearUser(socket.id, io);
+    voiceStreamMetadataStore.clearByUsernameInChannel(oldChannelId, user.username, io);
 
     socket.to(oldChannelId).emit('user_left_voice', {
       userId: socket.id,
@@ -3699,6 +3712,9 @@ io.on('connection', (socket: Socket) => {
     if (!user) return;
 
     user.isScreenSharing = isSharing;
+    if (!isSharing) {
+      voiceStreamMetadataStore.thumbnails.delete(socket.id);
+    }
     if (user.currentVoiceChannelId) {
       io.to(user.currentVoiceChannelId).emit('screen_share_change', {
         userId: socket.id,
@@ -3953,6 +3969,10 @@ io.on('connection', (socket: Socket) => {
   socket.on('disconnect', () => {
     // Clean up active direct calls, pending ring timers, remote assist sessions & rate limits
     const user = activeUsers.get(socket.id);
+    voiceStreamMetadataStore.clearUser(socket.id, io);
+    if (user?.currentVoiceChannelId) {
+      voiceStreamMetadataStore.clearByUsernameInChannel(user.currentVoiceChannelId, user.username, io);
+    }
     const paired = activeDirectCallPairs.get(socket.id);
     const startedAt = activeDirectCallStartTimes.get(socket.id) || (paired ? activeDirectCallStartTimes.get(paired) : undefined);
     const durationSeconds = startedAt ? Math.max(0, Math.round((Date.now() - startedAt) / 1000)) : 0;
