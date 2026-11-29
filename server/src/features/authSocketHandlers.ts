@@ -107,6 +107,7 @@ export function buildSessionUser(
     e2eePublicKey: acc.e2eePublicKey,
     acceptedTermsAt: acc.acceptedTermsAt,
     acceptedTermsVersion: acc.acceptedTermsVersion,
+    readReceiptsEnabled: acc.readReceiptsEnabled !== false,
     serverFolders: acc.serverFolders || [],
   };
 }

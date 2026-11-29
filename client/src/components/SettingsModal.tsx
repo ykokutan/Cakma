@@ -3784,6 +3784,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                   </button>
                 </div>
 
+                <div className="flex items-center justify-between pt-3 border-t border-white/5 gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-white">Okundu Bilgisi (✓✓)</div>
+                    <div className="text-xs text-white/40">
+                      Kapattığınızda karşı tarafa okundu bilgisi gitmez ve siz de karşı tarafın okundu bilgisini göremezsiniz.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateProfileDetails({
+                        readReceiptsEnabled: currentUser?.readReceiptsEnabled === false,
+                      })
+                    }
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 ${
+                      currentUser?.readReceiptsEnabled !== false ? 'bg-emerald-500' : 'bg-white/15'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        currentUser?.readReceiptsEnabled !== false ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
                 <div className="pt-3 border-t border-white/10 space-y-3">
                   <div className="flex items-center gap-2 text-sm font-semibold text-white">
                     <Radio className="w-4 h-4 text-teal-400" />

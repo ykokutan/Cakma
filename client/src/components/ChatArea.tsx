@@ -71,6 +71,9 @@ const VideoNoteRecorderModal = lazy(() => import('./chat/VideoNoteRecorderModal'
 import { LfgCardView } from './chat/LfgCardView';
 import { CreateLfgModal } from './chat/CreateLfgModal';
 import { PollMessageCard } from './chat/PollMessageCard';
+import { MemberScreeningGateBar } from './chat/MemberScreeningGateBar';
+import { DisappearingTimerMenu } from './chat/DisappearingTimerMenu';
+import { EditHistoryPopover } from './chat/EditHistoryPopover';
 import {
   DirectScreenShareOptions,
   Message,
@@ -241,8 +244,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     toggleBookmarkMessage,
     addReminder,
     dmReadReceipts,
+    gdmReadReceipts,
     markDmRead,
     markChannelRead,
+    acceptServerOnboarding,
     unreadCounts,
     language,
     hasMoreMessages,
@@ -261,6 +266,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   const { pendingJumpTarget, clearPendingJumpTarget, jumpToMessage } = useChat();
 
   const [activeThreadMsgId, setActiveThreadMsgId] = useState<string | null>(null);
+  const [channelTtlMap, setChannelTtlMap] = useState<Record<string, number>>({});
   const [isCallStageCollapsed, setIsCallStageCollapsed] = useState(false);
   const [isDMRemoteAssistOpen, setIsDMRemoteAssistOpen] = useState(false);
   const [showDmShareOptions, setShowDmShareOptions] = useState(false);
@@ -461,6 +467,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       : activeDMUser
       ? `dm:${activeDMUser.username.toLowerCase()}`
       : null);
+  const currentChannelTtl = activeDraftKey ? channelTtlMap[activeDraftKey] || 0 : 0;
   const [inputText, setInputText] = useState(() => getDraft(activeDraftKey));
   const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
   const [isAddGroupMemberOpen, setIsAddGroupMemberOpen] = useState(false);
@@ -1150,7 +1157,12 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       }
     }
 
-    sendMessage(outgoingText, pendingAttachments, replyingTo || undefined);
+    sendMessage(
+      outgoingText,
+      pendingAttachments,
+      replyingTo || undefined,
+      currentChannelTtl > 0 ? { ttlSeconds: currentChannelTtl } : undefined
+    );
     setInputText('');
     clearDraft(activeDraftKey);
     setPendingAttachments([]);
@@ -3168,7 +3180,14 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                               renderMessageContent(msg.content)
                             )}
                             {isSameAuthorAsPrev && msg.isEdited && (
-                              <span className="ml-1.5 text-[10px] italic opacity-60">(düzenlendi)</span>
+                              <EditHistoryPopover
+                                editHistory={msg.editHistory}
+                                currentUsername={currentUser?.username}
+                                dmPeerPublicKey={dmPeerPublicKey}
+                                groupDmId={isGroupDM ? activeGroupDm?.id : undefined}
+                                groupDmEpoch={activeGroupDm?.e2eeEpoch || 1}
+                                triggerClassName="ml-1.5 text-[10px] italic opacity-60"
+                              />
                             )}
                             {showLinkPreviews &&
                               !isE2eeCiphertext(msg.content) &&
@@ -3489,7 +3508,63 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                 )}
                                 <span className="text-[10px] text-white/35 select-none">
                                   {msg.timestamp}
-                                  {msg.isEdited && <span className="ml-1 italic text-white/40">(düzenlendi)</span>}
+                                  {msg.expiresAt && (
+                                    <span className="ml-1 text-amber-300/85" title="Süreli Mesaj">⏳</span>
+                                  )}
+                                  {msg.isEdited && (
+                                    <EditHistoryPopover
+                                      editHistory={msg.editHistory}
+                                      currentUsername={currentUser?.username}
+                                      dmPeerPublicKey={dmPeerPublicKey}
+                                      groupDmId={isGroupDM ? activeGroupDm?.id : undefined}
+                                      groupDmEpoch={activeGroupDm?.e2eeEpoch || 1}
+                                      triggerClassName="ml-1 italic text-white/40"
+                                    />
+                                  )}
+                                  {currentUser?.readReceiptsEnabled !== false &&
+                                    isMe &&
+                                    msg.id === lastMyMessageId &&
+                                    (() => {
+                                      const msgTs = extractMessageEpochMs(msg);
+                                      if (isDM && !isGroupDM && activeDMUser?.username) {
+                                        const partnerRec = onlineUsers.find(
+                                          (u) => u.username.toLowerCase() === activeDMUser.username.toLowerCase()
+                                        );
+                                        if (partnerRec?.readReceiptsEnabled === false || activeDMUser.readReceiptsEnabled === false) {
+                                          return null;
+                                        }
+                                        const receiptTs = dmReadReceipts[activeDMUser.username];
+                                        if (receiptTs && (!msgTs || receiptTs >= msgTs)) {
+                                          return (
+                                            <span className="ml-1.5 text-emerald-400 font-semibold" title="Okundu">
+                                              ✓✓ Görüldü
+                                            </span>
+                                          );
+                                        }
+                                      }
+                                      if (isGroupDM && activeChannel?.id) {
+                                        const channelReceipts = gdmReadReceipts[activeChannel.id] || {};
+                                        const readers = Object.entries(channelReceipts)
+                                          .filter(([reader, ts]) => {
+                                            if (reader.toLowerCase() === currentUser?.username?.toLowerCase()) return false;
+                                            const uRec = onlineUsers.find((u) => u.username.toLowerCase() === reader.toLowerCase());
+                                            if (uRec?.readReceiptsEnabled === false) return false;
+                                            return ts > 0 && (!msgTs || ts >= msgTs);
+                                          })
+                                          .map(([reader]) => reader);
+                                        if (readers.length > 0) {
+                                          return (
+                                            <span
+                                              className="ml-1.5 text-emerald-400 font-semibold"
+                                              title={`Okuyanlar: ${readers.join(', ')}`}
+                                            >
+                                              ✓✓ {readers.length}
+                                            </span>
+                                          );
+                                        }
+                                      }
+                                      return null;
+                                    })()}
                                 </span>
                                 {msg.isPinned && (
                                   <span className="flex items-center gap-0.5 text-[9px] font-semibold text-amber-300 bg-amber-500/20 px-1.5 py-0.2 rounded-full border border-amber-500/30">
@@ -3573,16 +3648,63 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                 )}
                                 <span className="text-[10px] text-white/30 select-none">
                                   {msg.timestamp}
-                                  {msg.isEdited && <span className="ml-1 italic text-white/40">(düzenlendi)</span>}
-                                  {activeServer?.id === 'direct-messages' &&
+                                  {msg.expiresAt && (
+                                    <span className="ml-1 text-amber-300/85" title="Süreli Mesaj">⏳</span>
+                                  )}
+                                  {msg.isEdited && (
+                                    <EditHistoryPopover
+                                      editHistory={msg.editHistory}
+                                      currentUsername={currentUser?.username}
+                                      dmPeerPublicKey={dmPeerPublicKey}
+                                      groupDmId={isGroupDM ? activeGroupDm?.id : undefined}
+                                      groupDmEpoch={activeGroupDm?.e2eeEpoch || 1}
+                                      triggerClassName="ml-1 italic text-white/40"
+                                    />
+                                  )}
+                                  {currentUser?.readReceiptsEnabled !== false &&
                                     isMe &&
                                     msg.id === lastMyMessageId &&
-                                    activeDMUser?.username &&
-                                    dmReadReceipts[activeDMUser.username] && (
-                                      <span className="ml-1.5 text-emerald-400 font-semibold" title="Okundu">
-                                        ✓✓ Görüldü
-                                      </span>
-                                    )}
+                                    (() => {
+                                      const msgTs = extractMessageEpochMs(msg);
+                                      if (activeServer?.id === 'direct-messages' && !isGroupDM && activeDMUser?.username) {
+                                        const partnerRec = onlineUsers.find(
+                                          (u) => u.username.toLowerCase() === activeDMUser.username.toLowerCase()
+                                        );
+                                        if (partnerRec?.readReceiptsEnabled === false || activeDMUser.readReceiptsEnabled === false) {
+                                          return null;
+                                        }
+                                        const receiptTs = dmReadReceipts[activeDMUser.username];
+                                        if (receiptTs && (!msgTs || receiptTs >= msgTs)) {
+                                          return (
+                                            <span className="ml-1.5 text-emerald-400 font-semibold" title="Okundu">
+                                              ✓✓ Görüldü
+                                            </span>
+                                          );
+                                        }
+                                      }
+                                      if (isGroupDM && activeChannel?.id) {
+                                        const channelReceipts = gdmReadReceipts[activeChannel.id] || {};
+                                        const readers = Object.entries(channelReceipts)
+                                          .filter(([reader, ts]) => {
+                                            if (reader.toLowerCase() === currentUser?.username?.toLowerCase()) return false;
+                                            const uRec = onlineUsers.find((u) => u.username.toLowerCase() === reader.toLowerCase());
+                                            if (uRec?.readReceiptsEnabled === false) return false;
+                                            return ts > 0 && (!msgTs || ts >= msgTs);
+                                          })
+                                          .map(([reader]) => reader);
+                                        if (readers.length > 0) {
+                                          return (
+                                            <span
+                                              className="ml-1.5 text-emerald-400 font-semibold"
+                                              title={`Okuyanlar: ${readers.join(', ')}`}
+                                            >
+                                              ✓✓ {readers.length}
+                                            </span>
+                                          );
+                                        }
+                                      }
+                                      return null;
+                                    })()}
                                 </span>
                                 {msg.isPinned && (
                                   <span className="flex items-center gap-0.5 text-[9px] font-semibold text-amber-300 bg-amber-500/20 px-1.5 py-0.2 rounded-full border border-amber-500/30">
@@ -3953,13 +4075,47 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
 
             {activeChannel?.id && <OfflineQueueBanner channelId={activeChannel.id} />}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitCurrentMessage();
-              }}
-              className="ios-glass-card rounded-3xl px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-end gap-1.5 sm:gap-2.5 shadow-2xl border border-white/15 ui-focus-accent transition-all"
-            >
+            {(() => {
+              const myGateMember =
+                !isDirectSpace && activeServer?.members
+                  ? activeServer.members.find(
+                      (m) =>
+                        (currentUser?.accountId && m.userId === currentUser.accountId) ||
+                        (currentUser?.id && m.userId === currentUser.id) ||
+                        (currentUser?.username &&
+                          m.username.toLowerCase() === currentUser.username.toLowerCase())
+                    )
+                  : undefined;
+              const isRulesGateBlocked = Boolean(
+                !isDirectSpace &&
+                  activeServer?.onboarding?.enabled &&
+                  activeServer?.onboarding?.requireRulesAccept &&
+                  currentUser?.role !== 'admin' &&
+                  !isUserServerOwner(currentUser, activeServer) &&
+                  myGateMember &&
+                  !myGateMember.isOwner &&
+                  !myGateMember.rulesAcceptedAt
+              );
+              if (isRulesGateBlocked && activeServer) {
+                return (
+                  <MemberScreeningGateBar
+                    serverName={activeServer.name}
+                    welcomePrompt={activeServer.onboarding?.welcomePrompt}
+                    onAcceptRules={() =>
+                      acceptServerOnboarding(activeServer.id, myGateMember?.roleIds || [])
+                    }
+                  />
+                );
+              }
+              return (
+                <>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void submitCurrentMessage();
+                    }}
+                    className="ios-glass-card rounded-3xl px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-end gap-1.5 sm:gap-2.5 shadow-2xl border border-white/15 ui-focus-accent transition-all"
+                  >
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -4141,6 +4297,14 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 />
               )}
 
+              <DisappearingTimerMenu
+                ttlSeconds={currentChannelTtl}
+                onChangeTtl={(sec) => {
+                  if (!activeDraftKey) return;
+                  setChannelTtlMap((prev) => ({ ...prev, [activeDraftKey]: sec }));
+                }}
+              />
+
               <button
                 type="button"
                 className={`w-8 h-8 rounded-full flex items-center justify-center transition shrink-0 ${
@@ -4187,10 +4351,13 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                   <ArrowUp className="w-4 h-4 stroke-[2.5]" />
                 </button>
               )}
-            </form>
-            <div className="hidden sm:flex justify-end pr-3 pt-1 text-[10px] text-white/30 select-none">
-              {t(language, 'composerHint')}
-            </div>
+                  </form>
+                  <div className="hidden sm:flex justify-end pr-3 pt-1 text-[10px] text-white/30 select-none">
+                    {t(language, 'composerHint')}
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
       </div>

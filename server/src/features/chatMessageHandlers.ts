@@ -26,6 +26,12 @@ import { isUserMemberOfServer } from '../utils/serverDiscovery.js';
 import { isServerOwner, resolveServerLevelRecord } from '../utils/serverIdentity.js';
 import { validatePayload, type SocketEventRateLimiter } from '../utils/socketGuard.js';
 import { closeLfgData, createLfgData, toggleLfgParticipant } from '../utils/lfgHelper.js';
+import {
+  appendBoundedEditHistory,
+  canExchangeReadReceipt,
+  clampTtlSeconds,
+  evaluateMemberScreeningGate,
+} from '../utils/chatPrivacyAndScreening.js';
 
 export interface ChatMessageHandlerDeps {
   io: Pick<SocketIOServer, 'to'>;
@@ -152,14 +158,21 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
     onReactionAdded,
   } = deps;
 
+  const isMessageActive = (m: Message, nowMs = Date.now()): boolean => {
+    if (!m.expiresAt) return true;
+    const expMs = Date.parse(m.expiresAt);
+    return !Number.isFinite(expMs) || expMs > nowMs;
+  };
+
   socket.on('request_older_messages', ({ channelId, beforeId, limit }: { channelId: string; beforeId?: string; limit?: number }) => {
     const requester = activeUsers.get(socket.id);
     if (!requester || !channelId) return;
     if (!canUserAccessChannel(requester, channelId, servers, undefined, messages[channelId], groupDms)) return;
     const page = getChannelMessagesPageSmart(messages, channelId, beforeId, limit || 50);
+    const nowMs = Date.now();
     socket.emit('older_messages_loaded', {
       channelId,
-      messages: page.messages,
+      messages: page.messages.filter((m) => isMessageActive(m, nowMs)),
       hasMore: page.hasMore,
     });
   });
@@ -186,10 +199,11 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
       });
     }
     const ctx = getChannelMessageContextSmart(messages, channelId, messageId, radius ?? 25);
+    const nowMs = Date.now();
     socket.emit('message_context_response', {
       channelId,
       targetMessageId: messageId,
-      messages: ctx.messages,
+      messages: ctx.messages.filter((m) => isMessageActive(m, nowMs)),
       hasMoreBefore: ctx.hasMoreBefore,
       hasMoreAfter: ctx.hasMoreAfter,
       found: ctx.found,
@@ -243,7 +257,7 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
         message: 'Çok hızlı mesaj gönderiyorsunuz. Lütfen bir saniye bekleyin.',
       });
     }
-    const { serverId, channelId, content, attachments, poll, replyTo, forumPost, forwardedFrom } = rawPayload as {
+    const { serverId, channelId, content, attachments, poll, replyTo, forumPost, forwardedFrom, ttlSeconds } = rawPayload as {
       serverId: string;
       channelId: string;
       content?: string;
@@ -252,6 +266,7 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
       replyTo?: { id: string; username: string; content: string };
       forumPost?: ForumPostMeta;
       forwardedFrom?: ForwardedFromMeta;
+      ttlSeconds?: number;
     };
     if (typeof channelId !== 'string' || !channelId.trim()) return;
     const rawContent = typeof content === 'string' ? content.trim() : '';
@@ -297,6 +312,28 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
       return socket.emit('chat_flood_error', {
         message: `Bu sunucuda geçici olarak susturuldunuz. Kalan süre: ~${minsLeft} dakika.`,
       });
+    }
+
+    if (targetSrv) {
+      const senderLower = sender.username.toLowerCase();
+      const member = targetSrv.members?.find((m) => m.username.toLowerCase() === senderLower);
+      const senderAcc = registeredAccounts.get(senderLower);
+      const screening = evaluateMemberScreeningGate({
+        isOwnerOrAdmin:
+          sender.role === 'admin' ||
+          isServerOwner(sender, targetSrv) ||
+          checkServerPermission(sender, targetSrv, 'manage_server'),
+        onboarding: targetSrv.onboarding,
+        memberJoinedAtIso: member?.joinedAt,
+        rulesAccepted: Boolean(member?.rulesAcceptedAt),
+        accountCreatedAtIso: senderAcc?.createdAt,
+        content: rawContent,
+      });
+      if (!screening.allowed) {
+        return socket.emit('chat_flood_error', {
+          message: screening.reason || 'Sunucu kurallarını onaylamadan mesaj gönderemezsiniz.',
+        });
+      }
     }
 
     if (sender.role !== 'admin') {
@@ -466,6 +503,11 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
         }))
       : [];
 
+    const validTtlSeconds = clampTtlSeconds(ttlSeconds);
+    const expiresAtIso = validTtlSeconds
+      ? new Date(Date.now() + validTtlSeconds * 1000).toISOString()
+      : undefined;
+
     const newMessage: Message = {
       id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       serverId,
@@ -484,6 +526,7 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
       replyTo: replyTo
         ? { id: replyTo.id, username: sanitizeText(replyTo.username), content: sanitizeText(replyTo.content).slice(0, 140) }
         : undefined,
+      ...(expiresAtIso ? { expiresAt: expiresAtIso } : {}),
       ...(cleanForumPost ? { forumPost: cleanForumPost } : {}),
       ...(cleanForwarded ? { forwardedFrom: cleanForwarded } : {}),
     };
@@ -783,6 +826,9 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
 
     const clean = sanitizeText((newContent || '').trim()).slice(0, 4000);
     if (!clean) return;
+    if (clean !== msg.content) {
+      msg.editHistory = appendBoundedEditHistory(msg.editHistory, msg.content, new Date().toISOString(), 5);
+    }
     msg.content = clean;
     msg.isEdited = true;
     saveChannelMessageUpsert(channelId, channelMsgs, msg);
@@ -791,6 +837,7 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
       messageId,
       content: msg.content,
       isEdited: true,
+      ...(msg.editHistory ? { editHistory: msg.editHistory } : {}),
     });
   });
 
@@ -1046,12 +1093,20 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
   socket.on('mark_dm_read', ({ partnerUsername }: { partnerUsername: string }) => {
     const reader = activeUsers.get(socket.id);
     if (!reader || typeof partnerUsername !== 'string') return;
+    const readerAcc = registeredAccounts.get(reader.username.toLowerCase());
+    const readerPref = readerAcc?.readReceiptsEnabled ?? reader.readReceiptsEnabled;
+    if (readerPref === false) return;
+
     const targetLower = partnerUsername.trim().toLowerCase();
+    const targetAcc = registeredAccounts.get(targetLower);
+    const readAtMs = Date.now();
     for (const [sId, u] of activeUsers.entries()) {
       if (u.username.toLowerCase() === targetLower) {
+        const targetPref = targetAcc?.readReceiptsEnabled ?? u.readReceiptsEnabled;
+        if (!canExchangeReadReceipt(targetPref, readerPref)) continue;
         io.to(sId).emit('dm_read_receipt', {
           readerUsername: reader.username,
-          readAt: new Date().toISOString(),
+          readAt: readAtMs,
         });
       }
     }
@@ -1073,14 +1128,39 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
     const acc = registeredAccounts.get(reader.username.toLowerCase());
     if (!acc) return;
     const cursors = acc.readCursors || {};
-    if (cursors[cleanCh] === cleanMsgId) return;
-    cursors[cleanCh] = cleanMsgId;
-    const keys = Object.keys(cursors);
-    if (keys.length > 300) {
-      delete cursors[keys[0]];
+    const changed = cursors[cleanCh] !== cleanMsgId;
+    if (changed) {
+      cursors[cleanCh] = cleanMsgId;
+      const keys = Object.keys(cursors);
+      if (keys.length > 300) {
+        delete cursors[keys[0]];
+      }
+      acc.readCursors = cursors;
+      saveUserReadCursor(reader.username, cleanCh, cleanMsgId, registeredAccounts);
     }
-    acc.readCursors = cursors;
-    saveUserReadCursor(reader.username, cleanCh, cleanMsgId, registeredAccounts);
+
+    if (cleanCh.startsWith('gdm-')) {
+      const readerPref = acc.readReceiptsEnabled ?? reader.readReceiptsEnabled;
+      if (readerPref !== false) {
+        const room = groupDms?.find((g) => g.id === cleanCh);
+        if (room) {
+          const memberSet = new Set(room.members.map((m) => m.toLowerCase()));
+          const readerLower = reader.username.toLowerCase();
+          const readAtMs = Date.now();
+          for (const [sId, u] of activeUsers.entries()) {
+            const uLower = u.username.toLowerCase();
+            if (uLower === readerLower || !memberSet.has(uLower)) continue;
+            const targetPref = registeredAccounts.get(uLower)?.readReceiptsEnabled ?? u.readReceiptsEnabled;
+            if (!canExchangeReadReceipt(targetPref, readerPref)) continue;
+            io.to(sId).emit('gdm_read_receipt', {
+              channelId: cleanCh,
+              readerUsername: reader.username,
+              readAt: readAtMs,
+            });
+          }
+        }
+      }
+    }
   });
 
   socket.on('bulk_delete_messages', (rawPayload: unknown) => {

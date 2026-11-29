@@ -19,6 +19,7 @@ export function toPublicUser(user: User): User {
   } = user;
   return {
     ...publicProfile,
+    readReceiptsEnabled: user.readReceiptsEnabled !== false,
     ...(Array.isArray(verifiedConnections)
       ? { verifiedConnections: verifiedConnections.filter((c) => c.showOnProfile !== false) }
       : {}),

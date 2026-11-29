@@ -796,6 +796,7 @@ function getInitialMessagesForServers(userServers: Server[], username: string, u
   );
   const scopedMessages: Record<string, Message[]> = {};
   const scopedHasMore: Record<string, boolean> = {};
+  const nowMs = Date.now();
   for (const [chId, msgs] of Object.entries(initialMessages)) {
     const isAllowedServerCh = allowedChannelIds.has(chId);
     const isAllowedDmCh =
@@ -803,7 +804,11 @@ function getInitialMessagesForServers(userServers: Server[], username: string, u
     const isAllowedGroupDmCh =
       chId.startsWith('gdm-') && isUserMemberOfGroupDm({ username }, chId, groupDms);
     if (isAllowedServerCh || isAllowedDmCh || isAllowedGroupDmCh) {
-      scopedMessages[chId] = msgs;
+      scopedMessages[chId] = msgs.filter((m) => {
+        if (!m.expiresAt) return true;
+        const expMs = Date.parse(m.expiresAt);
+        return !Number.isFinite(expMs) || expMs > nowMs;
+      });
       if (hasMoreMessages[chId]) scopedHasMore[chId] = true;
     }
   }
@@ -1916,6 +1921,7 @@ const scheduledMessagesService = new ScheduledMessagesService({
   messages,
   saveScheduledMessages,
   saveChannelMessageUpsert,
+  saveChannelMessagesBulkDelete,
   emitToChannelAudience,
   onMessageCreated: () => maintenanceService.incrementMessageCount(),
   recordServerAudit: governanceHelpers.recordServerAudit,
@@ -2968,6 +2974,7 @@ io.on('connection', (socket: Socket) => {
       socialLinks,
       avatar,
       status,
+      readReceiptsEnabled,
     } = rawPayload as {
       statusMessage?: string;
       bio?: string;
@@ -2980,6 +2987,7 @@ io.on('connection', (socket: Socket) => {
       socialLinks?: { steam?: string; github?: string; website?: string };
       avatar?: string;
       status?: 'online' | 'idle' | 'dnd' | 'offline';
+      readReceiptsEnabled?: boolean;
     };
 
     const acc = registeredAccounts.get(user.username.toLowerCase());
@@ -3052,6 +3060,10 @@ io.on('connection', (socket: Socket) => {
     }
     if (status !== undefined && ['online', 'idle', 'dnd', 'offline'].includes(status)) {
       user.status = status;
+    }
+    if (typeof readReceiptsEnabled === 'boolean') {
+      user.readReceiptsEnabled = readReceiptsEnabled;
+      if (acc) acc.readReceiptsEnabled = readReceiptsEnabled;
     }
 
     if (acc) {

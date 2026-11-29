@@ -232,6 +232,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [newIpAlert, setNewIpAlert] = useState<{ ip: string; timestamp: string } | null>(null);
   const dismissNewIpAlert = useCallback(() => setNewIpAlert(null), []);
   const [dmReadReceipts, setDmReadReceipts] = useState<Record<string, number>>({});
+  const [gdmReadReceipts, setGdmReadReceipts] = useState<Record<string, Record<string, number>>>({});
   const [laserPoints, setLaserPoints] = useState<ScreenShareLaserPoint[]>([]);
   const screenShareStatsPrevRef = useRef<{ bytes: number; ts: number } | null>(null);
   const pendingMessageQueueRef = useRef<Array<{
@@ -241,6 +242,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     attachments?: MessageAttachment[];
     replyTo?: { id: string; username: string; content: string };
     forumPost?: ForumPostMeta;
+    ttlSeconds?: number;
   }>>([]);
   const [adminFeedback, setAdminFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [uiTheme, setUiThemeState] = useState<UiThemeId>(() => {
@@ -2766,21 +2768,34 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     });
 
-    newSocket.on('dm_read_receipt', ({ readerUsername, readAt }: { readerUsername: string; readAt: number }) => {
+    newSocket.on('dm_read_receipt', ({ readerUsername, readAt }: { readerUsername: string; readAt: number | string }) => {
       if (!readerUsername) return;
+      const readTs = typeof readAt === 'number' ? readAt : Date.parse(String(readAt)) || Date.now();
       setDmReadReceipts(prev => ({
         ...prev,
-        [readerUsername]: Math.max(prev[readerUsername] || 0, readAt)
+        [readerUsername]: Math.max(prev[readerUsername] || 0, readTs)
       }));
     });
 
-    newSocket.on('message_edited', ({ channelId, messageId, content, isEdited }: { channelId: string; messageId: string; content: string; isEdited: boolean }) => {
+    newSocket.on('gdm_read_receipt', ({ channelId, readerUsername, readAt }: { channelId: string; readerUsername: string; readAt: number | string }) => {
+      if (!channelId || !readerUsername) return;
+      const readTs = typeof readAt === 'number' ? readAt : Date.parse(String(readAt)) || Date.now();
+      setGdmReadReceipts(prev => ({
+        ...prev,
+        [channelId]: {
+          ...(prev[channelId] || {}),
+          [readerUsername]: Math.max(prev[channelId]?.[readerUsername] || 0, readTs),
+        },
+      }));
+    });
+
+    newSocket.on('message_edited', ({ channelId, messageId, content, isEdited, editHistory }: { channelId: string; messageId: string; content: string; isEdited: boolean; editHistory?: Array<{ content: string; editedAt: string }> }) => {
       setMessagesMap(prev => {
         const channelList = prev[channelId];
         if (!channelList) return prev;
         return {
           ...prev,
-          [channelId]: channelList.map(m => m.id === messageId ? { ...m, content, isEdited } : m)
+          [channelId]: channelList.map(m => m.id === messageId ? { ...m, content, isEdited, ...(editHistory ? { editHistory } : {}) } : m)
         };
       });
     });
@@ -5372,6 +5387,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     socialLinks?: { steam?: string; github?: string; website?: string };
     avatar?: string;
     status?: 'online' | 'idle' | 'dnd' | 'offline';
+    readReceiptsEnabled?: boolean;
   }) => {
     if (!socket) return;
     socket.emit('update_profile', details);
@@ -5473,7 +5489,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     content: string,
     attachments?: MessageAttachment[],
     replyTo?: { id: string; username: string; content: string },
-    options?: { forumPost?: ForumPostMeta }
+    options?: { forumPost?: ForumPostMeta; ttlSeconds?: number }
   ) => {
     if (!activeServer || !activeChannel) return;
     const basePayload = {
@@ -5483,6 +5499,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       attachments,
       replyTo,
       ...(options?.forumPost ? { forumPost: options.forumPost } : {}),
+      ...(options?.ttlSeconds && options.ttlSeconds > 0 ? { ttlSeconds: options.ttlSeconds } : {}),
     };
     if (!socket || !socket.connected || !isAuthenticated) {
       if (attachments && attachments.length > 0) {
@@ -7953,6 +7970,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       newIpAlert,
       dismissNewIpAlert,
       dmReadReceipts,
+      gdmReadReceipts,
       markDmRead,
       shouldAutoOpenExplore,
       consumeAutoOpenExplore,
@@ -8093,6 +8111,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       voiceTransportMode,
       newIpAlert,
       dmReadReceipts,
+      gdmReadReceipts,
       shouldAutoOpenExplore,
       readCursors,
       groupDms,
@@ -8239,6 +8258,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       hasMoreMessages,
       isLoadingOlderMessages,
       dmReadReceipts,
+      gdmReadReceipts,
       offlineQueue,
       pendingJumpTarget,
       clearPendingJumpTarget,
@@ -8294,6 +8314,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       hasMoreMessages,
       isLoadingOlderMessages,
       dmReadReceipts,
+      gdmReadReceipts,
       offlineQueue,
       pendingJumpTarget,
       clearPendingJumpTarget,

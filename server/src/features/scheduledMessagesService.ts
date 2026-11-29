@@ -9,6 +9,7 @@ export interface ScheduledMessagesServiceDeps {
   messages: Record<string, Message[]>;
   saveScheduledMessages: (items: ScheduledMessage[]) => void;
   saveChannelMessageUpsert: (channelId: string, channelMessages: Message[], msg: Message) => void;
+  saveChannelMessagesBulkDelete?: (channelId: string, channelMessages: Message[], messageIds: string[]) => void;
   emitToChannelAudience: (channelId: string, serverId: string | undefined, event: string, payload: unknown) => void;
   onMessageCreated?: () => void;
   recordServerAudit?: (serverId: string, actorUsername: string, action: string, details: string, target?: string) => void;
@@ -95,7 +96,45 @@ export class ScheduledMessagesService {
     if (dirty) {
       this.deps.saveScheduledMessages(this.deps.scheduledMessages);
     }
+    this.sweepExpiredMessages(nowMs);
     return dispatched;
+  }
+
+  sweepExpiredMessages(nowMs = Date.now()): number {
+    let purged = 0;
+    for (const [channelId, list] of Object.entries(this.deps.messages)) {
+      if (!Array.isArray(list) || list.length === 0) continue;
+      const expired: Message[] = [];
+      const kept: Message[] = [];
+      for (const msg of list) {
+        if (msg.expiresAt) {
+          const expMs = Date.parse(msg.expiresAt);
+          if (Number.isFinite(expMs) && expMs <= nowMs) {
+            expired.push(msg);
+            continue;
+          }
+        }
+        kept.push(msg);
+      }
+      if (expired.length === 0) continue;
+      this.deps.messages[channelId] = kept;
+      const expiredIds = expired.map((m) => m.id);
+      for (let i = 0; i < expiredIds.length; i += 100) {
+        this.deps.saveChannelMessagesBulkDelete?.(
+          channelId,
+          kept,
+          expiredIds.slice(i, i + 100)
+        );
+      }
+      for (const msg of expired) {
+        this.deps.emitToChannelAudience(channelId, msg.serverId, 'message_deleted', {
+          channelId,
+          messageId: msg.id,
+        });
+      }
+      purged += expired.length;
+    }
+    return purged;
   }
 }
 

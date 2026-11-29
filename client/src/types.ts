@@ -121,6 +121,7 @@ export interface User {
   e2eePublicKey?: string;
   acceptedTermsAt?: string;
   acceptedTermsVersion?: string;
+  readReceiptsEnabled?: boolean;
   serverFolders?: ServerFolderEntry[];
 }
 
@@ -350,6 +351,8 @@ export interface ServerOnboardingConfig {
   enabled: boolean;
   welcomePrompt?: string;
   requireRulesAccept?: boolean;
+  minAccountAgeMinutes?: number;
+  blockLinksForNewMembersMinutes?: number;
   selfAssignableRoleIds: string[];
 }
 
@@ -843,6 +846,8 @@ export interface Message {
   reactions?: Record<string, string[]>; // emoji -> array of usernames
   isPinned?: boolean;
   isEdited?: boolean;
+  expiresAt?: string;
+  editHistory?: Array<{ content: string; editedAt: string }>;
   poll?: PollData;
   replyTo?: { id: string; username: string; content: string };
   forwardedFrom?: ForwardedFromMeta;

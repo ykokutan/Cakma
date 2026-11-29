@@ -347,6 +347,8 @@ export function registerServerGovernanceSocketHandlers(
         enabled?: unknown;
         welcomePrompt?: unknown;
         requireRulesAccept?: unknown;
+        minAccountAgeMinutes?: unknown;
+        blockLinksForNewMembersMinutes?: unknown;
         selfAssignableRoleIds?: unknown;
       };
     };
@@ -368,6 +370,15 @@ export function registerServerGovernanceSocketHandlers(
       )
     ).slice(0, 20);
 
+    const minAccountAgeMinutes = Math.max(
+      0,
+      Math.min(10080, Math.round(Number(payload.onboarding.minAccountAgeMinutes) || 0))
+    );
+    const blockLinksForNewMembersMinutes = Math.max(
+      0,
+      Math.min(10080, Math.round(Number(payload.onboarding.blockLinksForNewMembersMinutes) || 0))
+    );
+
     srv.onboarding = {
       enabled: Boolean(payload.onboarding.enabled),
       welcomePrompt:
@@ -375,6 +386,8 @@ export function registerServerGovernanceSocketHandlers(
           ? deps.sanitizeText(payload.onboarding.welcomePrompt).trim().slice(0, 300)
           : '',
       requireRulesAccept: Boolean(payload.onboarding.requireRulesAccept),
+      ...(minAccountAgeMinutes > 0 ? { minAccountAgeMinutes } : {}),
+      ...(blockLinksForNewMembersMinutes > 0 ? { blockLinksForNewMembersMinutes } : {}),
       selfAssignableRoleIds: safeRoleIds,
     };
     deps.saveServers(deps.servers);

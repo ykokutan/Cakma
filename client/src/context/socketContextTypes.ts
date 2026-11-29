@@ -191,6 +191,7 @@ export interface SocketContextType {
     socialLinks?: { steam?: string; github?: string; website?: string };
     avatar?: string;
     status?: 'online' | 'idle' | 'dnd' | 'offline';
+    readReceiptsEnabled?: boolean;
   }) => void;
   transferWalletBalance: (
     targetUsername: string,
@@ -221,7 +222,7 @@ export interface SocketContextType {
     content: string,
     attachments?: MessageAttachment[],
     replyTo?: { id: string; username: string; content: string },
-    options?: { forumPost?: ForumPostMeta }
+    options?: { forumPost?: ForumPostMeta; ttlSeconds?: number }
   ) => void;
   forwardMessage: (sourceChannelId: string, messageId: string, targetChannelId: string, targetServerId?: string) => void;
   toggleRaiseHand: () => void;
@@ -299,6 +300,7 @@ export interface SocketContextType {
   newIpAlert: { ip: string; timestamp: string } | null;
   dismissNewIpAlert: () => void;
   dmReadReceipts: Record<string, number>;
+  gdmReadReceipts: Record<string, Record<string, number>>;
   markDmRead: (partnerUsername: string) => void;
   updateProfile: (username: string, avatar: string) => void;
 

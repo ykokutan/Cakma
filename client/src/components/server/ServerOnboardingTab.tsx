@@ -31,6 +31,12 @@ export const ServerOnboardingTab: React.FC<ServerOnboardingTabProps> = ({
   const [requireRulesAccept, setRequireRulesAccept] = useState<boolean>(
     Boolean(server.onboarding?.requireRulesAccept)
   );
+  const [minAccountAgeMinutes, setMinAccountAgeMinutes] = useState<number>(
+    Number(server.onboarding?.minAccountAgeMinutes || 0)
+  );
+  const [blockLinksForNewMembersMinutes, setBlockLinksForNewMembersMinutes] = useState<number>(
+    Number(server.onboarding?.blockLinksForNewMembersMinutes || 0)
+  );
   const [selfRoleIds, setSelfRoleIds] = useState<string[]>(
     server.onboarding?.selfAssignableRoleIds || []
   );
@@ -55,6 +61,11 @@ export const ServerOnboardingTab: React.FC<ServerOnboardingTabProps> = ({
       enabled,
       welcomePrompt: welcomePrompt.trim(),
       requireRulesAccept,
+      minAccountAgeMinutes: Math.max(0, Math.min(10080, Math.round(minAccountAgeMinutes || 0))),
+      blockLinksForNewMembersMinutes: Math.max(
+        0,
+        Math.min(10080, Math.round(blockLinksForNewMembersMinutes || 0))
+      ),
       selfAssignableRoleIds: selfRoleIds,
     });
     appToast('Onboarding ve seçilebilir rol ayarları kaydedildi.', 'success');
@@ -121,6 +132,39 @@ export const ServerOnboardingTab: React.FC<ServerOnboardingTabProps> = ({
             <span>Kayıt tamamlamadan önce kural onayı iste ({t(language, 'acceptRules')})</span>
           </span>
         </label>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/10">
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-white/60">
+              Minimum Hesap Yaşı (Dakika)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={10080}
+              disabled={!canManageServer}
+              value={minAccountAgeMinutes}
+              onChange={(e) => setMinAccountAgeMinutes(Math.max(0, Math.min(10080, Number(e.target.value) || 0)))}
+              className="w-full px-3 py-1.5 rounded-xl bg-black/35 border border-white/10 text-xs text-white outline-none focus:border-indigo-400"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-white/60">
+              Yeni Üyeler İçin Link Engeli (Dakika)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={10080}
+              disabled={!canManageServer}
+              value={blockLinksForNewMembersMinutes}
+              onChange={(e) =>
+                setBlockLinksForNewMembersMinutes(Math.max(0, Math.min(10080, Number(e.target.value) || 0)))
+              }
+              className="w-full px-3 py-1.5 rounded-xl bg-black/35 border border-white/10 text-xs text-white outline-none focus:border-indigo-400"
+            />
+          </div>
+        </div>
       </div>
 
       <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3">

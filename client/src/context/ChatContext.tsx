@@ -20,6 +20,7 @@ export interface ChatContextValue {
   hasMoreMessages: Record<string, boolean>;
   isLoadingOlderMessages: boolean;
   dmReadReceipts: Record<string, number>;
+  gdmReadReceipts: Record<string, Record<string, number>>;
   offlineQueue: OfflineQueuedMessage[];
   pendingJumpTarget: { channelId: string; messageId: string } | null;
   clearPendingJumpTarget: () => void;
@@ -37,7 +38,7 @@ export interface ChatContextValue {
     content: string,
     attachments?: MessageAttachment[],
     replyTo?: { id: string; username: string; content: string },
-    options?: { forumPost?: ForumPostMeta }
+    options?: { forumPost?: ForumPostMeta; ttlSeconds?: number }
   ) => void;
   forwardMessage: (
     sourceChannelId: string,
