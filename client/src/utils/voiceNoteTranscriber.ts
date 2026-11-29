@@ -1,4 +1,4 @@
-import { authFetch } from './authFetch';
+import { authFetch, getStoredServerHost } from './authFetch';
 import { fetchAudioArrayBuffer } from './audioWaveform';
 import { cleanWhisperTranscript, downsampleTo16kHz } from './liveCaptionHelpers';
 
@@ -90,10 +90,7 @@ async function tryServerHybridTranscribe(url: string): Promise<string | null> {
   // Strictly keep decrypted E2EE / local blob: audio on-device!
   if (!url || url.startsWith('blob:')) return null;
 
-  let host = '';
-  try {
-    host = localStorage.getItem('dc_server_host') || '';
-  } catch {}
+  const host = getStoredServerHost();
 
   let payload: Record<string, string> | null = null;
   const uploadMatch = url.match(/\/uploads\/([a-zA-Z0-9._-]+)/);

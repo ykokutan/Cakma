@@ -91,6 +91,7 @@ export interface ChatMessageHandlerDeps {
     allowedChannelIds?: Set<string>,
     limit?: number
   ) => Array<{ channelId: string; message: Message }>;
+  findMessageById?: (channelId: string, messageId: string) => Message | undefined;
   emitToChannelAudience: (
     channelId: string,
     serverId: string | undefined,
@@ -158,6 +159,7 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
     getChannelMessagesPageSmart,
     getChannelMessageContextSmart,
     searchMessagesSmart,
+    findMessageById,
     emitToChannelAudience,
     emitToRelevantUsers,
     sendWebPushToUsername,
@@ -172,6 +174,10 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
     if (!m.expiresAt) return true;
     const expMs = Date.parse(m.expiresAt);
     return !Number.isFinite(expMs) || expMs > nowMs;
+  };
+
+  const resolveMsg = (channelId: string, messageId: string): Message | undefined => {
+    return messages[channelId]?.find((m) => m.id === messageId) ?? findMessageById?.(channelId, messageId);
   };
 
   socket.on('request_older_messages', ({ channelId, beforeId, limit }: { channelId: string; beforeId?: string; limit?: number }) => {
@@ -763,10 +769,9 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
     });
     if (!check.ok) return;
     const { channelId, messageId, emoji } = check.data;
-    const channelMsgs = messages[channelId];
-    if (!channelMsgs) return;
+    const channelMsgs = messages[channelId] || [];
     if (!canUserAccessChannel(user, channelId, servers, undefined, channelMsgs, groupDms)) return;
-    const msg = channelMsgs.find((m) => m.id === messageId);
+    const msg = resolveMsg(channelId, messageId);
     if (!msg) return;
 
     if (!msg.reactions) msg.reactions = {};
@@ -804,10 +809,9 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
   socket.on('toggle_pin_message', ({ channelId, messageId }: { channelId: string; messageId: string }) => {
     const user = activeUsers.get(socket.id);
     if (!user || !channelId || !messageId) return;
-    const channelMsgs = messages[channelId];
-    if (!channelMsgs) return;
+    const channelMsgs = messages[channelId] || [];
     if (!canUserAccessChannel(user, channelId, servers, undefined, channelMsgs, groupDms)) return;
-    const msg = channelMsgs.find((m) => m.id === messageId);
+    const msg = resolveMsg(channelId, messageId);
     if (!msg) return;
 
     const targetServer = servers.find((s) => s.id === msg.serverId || s.channels.some((c) => c.id === channelId));
@@ -827,10 +831,9 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
   socket.on('edit_message', ({ channelId, messageId, newContent }: { channelId: string; messageId: string; newContent: string }) => {
     const user = activeUsers.get(socket.id);
     if (!user || !channelId || !messageId) return;
-    const channelMsgs = messages[channelId];
-    if (!channelMsgs) return;
+    const channelMsgs = messages[channelId] || [];
     if (!canUserAccessChannel(user, channelId, servers, undefined, channelMsgs, groupDms)) return;
-    const msg = channelMsgs.find((m) => m.id === messageId);
+    const msg = resolveMsg(channelId, messageId);
     if (!msg) return;
     if (msg.author.username.toLowerCase() !== user.username.toLowerCase()) return;
 
@@ -854,12 +857,11 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
   socket.on('delete_message', ({ channelId, messageId }: { channelId: string; messageId: string }) => {
     const user = activeUsers.get(socket.id);
     if (!user || !channelId || !messageId) return;
-    const channelMsgs = messages[channelId];
-    if (!channelMsgs) return;
+    const channelMsgs = messages[channelId] || [];
     if (!canUserAccessChannel(user, channelId, servers, undefined, channelMsgs, groupDms)) return;
     const idx = channelMsgs.findIndex((m) => m.id === messageId);
-    if (idx === -1) return;
-    const msg = channelMsgs[idx];
+    const msg = idx !== -1 ? channelMsgs[idx] : findMessageById?.(channelId, messageId);
+    if (!msg) return;
 
     const targetServer = servers.find((s) => s.id === msg.serverId || s.channels.some((c) => c.id === channelId));
     const isAuthor = msg.author.username.toLowerCase() === user.username.toLowerCase();
@@ -868,7 +870,9 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
       return socket.emit('server_action_error', { message: 'Bu mesajı silmek için yetkiniz yok.' });
     }
 
-    channelMsgs.splice(idx, 1);
+    if (idx !== -1) {
+      channelMsgs.splice(idx, 1);
+    }
     saveChannelMessageDelete(channelId, channelMsgs, messageId);
     emitToChannelAudience(channelId, msg.serverId, 'message_deleted', { channelId, messageId });
   });
@@ -893,12 +897,11 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
     if (!check.ok) return;
 
     const { sourceChannelId, messageId, targetChannelId, targetServerId } = check.data;
-    const sourceMsgs = messages[sourceChannelId];
-    if (!sourceMsgs) return;
+    const sourceMsgs = messages[sourceChannelId] || [];
     if (!canUserAccessChannel(sender, sourceChannelId, servers, undefined, sourceMsgs, groupDms)) {
       return socket.emit('server_action_error', { message: 'Kaynak mesaja erişim yetkiniz yok.' });
     }
-    const srcMsg = sourceMsgs.find((m) => m.id === messageId);
+    const srcMsg = resolveMsg(sourceChannelId, messageId);
     if (!srcMsg) return;
 
     if (!canUserAccessChannel(sender, targetChannelId, servers, targetServerId, messages[targetChannelId], groupDms)) {
@@ -988,10 +991,9 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
     });
     if (!check.ok) return;
     const { channelId, messageId } = check.data;
-    const channelMsgs = messages[channelId];
-    if (!channelMsgs) return;
+    const channelMsgs = messages[channelId] || [];
     if (!canUserAccessChannel(user, channelId, servers, undefined, channelMsgs, groupDms)) return;
-    const msg = channelMsgs.find((m) => m.id === messageId);
+    const msg = resolveMsg(channelId, messageId);
     if (!msg || !msg.forumPost) return;
 
     const targetServer = findServerByChannelId(servers, channelId, msg.serverId);

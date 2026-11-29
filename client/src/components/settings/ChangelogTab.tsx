@@ -15,11 +15,24 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v1.8.1 - Latest */}
+        {/* v1.8.2 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v1.8.1 — Son Sürüm (Yönetim Konsolu Telemetri &amp; Grafik İyileştirmeleri)</span>
+            <span className="text-xs font-bold text-emerald-300">v1.8.2 — Son Sürüm (SQLite Veri Güvenliği &amp; Masaüstü/Mobil Düzeltmeleri)</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">SQLite Geçmiş &amp; Medya Koruması:</span> Otomatik artık dosya temizleyici artık SQLite&apos;daki tüm eski mesaj eklerini, Wiki/Kanban görsellerini ve etkinlik medyalarını korur; <code className="text-emerald-200">/temizle</code> komutu ve toplu mesaj silme 300 mesaj öncesi geçmişi silmez; <code className="text-emerald-200">/api/storage/prune</code> kullanıcı avatarlarını, sunucu ikonlarını, emojileri ve sabitlenmiş ekleri korur.</li>
+            <li><span className="text-white font-semibold">Tam SQLite İşlem Desteği:</span> 300 mesaj öncesindeki eski mesajlarda tepki, düzenleme, sabitleme, iletme ve süreli mesaj imhası eksiksiz çalışır; kanal/sunucu silindiğinde SQLite kalıntıları temizlenir ve sunucu yedek geri yükleme <code className="text-emerald-200">stage/wiki/kanban</code> kanallarını korur.</li>
+            <li><span className="text-white font-semibold">Tauri &amp; Android Uyumluluk Düzeltmeleri:</span> Davet linkleri ve <code className="text-emerald-200">Uygulamayı İndir</code> modalı masaüstü/mobilde gerçek sunucu adresini üretir; dedicated sunucu <code className="text-emerald-200">localStorage</code> anahtarı senkronize edildi ve Android bildirim hızlı yanıtı ham <code className="text-emerald-200">IP:Port</code> sunucuları da destekler.</li>
+          </ul>
+        </div>
+
+        {/* v1.8.1 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v1.8.1 — Yönetim Konsolu Telemetri &amp; Grafik İyileştirmeleri</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 font-medium">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Gerçek Zamanlı Sparkline &amp; CPU/Gecikme Düzeltmesi:</span> Grafiklerde birincil ve kesikli ikincil eksenler ayrıştırıldı (tek ölçümde düz yeşil blok / yanlış <code className="text-emerald-200">% CPU</code> tavanı giderildi), sunucu CPU ve Event Loop gecikmesi arka planda kesintisiz örneklenerek <code className="text-emerald-200">%0 CPU</code> takılması düzeltildi.</li>

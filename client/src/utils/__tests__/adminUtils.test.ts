@@ -1,5 +1,10 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { getAuthHeaders, resolveBackendBaseUrl } from '../authFetch';
+import {
+  getAuthHeaders,
+  getStoredServerHost,
+  resolveBackendBaseUrl,
+  resolvePublicServerOrigin,
+} from '../authFetch';
 import {
   computeSparklineGeometry,
   exportRowsToCsv,
@@ -38,6 +43,27 @@ describe('authFetch helpers', () => {
     store.set('dc_clone_auth', JSON.stringify({ token: '__cookie__', username: 'ali' }));
     const cookieHeaders = getAuthHeaders();
     expect(cookieHeaders.has('Authorization')).toBe(false);
+  });
+
+  it('prefers dc_dedicated_server_host and never emits tauri.localhost in public origin', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    });
+    vi.stubGlobal('window', {
+      __TAURI_INTERNALS__: {},
+      location: { hostname: 'tauri.localhost', protocol: 'http:', origin: 'http://tauri.localhost' },
+    });
+
+    store.set('dc_server_host', 'legacy.example.com');
+    store.set('dc_dedicated_server_host', '45.133.36.190:4005');
+    expect(getStoredServerHost()).toBe('45.133.36.190:4005');
+    expect(resolvePublicServerOrigin()).toBe('http://45.133.36.190:4005');
+
+    store.clear();
+    expect(resolvePublicServerOrigin()).toBe('https://ses.yahyakemalokutan.com');
   });
 });
 

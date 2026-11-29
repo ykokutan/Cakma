@@ -4617,8 +4617,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const logout = () => {
+    void authFetch(currentServerHost, '/api/auth/logout', { method: 'POST' }).catch(() => {});
     localStorage.removeItem('dc_clone_auth');
-    fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     socket?.emit('auth_logout');
     clearAllTypingUsers();
     setDirectCallQualitySnapshot(null);
@@ -4633,16 +4633,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     // Also fetch dedicated server registry & master licenses directly from master server
     try {
-      const saved = localStorage.getItem('dc_clone_auth');
-      const token = saved ? JSON.parse(saved).token : '';
-      const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-      const apiBase = currentServerHost.startsWith('http://') || currentServerHost.startsWith('https://')
-        ? currentServerHost
-        : `${(currentServerHost.startsWith('localhost') || currentServerHost.startsWith('127.0.0.1')) ? 'http:' : 'https:'}//${currentServerHost}`;
       const [resDed, resLic, resStore] = await Promise.all([
-        fetch(`${apiBase}/api/dedicated/list`, { headers: authHeaders }).catch(() => null),
-        fetch(`${apiBase}/api/master/licenses`, { headers: authHeaders }).catch(() => null),
-        fetch(`${apiBase}/api/master/store-settings`).catch(() => null)
+        authFetch(currentServerHost, '/api/dedicated/list').catch(() => null),
+        authFetch(currentServerHost, '/api/master/licenses').catch(() => null),
+        authFetch(currentServerHost, '/api/master/store-settings').catch(() => null)
       ]);
 
       if (resStore && resStore.ok) {
@@ -4915,15 +4909,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     if (currentUser?.username) {
       try {
-        const saved = localStorage.getItem('dc_clone_auth');
-        const token = saved ? JSON.parse(saved).token : '';
-        if (!token) return;
-        const apiBase = currentServerHost.startsWith('http://') || currentServerHost.startsWith('https://')
-          ? currentServerHost
-          : `${(currentServerHost.startsWith('localhost') || currentServerHost.startsWith('127.0.0.1')) ? 'http:' : 'https:'}//${currentServerHost}`;
-        const res = await fetch(`${apiBase}/api/master/user-licenses?username=${encodeURIComponent(currentUser.username)}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const res = await authFetch(
+          currentServerHost,
+          `/api/master/user-licenses?username=${encodeURIComponent(currentUser.username)}`
+        );
         if (res.ok) {
           const json = await res.json();
           if (json.licenses && json.licenses.length > 0) {
@@ -6973,8 +6962,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         window.clearTimeout(timer);
         socket.off('delete_account_result', handler);
         if (res.success) {
+          void authFetch(currentServerHost, '/api/auth/logout', { method: 'POST' }).catch(() => {});
           localStorage.removeItem('dc_clone_auth');
-          fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
           clearAllTypingUsers();
           setDirectCallQualitySnapshot(null);
           setIsAuthenticated(false);

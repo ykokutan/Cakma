@@ -26,6 +26,29 @@ export function isNativeAppRuntime(): boolean {
   return isTauriRuntime() || isCapacitorRuntime();
 }
 
+export function getStoredServerHost(): string {
+  try {
+    if (typeof localStorage === 'undefined') return '';
+    return (
+      localStorage.getItem('dc_dedicated_server_host') ||
+      localStorage.getItem('dc_server_host') ||
+      ''
+    ).trim();
+  } catch {
+    return '';
+  }
+}
+
+export function resolvePublicServerOrigin(host?: string): string {
+  const effectiveHost = (host || getStoredServerHost()).trim();
+  const base = resolveBackendBaseUrl(effectiveHost);
+  if (base) return base;
+  if (typeof window !== 'undefined' && window.location?.origin && !isNativeAppRuntime()) {
+    return window.location.origin;
+  }
+  return 'https://ses.yahyakemalokutan.com';
+}
+
 export function resolveBackendBaseUrl(host: string): string {
   const cleaned = String(host || '').trim().replace(/\/+$/, '');
   if (!cleaned) {

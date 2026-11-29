@@ -12,6 +12,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { IssuedLicense, AuditLog, Server } from '../../types';
+import { appConfirm } from '../../utils/appDialogs';
 import { authFetch, resolveBackendBaseUrl } from '../../utils/authFetch';
 import { exportRowsToCsv, downloadTextFile } from '../../utils/adminHelpers';
 
@@ -224,12 +225,19 @@ export const AdminToolsPanel: React.FC<AdminToolsPanelProps> = ({
                     type="button"
                     disabled={cleaningOrphans || diskInfo.orphanStats.orphanFiles === 0}
                     onClick={async () => {
+                      const confirmed = await appConfirm({
+                        title: 'Artık Dosyaları Temizle',
+                        message: `${diskInfo.orphanStats!.orphanFiles} referanssız yükleme/ses dosyası (${formatBytes(diskInfo.orphanStats!.freedBytes)}) kalıcı olarak silinecek. Devam edilsin mi?`,
+                        confirmLabel: 'Temizle',
+                        danger: true,
+                      });
+                      if (!confirmed) return;
                       setCleaningOrphans(true);
                       try {
                         const res = await authFetch(currentServerHost, '/api/admin/cleanup-orphans', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ minAgeMs: 0 }),
+                          body: JSON.stringify({ minAgeMs: 15 * 60_000 }),
                         });
                         const data = await res.json();
                         if (data?.ok) {

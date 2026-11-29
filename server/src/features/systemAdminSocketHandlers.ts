@@ -55,6 +55,12 @@ export interface SystemAdminSocketDeps {
   saveLicenses: (licenses: Map<string, IssuedLicense>) => void;
   saveStoreSettings: (settings: StoreSettings) => void;
   saveChannelMessageBulkReplace: (channelId: string, list: Message[]) => void;
+  purgeLastNChannelMessages?: (
+    channelId: string,
+    messagesMap: Record<string, Message[]>,
+    count: number
+  ) => { deletedCount: number; remaining: Message[] };
+  deleteChannelMessagesCompletely?: (channelId: string, messagesMap?: Record<string, Message[]>) => void;
   hashPasswordAsync: (password: string) => Promise<string>;
   generateLicenseKey: (
     licensee: string,
@@ -132,6 +138,8 @@ export function registerSystemAdminSocketHandlers(
     saveLicenses,
     saveStoreSettings,
     saveChannelMessageBulkReplace,
+    purgeLastNChannelMessages,
+    deleteChannelMessagesCompletely,
     hashPasswordAsync,
     generateLicenseKey,
     sendSmtpEmail,
@@ -792,20 +800,51 @@ export function registerSystemAdminSocketHandlers(
   socket.on('admin_purge_messages', ({ channelId, mode, count }: { channelId: string; mode: 'last_n' | 'all'; count?: number }) => {
     const requester = activeUsers.get(socket.id);
     if (!requester || requester.role !== 'admin') return;
-    if (!channelId || !messages[channelId]) {
+    if (!channelId) {
       return socket.emit('admin_action_error', 'Kanalda temizlenecek mesaj bulunamadı.');
     }
-    const totalBefore = messages[channelId].length;
+
+    let deletedCount: number;
+    let remaining: Message[];
+
     if (mode === 'all') {
-      messages[channelId] = [];
+      const hadRam = Array.isArray(messages[channelId]) ? messages[channelId].length : 0;
+      if (deleteChannelMessagesCompletely) {
+        deleteChannelMessagesCompletely(channelId, messages);
+        messages[channelId] = [];
+        deletedCount = hadRam;
+      } else {
+        if (!messages[channelId]) {
+          return socket.emit('admin_action_error', 'Kanalda temizlenecek mesaj bulunamadı.');
+        }
+        deletedCount = hadRam;
+        messages[channelId] = [];
+        saveChannelMessageBulkReplace(channelId, []);
+      }
+      remaining = [];
     } else {
       const n = Math.min(Math.max(Number(count) || 50, 1), 1000);
-      messages[channelId] = messages[channelId].slice(0, Math.max(0, totalBefore - n));
+      if (purgeLastNChannelMessages) {
+        const res = purgeLastNChannelMessages(channelId, messages, n);
+        deletedCount = res.deletedCount;
+        remaining = res.remaining;
+        if (deletedCount === 0 && (!messages[channelId] || messages[channelId].length === 0)) {
+          return socket.emit('admin_action_error', 'Kanalda temizlenecek mesaj bulunamadı.');
+        }
+      } else {
+        if (!messages[channelId]) {
+          return socket.emit('admin_action_error', 'Kanalda temizlenecek mesaj bulunamadı.');
+        }
+        const totalBefore = messages[channelId].length;
+        messages[channelId] = messages[channelId].slice(0, Math.max(0, totalBefore - n));
+        deletedCount = totalBefore - messages[channelId].length;
+        remaining = messages[channelId];
+        saveChannelMessageBulkReplace(channelId, remaining);
+      }
     }
-    const deletedCount = totalBefore - messages[channelId].length;
-    saveChannelMessageBulkReplace(channelId, messages[channelId]);
-    emitToChannelAudience(channelId, undefined, 'channel_messages_purged', { channelId, remainingMessages: messages[channelId] });
-    socket.emit('channel_messages_purged', { channelId, remainingMessages: messages[channelId] });
+
+    emitToChannelAudience(channelId, undefined, 'channel_messages_purged', { channelId, remainingMessages: remaining });
+    socket.emit('channel_messages_purged', { channelId, remainingMessages: remaining });
     addAuditLog('MESAJ_TEMIZLENDI', `${requester.username}, #${channelId} kanalından ${deletedCount} mesaj temizledi.`, 'warn');
     socket.emit('admin_action_success', `${deletedCount} mesaj başarıyla temizlendi.`);
   });
@@ -879,6 +918,10 @@ export function registerSystemAdminSocketHandlers(
       }
     }
     const [removed] = servers.splice(idx, 1);
+    for (const ch of removed.channels || []) {
+      delete messages[ch.id];
+      deleteChannelMessagesCompletely?.(ch.id, messages);
+    }
     saveServers(servers);
     for (const sId of recipientSocketIds) {
       io.to(sId).emit('server_deleted', { serverId });
@@ -940,6 +983,8 @@ export function registerSystemAdminSocketHandlers(
     const chIndex = targetServer.channels.findIndex((c) => c.id === channelId);
     if (chIndex !== -1) {
       const removedCh = targetServer.channels.splice(chIndex, 1)[0];
+      delete messages[channelId];
+      deleteChannelMessagesCompletely?.(channelId, messages);
       saveServers(servers);
       addAuditLog('KANAL_SILINDI', `${targetServer.name} sunucusundan #${removedCh.name} kanali silindi.`, 'warn');
       emitToServerMembers(targetServer, 'channel_deleted', { serverId, channelId });

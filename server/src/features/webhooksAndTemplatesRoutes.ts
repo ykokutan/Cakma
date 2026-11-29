@@ -326,7 +326,14 @@ export function registerWebhooksAndTemplatesRoutes(app: Express, deps: WebhooksA
         const chName = deps.sanitizeText(String(ch.name || '')).trim().slice(0, 40);
         if (!chName) return;
         const chType: Channel['type'] =
-          ch.type === 'voice' || ch.type === 'announcement' || ch.type === 'forum' || ch.type === 'stage' ? ch.type : 'text';
+          ch.type === 'voice' ||
+          ch.type === 'announcement' ||
+          ch.type === 'forum' ||
+          ch.type === 'stage' ||
+          ch.type === 'wiki' ||
+          ch.type === 'kanban'
+            ? ch.type
+            : 'text';
         const isVoiceOrStage = chType === 'voice' || chType === 'stage';
         const mappedCat =
           (ch.categoryId && catIdMap.get(String(ch.categoryId))) ||
@@ -344,6 +351,14 @@ export function registerWebhooksAndTemplatesRoutes(app: Express, deps: WebhooksA
           userLimit: isVoiceOrStage ? Math.min(99, Math.max(0, Number(ch.userLimit) || 0)) : undefined,
           isTempCreatorChannel: chType === 'voice' ? Boolean(ch.isTempCreatorChannel) : undefined,
           ...(chType === 'stage' ? { stageState: { topic: '', speakerUsernames: [acc.username], raisedHands: [] } } : {}),
+          ...(chType === 'wiki' || chType === 'kanban'
+            ? {
+                collabMode: ch.collabMode === 'admins_only' ? ('admins_only' as const) : ('members' as const),
+                ...(chType === 'wiki'
+                  ? { wikiPages: Array.isArray(ch.wikiPages) ? ch.wikiPages : [] }
+                  : { kanbanCards: Array.isArray(ch.kanbanCards) ? ch.kanbanCards : [] }),
+              }
+            : {}),
         });
       });
     }

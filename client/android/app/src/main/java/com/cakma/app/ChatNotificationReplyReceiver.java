@@ -56,7 +56,11 @@ public class ChatNotificationReplyReceiver extends BroadcastReceiver {
             try {
                 String cleanHost = serverHost.trim().replaceAll("/+$", "");
                 if (!cleanHost.startsWith("http://") && !cleanHost.startsWith("https://")) {
-                    cleanHost = "https://" + cleanHost;
+                    String lower = cleanHost.toLowerCase();
+                    boolean isLocalOrIp = lower.startsWith("localhost")
+                            || lower.startsWith("127.0.0.1")
+                            || lower.matches("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?$");
+                    cleanHost = (isLocalOrIp ? "http://" : "https://") + cleanHost;
                 }
                 URL url = new URL(cleanHost + "/api/chat/quick-reply");
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CreditCard, HardDrive, RefreshCw, Trash2 } from 'lucide-react';
+import { appConfirm } from '../../utils/appDialogs';
 import { authFetch } from '../../utils/authFetch';
 import { CardSkeleton } from '../Skeleton';
 
@@ -71,6 +72,14 @@ export const AdminStorageAndWebhooksCard: React.FC<{ currentServerHost: string }
   }, [loadData]);
 
   const handlePruneOld = async () => {
+    const ok = await appConfirm({
+      title: 'Eski Yüklemeleri Temizle',
+      message:
+        '30 günden eski sohbet yüklemeleri silinecek (kullanıcı avatarları, sunucu ikonları, emojiler ve sabitlenmiş mesaj ekleri korunur). Devam edilsin mi?',
+      confirmLabel: 'Temizle',
+      danger: true,
+    });
+    if (!ok) return;
     setPruning(true);
     setNotice(null);
     try {

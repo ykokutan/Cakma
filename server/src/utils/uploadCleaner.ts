@@ -85,7 +85,7 @@ export function collectReferencedMediaUrls(params: {
     }
   }
 
-  // 4. Server icons, banners & emojis
+  // 4. Server icons, banners, emojis, wiki pages & kanban cards
   if (servers) {
     for (const srv of servers) {
       collectFromString(srv.icon, refs);
@@ -96,10 +96,118 @@ export function collectReferencedMediaUrls(params: {
           collectFromString(em?.url, refs);
         }
       }
+      if (Array.isArray(srv.channels)) {
+        for (const ch of srv.channels) {
+          if (Array.isArray(ch.wikiPages)) {
+            for (const page of ch.wikiPages) {
+              collectFromString(page?.content, refs);
+            }
+          }
+          if (Array.isArray(ch.kanbanCards)) {
+            for (const card of ch.kanbanCards) {
+              collectFromString(card?.description, refs);
+              collectFromString(card?.title, refs);
+            }
+          }
+        }
+      }
     }
   }
 
+  // 5. Optional auxiliary JSON stores (events, scheduled messages, tickets/forms)
+  for (const auxFile of ['events.json', 'scheduled_messages.json', 'scheduled-messages.json', 'tickets_forms.json']) {
+    try {
+      const auxPath = path.join(dataDir, auxFile);
+      if (fs.existsSync(auxPath)) {
+        const raw = fs.readFileSync(auxPath, 'utf-8');
+        if (raw) {
+          SOUND_REF_REGEX.lastIndex = 0;
+          let m: RegExpExecArray | null;
+          while ((m = SOUND_REF_REGEX.exec(raw)) !== null) {
+            if (m[1]) refs.add(path.basename(m[1]));
+          }
+        }
+      }
+    } catch {}
+  }
+
   return refs;
+}
+
+/**
+ * Collects media basenames belonging to persistent structural assets (avatars, banners,
+ * server icons, emojis, wiki/kanban docs, and pinned messages) that age-based pruning must keep.
+ */
+export function collectProtectedMediaUrls(params: {
+  accounts?: Map<string, RegisteredAccount>;
+  servers?: Server[];
+  messagesMap?: Record<string, Message[]>;
+  extraProtectedUrls?: Iterable<string>;
+}): Set<string> {
+  const protectedRefs = new Set<string>();
+  const { accounts, servers, messagesMap, extraProtectedUrls } = params;
+
+  if (extraProtectedUrls) {
+    for (const url of extraProtectedUrls) {
+      collectFromString(url, protectedRefs);
+    }
+  }
+
+  if (accounts) {
+    for (const acc of accounts.values()) {
+      collectFromString(acc.avatar, protectedRefs);
+      collectFromString(acc.bannerImage, protectedRefs);
+    }
+  }
+
+  if (servers) {
+    for (const srv of servers) {
+      collectFromString(srv.icon, protectedRefs);
+      collectFromString(srv.bannerImage, protectedRefs);
+      const emojis = (srv as any).customEmojis || (srv as any).emojis;
+      if (Array.isArray(emojis)) {
+        for (const em of emojis) {
+          collectFromString(em?.url, protectedRefs);
+        }
+      }
+      if (Array.isArray(srv.channels)) {
+        for (const ch of srv.channels) {
+          if (Array.isArray(ch.wikiPages)) {
+            for (const page of ch.wikiPages) {
+              collectFromString(page?.content, refsSafe(protectedRefs));
+            }
+          }
+          if (Array.isArray(ch.kanbanCards)) {
+            for (const card of ch.kanbanCards) {
+              collectFromString(card?.description, protectedRefs);
+              collectFromString(card?.title, protectedRefs);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (messagesMap) {
+    for (const msgs of Object.values(messagesMap)) {
+      if (!Array.isArray(msgs)) continue;
+      for (const m of msgs) {
+        if (!m?.isPinned) continue;
+        collectFromString(m.content, protectedRefs);
+        if (Array.isArray(m.attachments)) {
+          for (const att of m.attachments) {
+            collectFromString(att?.url, protectedRefs);
+          }
+        }
+      }
+    }
+  }
+
+  return protectedRefs;
+}
+
+function refsSafe(out: Set<string>): Set<string> {
+  return out;
 }
 
 export function scanAndCleanOrphanUploads(options: {

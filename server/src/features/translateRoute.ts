@@ -86,7 +86,7 @@ export function registerTranslateRoute(app: Express, deps: TranslateRouteDeps): 
       )}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(rawText)}`;
       const upstream = await fetch(url, {
         method: 'GET',
-        headers: { 'User-Agent': 'CakmaDesktop/1.8.1' },
+        headers: { 'User-Agent': 'CakmaDesktop/1.8.2' },
         signal: controller.signal,
       });
       if (!upstream.ok) {

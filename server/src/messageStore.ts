@@ -151,6 +151,21 @@ export class ShardedMessageStore {
     }
   }
 
+  deleteChannel(channelId: string) {
+    this.pendingChannels.delete(channelId);
+    const existingTimer = this.timers.get(channelId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      this.timers.delete(channelId);
+    }
+    const target = path.join(this.messagesDir, channelToFilename(channelId));
+    try {
+      if (fs.existsSync(target)) {
+        fs.unlinkSync(target);
+      }
+    } catch {}
+  }
+
   getPendingCount(): number {
     return this.pendingChannels.size + this.inFlight.size;
   }

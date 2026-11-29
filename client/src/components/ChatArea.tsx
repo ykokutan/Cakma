@@ -31,7 +31,7 @@ import {
 } from '../utils/chatExportAndFilters';
 import { t } from '../utils/i18n';
 import { uploadAttachmentFile, uploadDataUrlAttachment, uploadEncryptedAttachmentFile, uploadGroupEncryptedAttachmentFile } from '../utils/uploadAttachment';
-import { authFetch, resolveMediaUrl } from '../utils/authFetch';
+import { authFetch, resolveMediaUrl, resolvePublicServerOrigin } from '../utils/authFetch';
 import { ChannelSummaryCard } from './chat/ChannelSummaryCard';
 import { RichAttachmentPreview } from './chat/RichAttachmentPreview';
 import { summarizeConversationLocally, type ClientConversationDigest } from '../utils/clientSummarizer';
@@ -1173,7 +1173,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         setInputText('');
         const inv = await createServerInvite(activeServer.id, 0, 0);
         if (inv?.code) {
-          sendMessage(`🔗 **Sunucu Davet Linki:** ${window.location.origin}/?invite=${inv.code} (Kod: \`${inv.code}\`)`);
+          sendMessage(`🔗 **Sunucu Davet Linki:** ${resolvePublicServerOrigin(currentServerHost)}/?invite=${inv.code} (Kod: \`${inv.code}\`)`);
         }
         return;
       }

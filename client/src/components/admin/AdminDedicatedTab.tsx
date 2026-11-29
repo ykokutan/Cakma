@@ -67,8 +67,8 @@ export const AdminDedicatedTab: React.FC<AdminDedicatedTabProps> = ({
             <span>Lisans Doğrulama Motoru</span>
             <Key className="w-4 h-4 text-purple-400" />
           </div>
-          <div className="text-2xl font-extrabold text-emerald-400">HMAC-SHA256</div>
-          <div className="text-[11px] text-white/40">Resmi İstemci Korumalı</div>
+          <div className="text-2xl font-extrabold text-emerald-400">Ed25519 (LIC2)</div>
+          <div className="text-[11px] text-white/40">Asimetrik İmza &amp; İstemci Korumalı</div>
         </div>
       </div>
 

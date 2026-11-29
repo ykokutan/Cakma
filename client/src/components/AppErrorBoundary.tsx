@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Copy, RefreshCw, RotateCcw } from 'lucide-react';
-import { authFetch, isCapacitorRuntime, isTauriRuntime } from '../utils/authFetch';
+import { authFetch, getStoredServerHost, isCapacitorRuntime, isTauriRuntime } from '../utils/authFetch';
 
 interface AppErrorBoundaryState {
   hasError: boolean;
@@ -56,7 +56,7 @@ export class AppErrorBoundary extends React.Component<
     this.lastReportedAt = now;
 
     try {
-      const host = localStorage.getItem('dc_server_host') || '';
+      const host = getStoredServerHost();
       const platform = isTauriRuntime() ? 'desktop' : isCapacitorRuntime() ? 'android' : 'web';
       void authFetch(host, '/api/client-errors', {
         method: 'POST',
@@ -65,7 +65,7 @@ export class AppErrorBoundary extends React.Component<
           message: cleanMsg,
           componentStack: cleanStack,
           platform,
-          version: '1.8.1',
+          version: '1.8.2',
         }),
       }).catch(() => {});
     } catch {

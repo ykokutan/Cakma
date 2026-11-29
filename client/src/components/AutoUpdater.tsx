@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, RefreshCw, Smartphone, X } from 'lucide-react';
+import { getStoredServerHost } from '../utils/authFetch';
 import { checkAndroidApkUpdate, isCapacitorAndroid } from '../utils/androidUpdater';
 
 type UpdateState =
@@ -28,7 +29,7 @@ export const AutoUpdater: React.FC = () => {
     const checkForUpdates = async () => {
       if (isAndroid) {
         try {
-          const savedHost = localStorage.getItem('dc_server_host') || '';
+          const savedHost = getStoredServerHost();
           const info = await checkAndroidApkUpdate(savedHost);
           if (cancelled || !info.available) return;
           const dismissed = sessionStorage.getItem(ANDROID_DISMISS_KEY);

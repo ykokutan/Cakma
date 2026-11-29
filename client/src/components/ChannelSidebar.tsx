@@ -4,6 +4,7 @@ import { useSocket } from '../context/SocketContext';
 import { useNetworkPing } from '../context/NetworkMetricsContext';
 import { t } from '../utils/i18n';
 import { appConfirm, appPrompt } from '../utils/appDialogs';
+import { resolvePublicServerOrigin } from '../utils/authFetch';
 import { isUserServerOwner } from '../utils/serverIdentity';
 import { QUICK_STATUS_PRESETS, STATUS_EXPIRY_KEY, computeStatusExpiryTimestamp } from '../utils/statusExpiry';
 import { User, Channel } from '../types';
@@ -189,6 +190,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
     messagesMap,
     jumpToMessage,
     language,
+    currentServerHost,
   } = useSocket();
   const ping = useNetworkPing();
   const drafts = useChannelDrafts();
@@ -1977,13 +1979,13 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                     <input
                       type="text"
                       readOnly
-                      value={`${window.location.origin}/?invite=${generatedInviteCode}`}
+                      value={`${resolvePublicServerOrigin(currentServerHost)}/?invite=${generatedInviteCode}`}
                       className="flex-1 bg-transparent text-xs text-indigo-300 font-mono outline-none px-2"
                     />
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(`${window.location.origin}/?invite=${generatedInviteCode}`);
+                        navigator.clipboard.writeText(`${resolvePublicServerOrigin(currentServerHost)}/?invite=${generatedInviteCode}`);
                         setInviteCopied(true);
                         setTimeout(() => setInviteCopied(false), 2000);
                       }}

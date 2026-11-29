@@ -398,6 +398,54 @@ export function saveChannelMessageBulkReplace(channelId: string, channelMessages
   messageStore.scheduleSaveChannel(channelId, channelMessages);
 }
 
+export function deleteChannelMessagesCompletely(
+  channelId: string,
+  messagesMap?: Record<string, Message[]>
+): void {
+  if (!channelId) return;
+  if (messagesMap) {
+    delete messagesMap[channelId];
+  }
+  if (sqliteStore.isActive()) {
+    sqliteStore.deleteChannelMessages(channelId);
+  }
+  messageStore.deleteChannel(channelId);
+}
+
+export function purgeLastNChannelMessages(
+  channelId: string,
+  messagesMap: Record<string, Message[]>,
+  count: number
+): { deletedCount: number; remaining: Message[] } {
+  const safeCount = Math.min(Math.max(Math.floor(Number(count) || 10), 1), 1000);
+  if (sqliteStore.isActive()) {
+    const res = sqliteStore.deleteLastNChannelMessages(channelId, safeCount, 300);
+    messagesMap[channelId] = res.remainingRecent;
+    return { deletedCount: res.deletedIds.length, remaining: res.remainingRecent };
+  }
+  const list = messagesMap[channelId] || [];
+  const next = list.slice(0, Math.max(0, list.length - safeCount));
+  messagesMap[channelId] = next;
+  messageStore.scheduleSaveChannel(channelId, next);
+  return { deletedCount: list.length - next.length, remaining: next };
+}
+
+export function findChannelMessageSmart(
+  messagesMap: Record<string, Message[]>,
+  channelId: string,
+  messageId: string
+): Message | undefined {
+  const cached = messagesMap[channelId]?.find((m) => m.id === messageId);
+  if (cached) return cached;
+  if (sqliteStore.isActive()) {
+    const hit = sqliteStore.getMessageById(messageId);
+    if (hit && hit.channelId === channelId) {
+      return hit.message;
+    }
+  }
+  return undefined;
+}
+
 export function indexChannelMessage(channelId: string, msg: Message) {
   if (!sqliteStore.isActive()) return;
   sqliteStore.indexMessage(channelId, msg);

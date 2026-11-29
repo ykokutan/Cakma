@@ -39,6 +39,12 @@ export interface ServerAdminHandlerDeps {
   saveServers: (servers: Server[]) => void;
   saveAccounts?: (accounts: Map<string, RegisteredAccount>) => void;
   saveChannelMessageBulkReplace: (channelId: string, channelMessages: Message[]) => void;
+  purgeLastNChannelMessages?: (
+    channelId: string,
+    messagesMap: Record<string, Message[]>,
+    count: number
+  ) => { deletedCount: number; remaining: Message[] };
+  deleteChannelMessagesCompletely?: (channelId: string, messagesMap?: Record<string, Message[]>) => void;
   emitToServerMembers: (srv: Server, event: string, payload: unknown) => void;
   emitServerUpdatedToMembers: (srv: Server) => void;
   emitServersUpdatedForAll: () => void;
@@ -88,6 +94,8 @@ export function registerServerAdminSocketHandlers(socket: Socket, deps: ServerAd
     saveServers,
     saveAccounts,
     saveChannelMessageBulkReplace,
+    purgeLastNChannelMessages,
+    deleteChannelMessagesCompletely,
     emitToServerMembers,
     emitServerUpdatedToMembers,
     emitServersUpdatedForAll,
@@ -490,18 +498,46 @@ export function registerServerAdminSocketHandlers(socket: Socket, deps: ServerAd
     }
 
     if (Array.isArray(backupData.channels) && backupData.channels.length > 0) {
-      s.channels = backupData.channels.map((ch: any, idx: number) => ({
-        id: ch.id || `ch-${ch.type || 'text'}-${Date.now() + idx}`,
-        name: ch.name || 'kanal',
-        type: ch.type === 'voice' || ch.type === 'announcement' || ch.type === 'forum' ? ch.type : 'text',
-        serverId: s.id,
-        categoryId: ch.categoryId || null,
-        position: typeof ch.position === 'number' ? ch.position : idx,
-        topic: ch.topic || '',
-        bitrateKbps: ch.bitrateKbps || s.bitrateKbps || 128,
-        userLimit: ch.userLimit || 0,
-        isTempCreatorChannel: !!ch.isTempCreatorChannel,
-      }));
+      s.channels = backupData.channels.map((ch: any, idx: number) => {
+        const validTypes = ['text', 'voice', 'announcement', 'forum', 'stage', 'wiki', 'kanban'] as const;
+        const chType: Channel['type'] = (validTypes as readonly string[]).includes(ch.type) ? ch.type : 'text';
+        const isVoiceOrStage = chType === 'voice' || chType === 'stage';
+        return {
+          id: ch.id || `ch-${chType}-${Date.now() + idx}`,
+          name: ch.name || 'kanal',
+          type: chType,
+          serverId: s.id,
+          categoryId: ch.categoryId || null,
+          position: typeof ch.position === 'number' ? ch.position : idx,
+          topic: ch.topic || '',
+          ...(isVoiceOrStage
+            ? {
+                bitrateKbps: ch.bitrateKbps || s.bitrateKbps || 128,
+                userLimit: ch.userLimit || 0,
+              }
+            : {}),
+          ...(chType === 'voice' ? { isTempCreatorChannel: !!ch.isTempCreatorChannel } : {}),
+          ...(typeof ch.slowmodeSeconds === 'number' ? { slowmodeSeconds: ch.slowmodeSeconds } : {}),
+          ...(ch.isLocked !== undefined ? { isLocked: !!ch.isLocked } : {}),
+          ...(Array.isArray(ch.permissionOverrides) ? { permissionOverrides: ch.permissionOverrides } : {}),
+          ...(chType === 'stage'
+            ? {
+                stageState:
+                  ch.stageState && typeof ch.stageState === 'object'
+                    ? ch.stageState
+                    : { topic: ch.topic || '', speakerUsernames: [user.username], raisedHands: [] },
+              }
+            : {}),
+          ...(chType === 'wiki' || chType === 'kanban'
+            ? {
+                collabMode: ch.collabMode === 'admins_only' ? ('admins_only' as const) : ('members' as const),
+                ...(chType === 'wiki'
+                  ? { wikiPages: Array.isArray(ch.wikiPages) ? ch.wikiPages : [] }
+                  : { kanbanCards: Array.isArray(ch.kanbanCards) ? ch.kanbanCards : [] }),
+              }
+            : {}),
+        };
+      });
     }
 
     if (Array.isArray(backupData.roles) && backupData.roles.length > 0) {
@@ -1095,6 +1131,15 @@ export function registerServerAdminSocketHandlers(socket: Socket, deps: ServerAd
       return socket.emit('server_action_error', { message: 'Mesaj temizlemek için Kanal/Sunucu Yönetimi yetkiniz yok.' });
     }
     const safeCount = Math.min(Math.max(Number(count) || 10, 1), 100);
+    if (purgeLastNChannelMessages) {
+      const res = purgeLastNChannelMessages(channelId, messages, safeCount);
+      if (res.deletedCount === 0 && (messages[channelId] || []).length === 0) return;
+      emitToChannelAudience(channelId, serverId, 'channel_messages_cleared', {
+        channelId,
+        messages: res.remaining,
+      });
+      return;
+    }
     const list = messages[channelId] || [];
     if (list.length === 0) return;
     messages[channelId] = list.slice(0, Math.max(0, list.length - safeCount));
@@ -1194,6 +1239,10 @@ export function registerServerAdminSocketHandlers(socket: Socket, deps: ServerAd
       }
     }
     servers.splice(sIdx, 1);
+    for (const ch of s.channels || []) {
+      delete messages[ch.id];
+      deleteChannelMessagesCompletely?.(ch.id, messages);
+    }
     saveServers(servers);
     addAuditLog('SUNUCU_SILINDI', `${sName} sunucusu silindi (Silen: ${user.username})`, 'warn');
     for (const sId of recipientSocketIds) {

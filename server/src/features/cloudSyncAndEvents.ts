@@ -3,14 +3,14 @@ import { Server as SocketIOServer } from 'socket.io';
 import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
-import { getPersistentDir, getStorageEngineInfo, type S3UploadRecord, type SystemConfig } from '../storage.js';
+import { getPersistentDir, getStorageEngineInfo, sqliteStore, type S3UploadRecord, type SystemConfig } from '../storage.js';
 import {
   buildAwsSigV4PresignedGetUrl,
   fetchBufferFromS3,
   resolveEffectiveMediaS3Config,
   uploadBufferToS3,
 } from '../utils/s3BackupUploader.js';
-import { collectReferencedMediaUrls, scanAndCleanOrphanUploads } from '../utils/uploadCleaner.js';
+import { collectProtectedMediaUrls, collectReferencedMediaUrls, scanAndCleanOrphanUploads } from '../utils/uploadCleaner.js';
 import { validateAttachmentSafety } from '../utils/security.js';
 import { isServerOwner } from '../utils/serverIdentity.js';
 import {
@@ -164,6 +164,8 @@ export interface CloudSyncContext extends OrphanCleanupContext {
   saveS3UploadsIndex?: () => void;
   uploadsDir?: string;
   maxUploadsDiskMb?: number;
+  getExtraReferencedUrls?: () => Iterable<string>;
+  getProtectedMediaUrls?: () => Iterable<string>;
   isUserMemberOfServer?: (
     user: { id?: string; accountId?: string; username: string; role?: string },
     server: Server
@@ -208,11 +210,15 @@ export function registerCloudSyncAndEvents(
   const { requireAuth, requireAdmin, requireSelfOrAdmin } = authMiddlewares;
 
   const runOrphanScan = (dryRun: boolean, minAgeMs: number) => {
+    const extraReferencedUrls = context?.getExtraReferencedUrls
+      ? context.getExtraReferencedUrls()
+      : sqliteStore.getAllReferencedAttachmentUrls();
     const referencedUrls = collectReferencedMediaUrls({
       dataDir: DATA_DIR,
       messagesMap: context?.getMessagesMap?.(),
       accounts: context?.getAccounts?.(),
       servers: context?.getServers?.(),
+      extraReferencedUrls,
     });
     return scanAndCleanOrphanUploads({
       dataDir: DATA_DIR,
@@ -609,7 +615,7 @@ export function registerCloudSyncAndEvents(
 
     const dataStats = getDirStats(DATA_DIR);
     const soundsStats = getDirStats(SOUNDS_DIR);
-    const orphanStats = context ? runOrphanScan(true, 0) : null;
+    const orphanStats = context ? runOrphanScan(true, 15 * 60_000) : null;
     res.json({
       ok: true,
       storageEngine: getStorageEngineInfo(),
@@ -1213,15 +1219,27 @@ export function registerCloudSyncAndEvents(
     const maxAgeDays = Number.isFinite(rawAgeDays) && rawAgeDays > 0 ? rawAgeDays : 30;
     const cutoffMs = Date.now() - maxAgeDays * 86_400_000;
     const targetFreeBytes = Math.max(0, Number(req.body?.targetFreeBytes) || 0);
+    const forceIncludeProtected = req.body?.forceIncludeProtected === true;
+
+    const protectedSet = forceIncludeProtected
+      ? new Set<string>()
+      : collectProtectedMediaUrls({
+          accounts: context?.getAccounts?.(),
+          servers: context?.getServers?.(),
+          messagesMap: context?.getMessagesMap?.(),
+          extraProtectedUrls: context?.getProtectedMediaUrls
+            ? context.getProtectedMediaUrls()
+            : sqliteStore.getPinnedAttachmentUrls(),
+        });
 
     ensureUploadsDir();
-    const fileItems: Array<{ fullPath: string; size: number; mtimeMs: number }> = [];
+    const fileItems: Array<{ fullPath: string; basename: string; size: number; mtimeMs: number }> = [];
     for (const name of fs.readdirSync(uploadsDir)) {
       const fullPath = path.join(uploadsDir, name);
       try {
         const st = fs.statSync(fullPath);
         if (st.isFile()) {
-          fileItems.push({ fullPath, size: st.size, mtimeMs: st.mtimeMs });
+          fileItems.push({ fullPath, basename: path.basename(fullPath), size: st.size, mtimeMs: st.mtimeMs });
         }
       } catch {}
     }
@@ -1230,6 +1248,7 @@ export function registerCloudSyncAndEvents(
     let deletedCount = 0;
     let freedBytes = 0;
     for (const item of fileItems) {
+      if (!forceIncludeProtected && protectedSet.has(item.basename)) continue;
       const shouldDeleteForAge = item.mtimeMs < cutoffMs;
       const shouldDeleteForSpace = targetFreeBytes > 0 && freedBytes < targetFreeBytes;
       if (!shouldDeleteForAge && !shouldDeleteForSpace) continue;

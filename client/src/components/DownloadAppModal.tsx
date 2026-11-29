@@ -10,6 +10,7 @@ import {
   Apple,
   ExternalLink,
 } from 'lucide-react';
+import { getStoredServerHost, isNativeAppRuntime, resolvePublicServerOrigin } from '../utils/authFetch';
 
 interface DownloadAppModalProps {
   isOpen: boolean;
@@ -23,6 +24,8 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
   const [hasMacDmg, setHasMacDmg] = useState<boolean>(false);
   const [hasAndroidApk, setHasAndroidApk] = useState<boolean>(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const isNative = isNativeAppRuntime();
+  const serverOrigin = resolvePublicServerOrigin(getStoredServerHost());
 
   useEffect(() => {
     const standalone =
@@ -47,19 +50,19 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
 
   useEffect(() => {
     if (!isOpen) return;
-    fetch('/downloads/Cakma.dmg', { method: 'HEAD' })
+    fetch(`${serverOrigin}/downloads/Cakma.dmg`, { method: 'HEAD' })
       .then((res) => {
         const ct = res.headers.get('content-type') || '';
         setHasMacDmg(res.ok && !ct.includes('text/html'));
       })
       .catch(() => setHasMacDmg(false));
-    fetch('/downloads/Cakma.apk', { method: 'HEAD' })
+    fetch(`${serverOrigin}/downloads/Cakma.apk`, { method: 'HEAD' })
       .then((res) => {
         const ct = res.headers.get('content-type') || '';
         setHasAndroidApk(res.ok && !ct.includes('text/html'));
       })
       .catch(() => setHasAndroidApk(false));
-  }, [isOpen]);
+  }, [isOpen, serverOrigin]);
 
   if (!isOpen) return null;
 
@@ -144,8 +147,10 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
                   </div>
                 </div>
                 <a
-                  href="/downloads/Cakma-Setup.exe"
+                  href={`${serverOrigin}/downloads/Cakma-Setup.exe`}
                   download="Cakma-Setup.exe"
+                  target={isNative ? '_blank' : undefined}
+                  rel={isNative ? 'noreferrer' : undefined}
                   onClick={() => {
                     setDownloadNotice('Cakma-Setup.exe indiriliyor...');
                     setTimeout(() => setDownloadNotice(null), 4000);
@@ -179,8 +184,10 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
                 </div>
                 {hasMacDmg ? (
                   <a
-                    href="/downloads/Cakma.dmg"
+                    href={`${serverOrigin}/downloads/Cakma.dmg`}
                     download="Cakma.dmg"
+                    target={isNative ? '_blank' : undefined}
+                    rel={isNative ? 'noreferrer' : undefined}
                     onClick={() => {
                       setDownloadNotice('Cakma.dmg indiriliyor...');
                       setTimeout(() => setDownloadNotice(null), 4000);
@@ -225,8 +232,10 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
                 </div>
                 {hasAndroidApk ? (
                   <a
-                    href="/downloads/Cakma.apk"
+                    href={`${serverOrigin}/downloads/Cakma.apk`}
                     download="Cakma.apk"
+                    target={isNative ? '_blank' : undefined}
+                    rel={isNative ? 'noreferrer' : undefined}
                     onClick={() => {
                       setDownloadNotice('Cakma.apk indiriliyor...');
                       setTimeout(() => setDownloadNotice(null), 4000);
@@ -316,10 +325,10 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
           <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between text-[11px] text-white/50">
             <div className="flex items-center gap-2">
               <Globe className="w-4 h-4 text-white/40" />
-              <span>Aktif Sunucu Adresi: <strong className="text-white/80 font-mono">{window.location.origin}</strong></span>
+              <span>Aktif Sunucu Adresi: <strong className="text-white/80 font-mono">{serverOrigin}</strong></span>
             </div>
             <a
-              href={window.location.origin}
+              href={serverOrigin}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-1 text-blue-400 hover:text-blue-300 font-semibold"

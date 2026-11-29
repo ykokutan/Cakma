@@ -298,11 +298,90 @@ export class SqliteStore {
     } catch {}
   }
 
+  getChannelMessageCount(channelId: string): number {
+    if (!this.isActive() || !channelId) return 0;
+    try {
+      const row = this.db.prepare('SELECT COUNT(*) AS cnt FROM messages WHERE channel_id = ?').get(channelId);
+      return Number(row?.cnt || 0);
+    } catch {
+      return 0;
+    }
+  }
+
+  loadChannelRecentMessages(channelId: string, limit = 300): Message[] {
+    if (!this.isActive() || !channelId) return [];
+    const safeLimit = Math.min(Math.max(Number(limit) || 300, 1), 2000);
+    try {
+      const rows = this.db
+        .prepare('SELECT payload FROM messages WHERE channel_id = ? ORDER BY seq DESC LIMIT ?')
+        .all(channelId, safeLimit) as Array<{ payload: string }>;
+      const parsed: Message[] = [];
+      for (let i = rows.length - 1; i >= 0; i--) {
+        try {
+          parsed.push(JSON.parse(rows[i].payload) as Message);
+        } catch {}
+      }
+      return parsed;
+    } catch {
+      return [];
+    }
+  }
+
+  deleteLastNChannelMessages(
+    channelId: string,
+    count: number,
+    recentLimit = 300
+  ): { deletedIds: string[]; remainingRecent: Message[] } {
+    if (!this.isActive() || !channelId || count <= 0) {
+      return { deletedIds: [], remainingRecent: this.loadChannelRecentMessages(channelId, recentLimit) };
+    }
+    const safeCount = Math.min(Math.max(Math.floor(count), 1), 1000);
+    try {
+      const rows = this.db
+        .prepare('SELECT id FROM messages WHERE channel_id = ? ORDER BY seq DESC LIMIT ?')
+        .all(channelId, safeCount) as Array<{ id: string }>;
+      const deletedIds = rows.map((r) => r.id).filter(Boolean);
+      if (deletedIds.length > 0) {
+        this.deleteMessagesBulk(deletedIds);
+      }
+      return {
+        deletedIds,
+        remainingRecent: this.loadChannelRecentMessages(channelId, recentLimit),
+      };
+    } catch {
+      return { deletedIds: [], remainingRecent: [] };
+    }
+  }
+
+  sweepExpiredMessages(nowMs = Date.now()): Array<{ channelId: string; message: Message }> {
+    if (!this.isActive() || !this.db) return [];
+    const expired: Array<{ channelId: string; message: Message }> = [];
+    try {
+      const rows = this.db
+        .prepare('SELECT channel_id as channelId, payload FROM messages WHERE payload LIKE \'%"expiresAt"%\'')
+        .all() as Array<{ channelId: string; payload: string }>;
+      for (const row of rows) {
+        try {
+          const msg = JSON.parse(row.payload) as Message;
+          if (!msg?.id || !msg.expiresAt) continue;
+          const expMs = Date.parse(msg.expiresAt);
+          if (Number.isFinite(expMs) && expMs <= nowMs) {
+            expired.push({ channelId: row.channelId, message: msg });
+          }
+        } catch {}
+      }
+      if (expired.length > 0) {
+        this.deleteMessagesBulk(expired.map((item) => item.message.id));
+      }
+    } catch {}
+    return expired;
+  }
+
   deleteMessagesBulk(ids: string[]): number {
     if (!this.isActive() || !Array.isArray(ids) || ids.length === 0) return 0;
     const unique = Array.from(
       new Set(ids.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))
-    ).slice(0, 100);
+    );
     if (unique.length === 0) return 0;
 
     let deleted = 0;
@@ -783,6 +862,39 @@ export class SqliteStore {
         if (!row?.payload) continue;
         try {
           const msg = JSON.parse(row.payload) as Message;
+          if (Array.isArray(msg.attachments)) {
+            for (const att of msg.attachments) {
+              if (typeof att?.url === 'string' && att.url) out.add(att.url);
+            }
+          }
+          if (typeof msg.content === 'string' && msg.content) {
+            urlRegex.lastIndex = 0;
+            let m: RegExpExecArray | null;
+            while ((m = urlRegex.exec(msg.content)) !== null) {
+              if (m[0]) out.add(m[0]);
+            }
+          }
+        } catch {}
+      }
+    } catch {}
+    return Array.from(out);
+  }
+
+  getPinnedAttachmentUrls(): string[] {
+    if (!this.isActive() || !this.db) return [];
+    const out = new Set<string>();
+    const urlRegex = /(?:\/api\/sounds\/|\/uploads\/)([a-zA-Z0-9._-]+)/g;
+    try {
+      const rows = this.db
+        .prepare(
+          'SELECT payload FROM messages WHERE payload LIKE \'%"isPinned":true%\' AND (payload LIKE \'%/uploads/%\' OR payload LIKE \'%/api/sounds/%\')'
+        )
+        .all() as Array<{ payload?: string }>;
+      for (const row of rows) {
+        if (!row?.payload) continue;
+        try {
+          const msg = JSON.parse(row.payload) as Message;
+          if (!msg?.isPinned) continue;
           if (Array.isArray(msg.attachments)) {
             for (const att of msg.attachments) {
               if (typeof att?.url === 'string' && att.url) out.add(att.url);

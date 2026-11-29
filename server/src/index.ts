@@ -72,6 +72,7 @@ import {
   loadServers, saveServers,
   loadMessages, saveMessages, saveChannelMessages,
   saveChannelMessageUpsert, saveChannelMessageDelete, saveChannelMessagesBulkDelete, saveChannelMessageBulkReplace,
+  deleteChannelMessagesCompletely, purgeLastNChannelMessages, findChannelMessageSmart,
   getChannelMessagesPageSmart,
   getChannelMessageContextSmart,
   saveUserReadCursor,
@@ -349,6 +350,26 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
+
+// Periodically prune expired IP rate-limit buckets to avoid unbounded memory growth
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, entry] of apiRateLimits.entries()) {
+    if (now >= entry.resetAt) apiRateLimits.delete(ip);
+  }
+  for (const [ip, entry] of loginRateLimits.entries()) {
+    const blockedActive = Boolean(entry.blockedUntil && entry.blockedUntil > now);
+    if (!blockedActive && (!entry.lastAttempt || now - entry.lastAttempt > 30 * 60_000)) {
+      loginRateLimits.delete(ip);
+    }
+  }
+  for (const [ip, entry] of registerRateLimits.entries()) {
+    const blockedActive = Boolean(entry.blockedUntil && entry.blockedUntil > now);
+    if (!blockedActive && (!entry.lastAttempt || now - entry.lastAttempt > 30 * 60_000)) {
+      registerRateLimits.delete(ip);
+    }
+  }
+}, 5 * 60_000).unref();
 
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
@@ -2100,6 +2121,7 @@ const scheduledMessagesService = new ScheduledMessagesService({
   saveScheduledMessages,
   saveChannelMessageUpsert,
   saveChannelMessagesBulkDelete,
+  sweepExpiredSqliteMessages: (nowMs) => sqliteStore.sweepExpiredMessages(nowMs),
   emitToChannelAudience,
   onMessageCreated: () => maintenanceService.incrementMessageCount(),
   recordServerAudit: governanceHelpers.recordServerAudit,
@@ -2528,6 +2550,7 @@ io.on('connection', (socket: Socket) => {
     getChannelMessagesPageSmart,
     getChannelMessageContextSmart,
     searchMessagesSmart,
+    findMessageById: (channelId, messageId) => findChannelMessageSmart(messages, channelId, messageId),
     emitToChannelAudience,
     emitToRelevantUsers,
     sendWebPushToUsername,
@@ -2640,6 +2663,8 @@ io.on('connection', (socket: Socket) => {
     saveServers,
     saveAccounts,
     saveChannelMessageBulkReplace,
+    purgeLastNChannelMessages,
+    deleteChannelMessagesCompletely,
     emitToServerMembers,
     emitServerUpdatedToMembers,
     emitServersUpdatedForAll,
@@ -3715,15 +3740,24 @@ io.on('connection', (socket: Socket) => {
 
     const totalMembers = targetServer.members?.length || 0;
     const onlineMembers = targetServer.members
-      ? targetServer.members.filter(m => Array.from(activeUsers.values()).some(u => u.id === m.userId && u.status !== 'offline')).length
+      ? targetServer.members.filter((m) =>
+          Array.from(activeUsers.values()).some(
+            (u) =>
+              u.status !== 'offline' &&
+              ((u.accountId || u.id) === m.userId ||
+                (m.username && u.username.toLowerCase() === m.username.toLowerCase()))
+          )
+        ).length
       : 0;
 
     let totalMessages = 0;
     const channelMessageCounts: { channelName: string; count: number }[] = [];
     (targetServer.channels || []).forEach(ch => {
-      const count = (messages[ch.id] || []).length;
+      const count = sqliteStore.isActive()
+        ? sqliteStore.getChannelMessageCount(ch.id)
+        : (messages[ch.id] || []).length;
       totalMessages += count;
-      if (ch.type === 'text') {
+      if (ch.type === 'text' || ch.type === 'announcement' || ch.type === 'forum') {
         channelMessageCounts.push({ channelName: `#${ch.name}`, count });
       }
     });
@@ -3990,6 +4024,8 @@ io.on('connection', (socket: Socket) => {
     saveLicenses,
     saveStoreSettings,
     saveChannelMessageBulkReplace,
+    purgeLastNChannelMessages,
+    deleteChannelMessagesCompletely,
     hashPasswordAsync,
     generateLicenseKey,
     sendSmtpEmail,
@@ -4254,6 +4290,8 @@ registerCloudSyncAndEvents(app, io, activeUsers, {
   getSystemConfig: () => systemConfig,
   getS3UploadsIndex: () => s3UploadsIndex,
   saveS3UploadsIndex: () => saveS3UploadsIndex(s3UploadsIndex),
+  getExtraReferencedUrls: () => sqliteStore.getAllReferencedAttachmentUrls(),
+  getProtectedMediaUrls: () => sqliteStore.getPinnedAttachmentUrls(),
 });
 
 // Desktop Installer & Updater Manifest Serving (kept outside client/dist so Tauri never bundles it recursively)

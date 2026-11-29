@@ -10,6 +10,7 @@ export interface ScheduledMessagesServiceDeps {
   saveScheduledMessages: (items: ScheduledMessage[]) => void;
   saveChannelMessageUpsert: (channelId: string, channelMessages: Message[], msg: Message) => void;
   saveChannelMessagesBulkDelete?: (channelId: string, channelMessages: Message[], messageIds: string[]) => void;
+  sweepExpiredSqliteMessages?: (nowMs: number) => Array<{ channelId: string; message: Message }>;
   emitToChannelAudience: (channelId: string, serverId: string | undefined, event: string, payload: unknown) => void;
   onMessageCreated?: () => void;
   recordServerAudit?: (serverId: string, actorUsername: string, action: string, details: string, target?: string) => void;
@@ -102,6 +103,7 @@ export class ScheduledMessagesService {
 
   sweepExpiredMessages(nowMs = Date.now()): number {
     let purged = 0;
+    const alreadyEmittedIds = new Set<string>();
     for (const [channelId, list] of Object.entries(this.deps.messages)) {
       if (!Array.isArray(list) || list.length === 0) continue;
       const expired: Message[] = [];
@@ -127,12 +129,22 @@ export class ScheduledMessagesService {
         );
       }
       for (const msg of expired) {
+        alreadyEmittedIds.add(msg.id);
         this.deps.emitToChannelAudience(channelId, msg.serverId, 'message_deleted', {
           channelId,
           messageId: msg.id,
         });
       }
       purged += expired.length;
+    }
+    const extraExpired = this.deps.sweepExpiredSqliteMessages?.(nowMs) || [];
+    for (const item of extraExpired) {
+      if (!item?.message?.id || alreadyEmittedIds.has(item.message.id)) continue;
+      this.deps.emitToChannelAudience(item.channelId, item.message.serverId, 'message_deleted', {
+        channelId: item.channelId,
+        messageId: item.message.id,
+      });
+      purged += 1;
     }
     return purged;
   }
