@@ -62,6 +62,79 @@ export function extractWaveformPeaksFromSamples(
   });
 }
 
+export function decodeDataUrlToArrayBuffer(dataUrl: string): ArrayBuffer {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 0) {
+    throw new Error('Geçersiz data URI ses verisi.');
+  }
+  const meta = dataUrl.slice(5, commaIdx).toLowerCase();
+  const payload = dataUrl.slice(commaIdx + 1);
+  if (meta.includes(';base64')) {
+    const cleaned = payload.replace(/\s+/g, '');
+    const binary = atob(cleaned);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  }
+  const decoded = decodeURIComponent(payload);
+  const bytes = new Uint8Array(decoded.length);
+  for (let i = 0; i < decoded.length; i++) {
+    bytes[i] = decoded.charCodeAt(i) & 0xff;
+  }
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+export function appendUploadProxyParam(rawUrl: string): string {
+  const url = String(rawUrl || '').trim();
+  if (!url || !/\/uploads\//.test(url) || /[?&]proxy=1(?:&|#|$)/.test(url)) {
+    return url;
+  }
+  const hashIdx = url.indexOf('#');
+  const base = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
+  const hash = hashIdx >= 0 ? url.slice(hashIdx) : '';
+  const sep = base.includes('?') ? '&' : '?';
+  return `${base}${sep}proxy=1${hash}`;
+}
+
+export async function fetchAudioArrayBuffer(url: string): Promise<ArrayBuffer> {
+  if (!url) {
+    throw new Error('Ses adresi geçersiz.');
+  }
+  if (url.startsWith('data:')) {
+    return decodeDataUrlToArrayBuffer(url);
+  }
+  if (url.startsWith('blob:')) {
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`Yerel ses verisi okunamadı (HTTP ${res.status}).`);
+    }
+    return res.arrayBuffer();
+  }
+
+  const targetUrl = appendUploadProxyParam(url);
+  let res: Response;
+  try {
+    res = await authFetch(targetUrl);
+  } catch {
+    if (/^https?:\/\//i.test(url)) {
+      try {
+        res = await fetch(url, { mode: 'cors', credentials: 'omit' });
+      } catch {
+        throw new Error('Ses dosyası sunucudan alınamadı (ağ veya CORS engeli).');
+      }
+    } else {
+      throw new Error('Ses dosyası sunucudan alınamadı (ağ veya CORS engeli).');
+    }
+  }
+
+  if (!res.ok) {
+    throw new Error(`Ses dosyası indirilemedi (HTTP ${res.status}).`);
+  }
+  return res.arrayBuffer();
+}
+
 export async function decodeAudioWaveformData(
   url: string,
   barCount = 24
@@ -74,10 +147,7 @@ export async function decodeAudioWaveformData(
 
   let ctx: AudioContext | null = null;
   try {
-    const isLocalBlobOrData = url.startsWith('blob:') || url.startsWith('data:');
-    const res = isLocalBlobOrData ? await fetch(url) : await authFetch(url);
-    if (!res.ok) return null;
-    const buf = await res.arrayBuffer();
+    const buf = await fetchAudioArrayBuffer(url);
     if (!buf || buf.byteLength === 0) return null;
     ctx = new AudioCtx();
     const audioBuffer = await ctx.decodeAudioData(buf);

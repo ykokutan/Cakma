@@ -1,4 +1,4 @@
-import { getAuthHeaders } from './authFetch';
+import { fetchAudioArrayBuffer } from './audioWaveform';
 import { cleanWhisperTranscript, downsampleTo16kHz } from './liveCaptionHelpers';
 
 type WorkerMsg =
@@ -97,15 +97,7 @@ export async function transcribeVoiceNoteUrl(
     throw new Error('Tarayıcı Web Audio çözümlemeyi desteklemiyor.');
   }
 
-  const response = await fetch(url, {
-    credentials: 'include',
-    headers: getAuthHeaders(),
-  });
-  if (!response.ok) {
-    throw new Error(`Ses dosyası indirilemedi (${response.status})`);
-  }
-
-  const rawBuffer = await response.arrayBuffer();
+  const rawBuffer = await fetchAudioArrayBuffer(url);
   const audioCtx = new AudioCtx();
   let pcm16k: Float32Array;
   try {

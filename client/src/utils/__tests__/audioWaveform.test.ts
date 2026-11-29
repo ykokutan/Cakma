@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  appendUploadProxyParam,
+  decodeDataUrlToArrayBuffer,
   extractWaveformPeaksFromSamples,
   isVoiceNoteFilename,
   parseDurationHintSeconds,
@@ -43,5 +45,23 @@ describe('audioWaveform', () => {
     expect(parseDurationHintSeconds('Sesli Mesaj (4s).webm')).toBe(4);
     expect(parseDurationHintSeconds('Sesli Mesaj (12.5s).webm')).toBe(12.5);
     expect(parseDurationHintSeconds('muzik.mp3')).toBe(0);
+  });
+
+  it('decodes base64 data URI directly without fetch and appends proxy=1 to upload URLs', () => {
+    const sampleBytes = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x42]);
+    const b64 = btoa(String.fromCharCode(...sampleBytes));
+    const buf = decodeDataUrlToArrayBuffer(`data:audio/webm;base64,${b64}`);
+    expect(Array.from(new Uint8Array(buf))).toEqual([0x1a, 0x45, 0xdf, 0xa3, 0x42]);
+
+    expect(appendUploadProxyParam('/uploads/upl-123.webm')).toBe('/uploads/upl-123.webm?proxy=1');
+    expect(appendUploadProxyParam('https://ses.example.com/uploads/upl-123.webm?mt=abc')).toBe(
+      'https://ses.example.com/uploads/upl-123.webm?mt=abc&proxy=1'
+    );
+    expect(appendUploadProxyParam('https://ses.example.com/uploads/upl-123.webm?mt=abc&proxy=1')).toBe(
+      'https://ses.example.com/uploads/upl-123.webm?mt=abc&proxy=1'
+    );
+    expect(appendUploadProxyParam('https://cdn.example.com/audio.webm')).toBe(
+      'https://cdn.example.com/audio.webm'
+    );
   });
 });

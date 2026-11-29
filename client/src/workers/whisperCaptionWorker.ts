@@ -36,14 +36,37 @@ interface TransformersModuleLike {
   ) => Promise<AsrTranscriber>;
 }
 
-const TRANSFORMERS_CDN_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.4.0';
+const TRANSFORMERS_CDN_URLS = [
+  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.4.0',
+  'https://unpkg.com/@huggingface/transformers@3.4.0/dist/transformers.min.js',
+];
 
 let pipelinePromise: Promise<AsrTranscriber> | null = null;
+
+function formatWorkerError(err: unknown, fallback: string): string {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+    return 'Whisper dil modeli indirilemedi (CDN / huggingface.co erişimi engellenmiş veya internet bağlantısı yok).';
+  }
+  return msg || fallback;
+}
+
+async function importTransformersModule(): Promise<TransformersModuleLike> {
+  let lastErr: unknown = null;
+  for (const url of TRANSFORMERS_CDN_URLS) {
+    try {
+      return (await import(/* @vite-ignore */ url)) as TransformersModuleLike;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr ?? new Error('Transformers modülü yüklenemedi');
+}
 
 async function getTranscriber(): Promise<AsrTranscriber> {
   if (!pipelinePromise) {
     pipelinePromise = (async () => {
-      const mod = (await import(/* @vite-ignore */ TRANSFORMERS_CDN_URL)) as TransformersModuleLike;
+      const mod = await importTransformersModule();
       mod.env.allowLocalModels = false;
       mod.env.useBrowserCache = true;
 
@@ -79,7 +102,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       self.postMessage({ type: 'ready' });
     } catch (err) {
       pipelinePromise = null;
-      const message = err instanceof Error ? err.message : 'Whisper model yuklenemedi';
+      const message = formatWorkerError(err, 'Whisper modeli yüklenemedi');
       self.postMessage({ type: 'error', message });
     }
     return;
@@ -100,7 +123,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         : String(out?.text || '').trim();
       self.postMessage({ type: 'result', id: data.id, text });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Ses cozumleme hatasi';
+      const message = formatWorkerError(err, 'Ses çözümleme hatası');
       self.postMessage({ type: 'error', id: data.id, message });
     }
   }
