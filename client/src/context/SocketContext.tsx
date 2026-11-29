@@ -2180,6 +2180,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     globalLoudnessNormalize,
     globalLoudnessNormalizeRef,
     setGlobalLoudnessNormalize,
+    spatialAudioEnabled,
+    spatialPositions,
+    setSpatialAudioEnabled,
+    setPeerSpatialPosition,
+    autoArrangeSpatialPositions,
     applyRemoteAudioEq,
     disposeRemoteAudioEqChain,
     disposeAllRemoteAudioEqChains,
@@ -2190,6 +2195,24 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     userVolumes,
     userLocalMutes,
   });
+
+  const spatialAudioEnabledRef = useRef(spatialAudioEnabled);
+  spatialAudioEnabledRef.current = spatialAudioEnabled;
+  const spatialPositionsRef = useRef(spatialPositions);
+  spatialPositionsRef.current = spatialPositions;
+
+  useEffect(() => {
+    if (!spatialAudioEnabled || !connectedVoiceChannelId) return;
+    const myId = currentUser?.id;
+    const roomPeers = onlineUsers
+      .filter((u) => u.currentVoiceChannelId === connectedVoiceChannelId && u.id !== myId)
+      .map((u) => u.id);
+    if (roomPeers.length === 0) return;
+    const hasMissing = roomPeers.some((id) => !spatialPositionsRef.current[id]);
+    if (hasMissing) {
+      autoArrangeSpatialPositions(roomPeers);
+    }
+  }, [spatialAudioEnabled, connectedVoiceChannelId, onlineUsers, currentUser?.id, autoArrangeSpatialPositions]);
 
   const setInputVolume = (val: number) => {
     setInputVolumeState(val);
@@ -2486,6 +2509,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             const savedEq = userAudioEqRef.current[peerId];
             if (
               globalLoudnessNormalizeRef.current ||
+              spatialAudioEnabledRef.current ||
               (savedEq && (savedEq.bass !== 0 || savedEq.treble !== 0 || savedEq.normalize))
             ) {
               setTimeout(() => applyRemoteAudioEq(peerId, savedEq || { bass: 0, treble: 0, normalize: false }), 50);
@@ -4062,6 +4086,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const eq = userAudioEqRef.current[peerId];
         if (
           globalLoudnessNormalizeRef.current ||
+          spatialAudioEnabledRef.current ||
           (eq && (eq.bass !== 0 || eq.treble !== 0 || eq.normalize))
         ) {
           applyRemoteAudioEq(peerId, eq || { bass: 0, treble: 0, normalize: false });
@@ -7657,6 +7682,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setVoiceE2eeConfig,
       globalLoudnessNormalize,
       setGlobalLoudnessNormalize,
+      spatialAudioEnabled,
+      setSpatialAudioEnabled,
+      spatialPositions,
+      setPeerSpatialPosition,
+      autoArrangeSpatialPositions,
       liveAudioTelemetry,
       globalMuteShortcut,
       setGlobalMuteShortcut,
@@ -8090,6 +8120,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setVoiceE2eeConfig,
       globalLoudnessNormalize,
       setGlobalLoudnessNormalize,
+      spatialAudioEnabled,
+      setSpatialAudioEnabled,
+      spatialPositions,
+      setPeerSpatialPosition,
+      autoArrangeSpatialPositions,
       liveAudioTelemetry,
       globalMuteShortcut,
       setGlobalMuteShortcut,
@@ -8327,6 +8362,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setVoiceE2eeConfig,
       globalLoudnessNormalize,
       setGlobalLoudnessNormalize,
+      spatialAudioEnabled,
+      setSpatialAudioEnabled,
+      spatialPositions,
+      setPeerSpatialPosition,
+      autoArrangeSpatialPositions,
       liveAudioTelemetry,
       globalMuteShortcut,
       setGlobalMuteShortcut,
@@ -8389,6 +8429,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setVoiceE2eeConfig,
       globalLoudnessNormalize,
       setGlobalLoudnessNormalize,
+      spatialAudioEnabled,
+      setSpatialAudioEnabled,
+      spatialPositions,
+      setPeerSpatialPosition,
+      autoArrangeSpatialPositions,
       liveAudioTelemetry,
       globalMuteShortcut,
       setGlobalMuteShortcut,

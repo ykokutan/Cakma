@@ -9,6 +9,8 @@ interface AndroidVoiceBridge {
   updateMuteState?: (muted: boolean) => void;
   updateVoiceState?: (muted: boolean, deafened: boolean) => void;
   triggerHaptic?: (style?: 'light' | 'heavy') => void;
+  setStreamWatchState?: (watching: boolean, autoPip: boolean) => void;
+  enterPipMode?: () => boolean;
 }
 
 export const ANDROID_ACTION_TOGGLE_MUTE = 'com.cakma.app.ACTION_TOGGLE_MUTE';
@@ -140,4 +142,47 @@ export function setupBluetoothVoiceMediaSession(opts: {
       // ignore
     }
   };
+}
+
+const AUTO_PIP_STORAGE_KEY = 'dc_auto_pip';
+const activeStreamWatchSources = new Set<string>();
+
+export function isAutoPipEnabled(): boolean {
+  try {
+    return typeof window === 'undefined' || localStorage.getItem(AUTO_PIP_STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function setAutoPipEnabled(enabled: boolean): void {
+  const next = Boolean(enabled);
+  try {
+    localStorage.setItem(AUTO_PIP_STORAGE_KEY, next ? 'true' : 'false');
+  } catch {}
+  try {
+    getAndroidBridge()?.setStreamWatchState?.(activeStreamWatchSources.size > 0, next);
+  } catch {}
+}
+
+export function syncAndroidStreamWatchState(watching: boolean, sourceId = 'default'): void {
+  const key = String(sourceId || 'default');
+  if (watching) {
+    activeStreamWatchSources.add(key);
+  } else {
+    activeStreamWatchSources.delete(key);
+  }
+  try {
+    getAndroidBridge()?.setStreamWatchState?.(activeStreamWatchSources.size > 0, isAutoPipEnabled());
+  } catch {}
+}
+
+export function requestAndroidPip(): boolean {
+  try {
+    const fn = getAndroidBridge()?.enterPipMode;
+    if (typeof fn === 'function') {
+      return Boolean(fn());
+    }
+  } catch {}
+  return false;
 }

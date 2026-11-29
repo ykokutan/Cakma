@@ -11,6 +11,7 @@ import {
   classifyConnectionQuality,
   formatCallDuration,
 } from '../utils/remoteAssistHelpers';
+import { requestAndroidPip, syncAndroidStreamWatchState } from '../utils/mobileVoiceBridge';
 
 const RemoteAssistModal = lazy(() =>
   import('./RemoteAssistModal').then((m) => ({ default: m.RemoteAssistModal }))
@@ -37,6 +38,7 @@ import {
   Send,
   X,
   Wifi,
+  PictureInPicture2,
 } from 'lucide-react';
 
 const QUICK_DECLINE_REPLIES = [
@@ -98,6 +100,16 @@ export const DirectCallModal: React.FC = () => {
   const hasPartnerStream = Boolean(
     partnerId && (partnerDirectScreenSharing || remoteScreenStreams.has(partnerId))
   );
+
+  useEffect(() => {
+    syncAndroidStreamWatchState(
+      Boolean(hasPartnerStream && directCall?.status === 'connected'),
+      'direct-call'
+    );
+    return () => {
+      syncAndroidStreamWatchState(false, 'direct-call');
+    };
+  }, [hasPartnerStream, directCall?.status]);
 
   useEffect(() => {
     if (remoteAssist.status === 'controlling') {
@@ -391,14 +403,28 @@ export const DirectCallModal: React.FC = () => {
                 </div>
 
                 {hasPartnerStream && (
-                  <button
-                    type="button"
-                    onClick={() => setIsRemoteAssistOpen(true)}
-                    className="w-9 h-9 rounded-xl bg-sky-500 hover:bg-sky-600 text-white flex items-center justify-center transition shadow-lg shadow-sky-500/30 animate-pulse"
-                    title="Ekranı Görüntüle & Uzaktan Yardım Et"
-                  >
-                    <MousePointerClick className="w-4 h-4" />
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!requestAndroidPip()) {
+                          setIsRemoteAssistOpen(true);
+                        }
+                      }}
+                      className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition"
+                      title="Küçük Pencere (PiP)"
+                    >
+                      <PictureInPicture2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsRemoteAssistOpen(true)}
+                      className="w-9 h-9 rounded-xl bg-sky-500 hover:bg-sky-600 text-white flex items-center justify-center transition shadow-lg shadow-sky-500/30 animate-pulse"
+                      title="Ekranı Görüntüle & Uzaktan Yardım Et"
+                    >
+                      <MousePointerClick className="w-4 h-4" />
+                    </button>
+                  </>
                 )}
 
                 <button

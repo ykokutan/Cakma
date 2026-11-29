@@ -1,11 +1,13 @@
 package com.cakma.app;
 
 import android.Manifest;
+import android.app.PictureInPictureParams;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Rational;
 import android.view.HapticFeedbackConstants;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -27,6 +29,33 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
     private volatile String lastUsername = "Çakma";
     private volatile boolean lastMuted = false;
     private volatile boolean lastDeafened = false;
+    private volatile boolean activeStreamWatching = false;
+    private volatile boolean autoPipEnabled = true;
+
+    private boolean enterPipModeInternal() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+                    PictureInPictureParams params = new PictureInPictureParams.Builder()
+                        .setAspectRatio(new Rational(16, 9))
+                        .build();
+                    return enterPictureInPictureMode(params);
+                }
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && activeStreamWatching
+                && autoPipEnabled
+                && !isInPictureInPictureMode()) {
+            enterPipModeInternal();
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -138,6 +167,20 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
             Intent intent = new Intent(MainActivity.this, VoiceForegroundService.class);
             intent.setAction("STOP");
             startService(intent);
+        }
+
+        @JavascriptInterface
+        public void setStreamWatchState(boolean watching, boolean autoPip) {
+            activeStreamWatching = watching;
+            autoPipEnabled = autoPip;
+        }
+
+        @JavascriptInterface
+        public boolean enterPipMode() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+            if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false;
+            runOnUiThread(MainActivity.this::enterPipModeInternal);
+            return true;
         }
 
         @JavascriptInterface

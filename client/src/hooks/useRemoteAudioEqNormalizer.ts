@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { computeNormalizerGain, computeRmsFromTimeDomain } from '../utils/audioLoudnessNormalizer';
+import {
+  SpatialPoint,
+  computeAutoStereoPositions,
+  computeSpatialPanAndGain,
+} from '../utils/spatialAudioEngine';
 
 export interface UserAudioEq {
   bass: number;
@@ -15,6 +20,7 @@ export interface RemoteAudioEqChain {
   compressor: DynamicsCompressorNode;
   analyser: AnalyserNode;
   normalizerGain: GainNode;
+  panner: StereoPannerNode | null;
   gain: GainNode;
   normalizerEnabled: boolean;
   currentNormGain: number;
@@ -56,6 +62,27 @@ export function useRemoteAudioEqNormalizer({
   const globalLoudnessNormalizeRef = useRef<boolean>(globalLoudnessNormalize);
   globalLoudnessNormalizeRef.current = globalLoudnessNormalize;
 
+  const [spatialAudioEnabled, setSpatialAudioEnabledState] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && localStorage.getItem('cakma_spatial_audio_enabled') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const spatialAudioEnabledRef = useRef<boolean>(spatialAudioEnabled);
+  spatialAudioEnabledRef.current = spatialAudioEnabled;
+
+  const [spatialPositions, setSpatialPositionsState] = useState<Record<string, SpatialPoint>>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? localStorage.getItem('cakma_spatial_positions') : null;
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const spatialPositionsRef = useRef<Record<string, SpatialPoint>>(spatialPositions);
+  spatialPositionsRef.current = spatialPositions;
+
   const remoteAudioEqChainsRef = useRef<Map<string, RemoteAudioEqChain>>(new Map());
 
   const disposeRemoteAudioEqChain = useCallback((peerId: string) => {
@@ -84,13 +111,17 @@ export function useRemoteAudioEqNormalizer({
       if (!audio || !audio.srcObject) return;
       const stream = audio.srcObject as MediaStream;
       const effectiveNormalize = Boolean(eq.normalize || globalLoudnessNormalizeRef.current);
-      const isDefault = eq.bass === 0 && eq.treble === 0 && !effectiveNormalize;
+      const spatialEnabled = Boolean(spatialAudioEnabledRef.current);
+      const isDefault = eq.bass === 0 && eq.treble === 0 && !effectiveNormalize && !spatialEnabled;
       const userVol = userVolumes[peerId] ?? 100;
       const isLocallyMuted = userLocalMutes[peerId] ?? false;
+      const { pan, distanceGain } = spatialEnabled
+        ? computeSpatialPanAndGain(spatialPositionsRef.current[peerId])
+        : { pan: 0, distanceGain: 1 };
       const targetGain =
         isDeafened || isLocallyMuted
           ? 0
-          : Math.min(2, Math.max(0, (outputVolume / 100) * (userVol / 100)));
+          : Math.min(2, Math.max(0, (outputVolume / 100) * (userVol / 100) * distanceGain));
 
       if (isDefault) {
         disposeRemoteAudioEqChain(peerId);
@@ -115,13 +146,19 @@ export function useRemoteAudioEqNormalizer({
           analyser.fftSize = 256;
           const normalizerGain = ctx.createGain();
           normalizerGain.gain.value = 1.0;
+          const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
           const gain = ctx.createGain();
           source.connect(lowShelf);
           lowShelf.connect(highShelf);
           highShelf.connect(compressor);
           compressor.connect(analyser);
           analyser.connect(normalizerGain);
-          normalizerGain.connect(gain);
+          if (panner) {
+            normalizerGain.connect(panner);
+            panner.connect(gain);
+          } else {
+            normalizerGain.connect(gain);
+          }
           gain.connect(ctx.destination);
           chain = {
             ctx,
@@ -131,6 +168,7 @@ export function useRemoteAudioEqNormalizer({
             compressor,
             analyser,
             normalizerGain,
+            panner,
             gain,
             normalizerEnabled: effectiveNormalize,
             currentNormGain: 1.0,
@@ -147,12 +185,22 @@ export function useRemoteAudioEqNormalizer({
           chain.currentNormGain = 1.0;
           chain.normalizerGain.gain.setTargetAtTime(1.0, chain.ctx.currentTime, 0.05);
         }
+        if (chain.panner) {
+          chain.panner.pan.setTargetAtTime(pan, chain.ctx.currentTime, 0.04);
+        }
         chain.gain.gain.value = targetGain;
         audio.muted = true;
       } catch {}
     },
     [audioElementsRef, disposeRemoteAudioEqChain, isDeafened, outputVolume, userVolumes, userLocalMutes]
   );
+
+  const reapplyAllRemoteAudioEq = useCallback(() => {
+    audioElementsRef.current.forEach((_audio, peerId) => {
+      const eq = userAudioEqRef.current[peerId] || { bass: 0, treble: 0, normalize: false };
+      applyRemoteAudioEq(peerId, eq);
+    });
+  }, [applyRemoteAudioEq, audioElementsRef]);
 
   const setGlobalLoudnessNormalize = useCallback(
     (enabled: boolean) => {
@@ -162,12 +210,58 @@ export function useRemoteAudioEqNormalizer({
       try {
         localStorage.setItem('cakma_global_loudness_normalize', String(nextVal));
       } catch {}
-      audioElementsRef.current.forEach((_audio, peerId) => {
-        const eq = userAudioEqRef.current[peerId] || { bass: 0, treble: 0, normalize: false };
-        applyRemoteAudioEq(peerId, eq);
-      });
+      reapplyAllRemoteAudioEq();
     },
-    [applyRemoteAudioEq, audioElementsRef]
+    [reapplyAllRemoteAudioEq]
+  );
+
+  const setSpatialAudioEnabled = useCallback(
+    (enabled: boolean) => {
+      const nextVal = Boolean(enabled);
+      spatialAudioEnabledRef.current = nextVal;
+      setSpatialAudioEnabledState(nextVal);
+      try {
+        localStorage.setItem('cakma_spatial_audio_enabled', String(nextVal));
+      } catch {}
+      reapplyAllRemoteAudioEq();
+    },
+    [reapplyAllRemoteAudioEq]
+  );
+
+  const setPeerSpatialPosition = useCallback(
+    (userId: string, point: SpatialPoint) => {
+      const clampedPoint: SpatialPoint = {
+        x: Math.max(-1, Math.min(1, Number.isFinite(point.x) ? point.x : 0)),
+        y: Math.max(0, Math.min(1, Number.isFinite(point.y) ? point.y : 0.3)),
+      };
+      setSpatialPositionsState((prev) => {
+        const next = { ...prev, [userId]: clampedPoint };
+        spatialPositionsRef.current = next;
+        try {
+          localStorage.setItem('cakma_spatial_positions', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      const eq = userAudioEqRef.current[userId] || { bass: 0, treble: 0, normalize: false };
+      applyRemoteAudioEq(userId, eq);
+    },
+    [applyRemoteAudioEq]
+  );
+
+  const autoArrangeSpatialPositions = useCallback(
+    (peerIds: string[]) => {
+      const arranged = computeAutoStereoPositions(peerIds);
+      setSpatialPositionsState((prev) => {
+        const next = { ...prev, ...arranged };
+        spatialPositionsRef.current = next;
+        try {
+          localStorage.setItem('cakma_spatial_positions', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      reapplyAllRemoteAudioEq();
+    },
+    [reapplyAllRemoteAudioEq]
   );
 
   useEffect(() => {
@@ -221,6 +315,11 @@ export function useRemoteAudioEqNormalizer({
     globalLoudnessNormalize,
     globalLoudnessNormalizeRef,
     setGlobalLoudnessNormalize,
+    spatialAudioEnabled,
+    spatialPositions,
+    setSpatialAudioEnabled,
+    setPeerSpatialPosition,
+    autoArrangeSpatialPositions,
     applyRemoteAudioEq,
     disposeRemoteAudioEqChain,
     disposeAllRemoteAudioEqChains,

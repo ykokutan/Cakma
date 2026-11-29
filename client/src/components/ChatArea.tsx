@@ -47,6 +47,7 @@ import { ImagePreSendModal } from './chat/ImagePreSendModal';
 import { evaluatePeerKeyTrust, acknowledgePeerKeyChange } from '../utils/e2eeTofu';
 import { evaluateHorizontalSwipe } from '../utils/touchGestures';
 import { ReportContentModal } from './ReportContentModal';
+import { requestAndroidPip, syncAndroidStreamWatchState } from '../utils/mobileVoiceBridge';
 
 const VoiceRoomArea = lazy(() => import('./VoiceRoomArea').then((m) => ({ default: m.VoiceRoomArea })));
 const FriendsDashboard = lazy(() => import('./FriendsDashboard').then((m) => ({ default: m.FriendsDashboard })));
@@ -103,6 +104,7 @@ import {
   Trophy,
   Gamepad2,
   Tag,
+  PictureInPicture2,
   Edit2,
   Trash2,
   Copy,
@@ -414,6 +416,19 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       dmScreenVideoRef.current.srcObject = dmCallPartnerStream;
     }
   }, [dmCallPartnerStream, isCallStageCollapsed]);
+
+  useEffect(() => {
+    syncAndroidStreamWatchState(
+      Boolean(
+        directCall?.status === 'connected' &&
+          (partnerDirectScreenSharing || Boolean(dmCallPartnerStream))
+      ),
+      'dm-call-inline'
+    );
+    return () => {
+      syncAndroidStreamWatchState(false, 'dm-call-inline');
+    };
+  }, [directCall?.status, partnerDirectScreenSharing, dmCallPartnerStream]);
 
   useEffect(() => {
     if (localCamVideoRef.current && localDirectCameraStream) {
@@ -2276,6 +2291,29 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                             {directCallQuality.fps > 0 ? ` • ${directCallQuality.fps}fps` : ''}
                           </span>
                         )}
+                        <button
+                          type="button"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (requestAndroidPip()) return;
+                            try {
+                              if (
+                                dmScreenVideoRef.current &&
+                                'requestPictureInPicture' in dmScreenVideoRef.current
+                              ) {
+                                if (document.pictureInPictureElement) {
+                                  await document.exitPictureInPicture();
+                                } else {
+                                  await (dmScreenVideoRef.current as any).requestPictureInPicture();
+                                }
+                              }
+                            } catch {}
+                          }}
+                          className="absolute top-1.5 right-1.5 z-10 p-1.5 rounded-lg bg-black/75 hover:bg-black/95 text-white border border-white/15 transition opacity-90 group-hover:opacity-100"
+                          title="Küçük Pencere (PiP)"
+                        >
+                          <PictureInPicture2 className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => setIsDMRemoteAssistOpen(true)}

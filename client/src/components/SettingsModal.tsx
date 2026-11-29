@@ -15,6 +15,8 @@ import { ActiveSessionsCard } from './settings/ActiveSessionsCard';
 import { PasswordChangeCard } from './settings/PasswordChangeCard';
 import { SettingsAboutTab } from './settings/SettingsAboutTab';
 import { AudioNoiseGatePanel } from './settings/AudioNoiseGatePanel';
+import { MicLoopbackTester } from './settings/MicLoopbackTester';
+import { isAutoPipEnabled, setAutoPipEnabled } from '../utils/mobileVoiceBridge';
 import { NOISE_DSP_PROFILE_CONFIGS, type NoiseDspProfile } from '../utils/noiseDspProfiles';
 import {
   MIC_ECHO_DELAY_OPTIONS,
@@ -1761,6 +1763,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                     </div>
                   )}
                 </div>
+              </div>
+
+              <MicLoopbackTester
+                selectedInputDeviceId={selectedInputDeviceId}
+                noiseSuppression={noiseSuppression}
+                echoCancellation={echoCancellation}
+                autoGainControl={autoGainControl}
+              />
+
+              {/* Auto PiP Toggle */}
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-semibold text-white">Otomatik Küçük Pencere (PiP)</div>
+                  <div className="text-xs text-white/55 mt-0.5">
+                    Android cihazda ekran yayını izlerken uygulamadan çıkıldığında otomatik mini oynatıcıya geçer.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  defaultChecked={isAutoPipEnabled()}
+                  onChange={(e) => setAutoPipEnabled(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-400 cursor-pointer shrink-0"
+                />
               </div>
 
               {/* Voice Sensitivity Slider */}

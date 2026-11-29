@@ -1,4 +1,5 @@
 import type { Socket } from 'socket.io-client';
+import type { SpatialPoint } from '../utils/spatialAudioEngine';
 import type {
   User,
   AvatarFrameId,
@@ -676,6 +677,11 @@ export interface SocketContextType {
   setVoiceE2eeConfig: (enabled: boolean, passphrase: string) => Promise<void>;
   globalLoudnessNormalize: boolean;
   setGlobalLoudnessNormalize: (enabled: boolean) => void;
+  spatialAudioEnabled: boolean;
+  setSpatialAudioEnabled: (enabled: boolean) => void;
+  spatialPositions: Record<string, SpatialPoint>;
+  setPeerSpatialPosition: (userId: string, point: SpatialPoint) => void;
+  autoArrangeSpatialPositions: (peerIds: string[]) => void;
   liveAudioTelemetry: AudioWorkletTelemetry;
   globalMuteShortcut: string;
   setGlobalMuteShortcut: (key: string) => void;

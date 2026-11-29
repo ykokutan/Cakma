@@ -18,6 +18,8 @@ import { StageChannelView } from './voice/StageChannelView';
 import { ScreenAnnotationOverlay } from './voice/ScreenAnnotationOverlay';
 import { LiveCaptionsOverlay } from './voice/LiveCaptionsOverlay';
 import { ClipTrimModal } from './voice/ClipTrimModal';
+import { SpatialAudioRadarPanel } from './voice/SpatialAudioRadarPanel';
+import { requestAndroidPip, syncAndroidStreamWatchState } from '../utils/mobileVoiceBridge';
 import { InlineMarkdown } from './chat/MessageTextRenderer';
 import { uploadAttachmentFile } from '../utils/uploadAttachment';
 import { resolveMediaUrl } from '../utils/authFetch';
@@ -218,6 +220,7 @@ const VideoStreamPlayer: React.FC<{
 
   const handlePip = async () => {
     try {
+      if (requestAndroidPip()) return;
       if (videoRef.current && 'requestPictureInPicture' in videoRef.current) {
         if (document.pictureInPictureElement) {
           await document.exitPictureInPicture();
@@ -544,6 +547,11 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
     toggleWebcamBlur,
     webcamBgMode,
     setWebcamBgMode,
+    spatialAudioEnabled,
+    setSpatialAudioEnabled,
+    spatialPositions,
+    setPeerSpatialPosition,
+    autoArrangeSpatialPositions,
     isPrioritySpeakerActive,
     prioritySpeakerUsername,
     togglePrioritySpeaker,
@@ -610,6 +618,7 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState(false);
   const [isWatchTogetherOpen, setIsWatchTogetherOpen] = useState(false);
   const [isSpatialAudioOpen, setIsSpatialAudioOpen] = useState(false);
+  const [isSpatialRadarOpen, setIsSpatialRadarOpen] = useState(false);
   const [isGoLiveOpen, setIsGoLiveOpen] = useState(false);
   const [isMiniGamesOpen, setIsMiniGamesOpen] = useState(false);
   const [isActivitiesMenuOpen, setIsActivitiesMenuOpen] = useState(false);
@@ -674,6 +683,20 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
       : (selectedScreenPresenterId ? remoteScreenStreams.get(selectedScreenPresenterId) : undefined) ||
         Array.from(remoteScreenStreams.values())[0] ||
         null;
+
+  const isWatchingVoiceRoomScreen = Boolean(
+    activeChannel &&
+      (activeChannel.type === 'voice' || activeChannel.type === 'stage') &&
+      connectedVoiceChannelId === activeChannel.id &&
+      remoteScreenStreams.size > 0
+  );
+
+  useEffect(() => {
+    syncAndroidStreamWatchState(isWatchingVoiceRoomScreen, 'voice-room');
+    return () => {
+      syncAndroidStreamWatchState(false, 'voice-room');
+    };
+  }, [isWatchingVoiceRoomScreen]);
 
   useEffect(() => {
     if (!clipBufferEnabled || !activeClipStream) {
@@ -1033,6 +1056,20 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
             )}
           </button>
 
+          <button
+            type="button"
+            onClick={() => setIsSpatialRadarOpen((prev) => !prev)}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border transition-all text-xs font-medium shrink-0 ${
+              isSpatialRadarOpen || spatialAudioEnabled
+                ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300'
+                : 'bg-white/5 border-white/10 hover:bg-white/10 text-white/80'
+            }`}
+            title="3B Stereo Ses Sahnesi (Radar)"
+          >
+            <Compass className="w-3.5 h-3.5" />
+            <span>3B Sahne</span>
+          </button>
+
           {hasAnyScreenShare && (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-500/15 text-red-400 border border-red-500/30 text-[11px] font-medium">
               <Tv className="w-3.5 h-3.5 animate-pulse" />
@@ -1093,6 +1130,22 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
             onSyncState={(state) => syncRadioState(state)}
             ducked={audioDuckingEnabled && usersInRoom.some((u) => u.isSpeaking)}
             duckFactor={duckingLevelPercent / 100}
+          />
+        </div>
+      )}
+
+      {/* 3D Spatial Audio Radar Drawer */}
+      {isSpatialRadarOpen && (
+        <div className="px-4 py-3 border-b border-white/10 bg-[#0b0e17]/80 flex justify-center shrink-0">
+          <SpatialAudioRadarPanel
+            participants={usersInRoom}
+            currentUserId={currentUser?.id}
+            spatialAudioEnabled={spatialAudioEnabled}
+            onToggleSpatialAudio={setSpatialAudioEnabled}
+            spatialPositions={spatialPositions}
+            onChangePosition={setPeerSpatialPosition}
+            onAutoArrange={autoArrangeSpatialPositions}
+            onClose={() => setIsSpatialRadarOpen(false)}
           />
         </div>
       )}

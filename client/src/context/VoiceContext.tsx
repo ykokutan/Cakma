@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { GroupDmRoom, IncomingVoiceScreenAnnotation, ScreenShareSettings, VoiceScreenAnnotationStroke } from '../types';
 import type { NoiseDspProfile } from '../utils/noiseDspProfiles';
+import type { SpatialPoint } from '../utils/spatialAudioEngine';
 
 export interface AudioWorkletTelemetry {
   db: number;
@@ -39,6 +40,11 @@ export interface VoiceContextValue {
   setVoiceE2eeConfig: (enabled: boolean, passphrase: string) => Promise<void>;
   globalLoudnessNormalize: boolean;
   setGlobalLoudnessNormalize: (enabled: boolean) => void;
+  spatialAudioEnabled: boolean;
+  setSpatialAudioEnabled: (enabled: boolean) => void;
+  spatialPositions: Record<string, SpatialPoint>;
+  setPeerSpatialPosition: (userId: string, point: SpatialPoint) => void;
+  autoArrangeSpatialPositions: (peerIds: string[]) => void;
   liveAudioTelemetry: AudioWorkletTelemetry;
   globalMuteShortcut: string;
   setGlobalMuteShortcut: (key: string) => void;
