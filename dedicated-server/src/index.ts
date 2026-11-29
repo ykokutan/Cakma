@@ -23,6 +23,16 @@ import {
   type DedicatedWebhook,
 } from './storage.js';
 import { hashPasswordAsync, verifyPasswordAsync } from './authCrypto.js';
+import {
+  DedicatedAntiRaidTracker,
+  appendDedicatedEditHistory,
+  clampDedicatedTtlSeconds,
+  createDedicatedLfgData,
+  normalizeDedicatedAntiRaidConfig,
+  searchDedicatedMessages,
+  sweepDedicatedExpiredMessages,
+  toggleDedicatedLfgParticipant,
+} from './parityHelpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -115,6 +125,10 @@ app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' data: blob: ws: wss: http: https: https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://unpkg.com; frame-ancestors 'none';"
+  );
   next();
 });
 
@@ -124,6 +138,9 @@ const defaultAllowedOrigins = [
   'http://tauri.localhost',
   'https://tauri.localhost',
   'tauri://localhost',
+  'capacitor://localhost',
+  'https://localhost',
+  'http://localhost',
   'http://localhost:17420',
   'http://127.0.0.1:17420',
   'http://localhost:5173',
@@ -225,11 +242,7 @@ rateLimitCleaner.unref?.();
 
 const server = http.createServer(app);
 const io = new SocketIOServer(server, {
-  cors: {
-    origin: corsOriginValidator,
-    methods: ['GET', 'POST'],
-    credentials: true,
-  },
+  cors: expressCorsDelegate,
 });
 
 const PORT = config.port || 4001;
@@ -348,6 +361,9 @@ const dedicatedWebhooks: DedicatedWebhook[] = initialDedicatedState.webhooks;
 const dedicatedScheduledMessages: DedicatedScheduledMessage[] = initialDedicatedState.scheduledMessages;
 const serverNicknames: Record<string, string> = initialDedicatedState.nicknames;
 const messages: Record<string, any[]> = initialDedicatedState.messages;
+let antiRaidConfig = normalizeDedicatedAntiRaidConfig(initialDedicatedState.antiRaidConfig);
+let raidLockdownUntil: number | null = initialDedicatedState.raidLockdownUntil ?? null;
+const antiRaidTracker = new DedicatedAntiRaidTracker();
 
 const DEDICATED_SESSION_SECRET = crypto
   .createHash('sha256')
@@ -438,8 +454,24 @@ function persistDedicatedState() {
       webhooks: dedicatedWebhooks,
       scheduledMessages: dedicatedScheduledMessages,
       nicknames: serverNicknames,
+      antiRaidConfig,
+      raidLockdownUntil,
     }
   );
+}
+
+function getActiveDedicatedMessagesSnapshot(): Record<string, any[]> {
+  const nowMs = Date.now();
+  const out: Record<string, any[]> = {};
+  for (const [chId, list] of Object.entries(messages)) {
+    if (!Array.isArray(list)) continue;
+    out[chId] = list.filter((m) => {
+      if (!m?.expiresAt) return true;
+      const exp = Date.parse(m.expiresAt);
+      return !Number.isFinite(exp) || exp > nowMs;
+    });
+  }
+  return out;
 }
 
 const DEFAULT_DEDICATED_ROLES = [
@@ -497,6 +529,8 @@ function buildDedicatedServerPayload() {
     channels: serverChannels,
     roles: DEFAULT_DEDICATED_ROLES,
     members,
+    antiRaidConfig,
+    ...(raidLockdownUntil ? { raidLockdownUntil } : {}),
   };
 }
 
@@ -720,7 +754,7 @@ io.on('connection', (socket: Socket) => {
     currentUser: user,
     servers: [buildDedicatedServerPayload()],
     onlineUsers: Array.from(connectedUsers.values()),
-    messages
+    messages: getActiveDedicatedMessagesSnapshot()
   });
   socket.emit('friends_data', getDedicatedFriendsData(user.username));
 
@@ -763,7 +797,7 @@ io.on('connection', (socket: Socket) => {
       currentUser: user,
       servers: [buildDedicatedServerPayload()],
       onlineUsers: Array.from(connectedUsers.values()),
-      messages
+      messages: getActiveDedicatedMessagesSnapshot()
     });
 
     io.emit('user_updated', user);
@@ -775,6 +809,24 @@ io.on('connection', (socket: Socket) => {
       return socket.emit('auth_response', {
         success: false,
         error: "Kayıt olabilmek için Kullanıcı Sözleşmesi, Gizlilik Politikası ve KVKK Aydınlatma Metni'ni kabul etmeniz zorunludur.",
+      });
+    }
+    const nowMs = Date.now();
+    if (raidLockdownUntil && raidLockdownUntil > nowMs) {
+      const remMin = Math.max(1, Math.ceil((raidLockdownUntil - nowMs) / 60_000));
+      return socket.emit('auth_response', {
+        success: false,
+        error: `Raid Kalkanı aktif: Yeni kayıtlar güvenlik nedeniyle ${remMin} dakika boyunca kilitlendi.`,
+      });
+    }
+    const raidEval = antiRaidTracker.recordJoinAndCheck(antiRaidConfig, nowMs);
+    if (raidEval.triggered && raidEval.lockdownUntil) {
+      raidLockdownUntil = raidEval.lockdownUntil;
+      persistDedicatedState();
+      io.emit('servers_updated', [buildDedicatedServerPayload()]);
+      return socket.emit('auth_response', {
+        success: false,
+        error: 'Otomatik Raid Kalkanı tetiklendi: Ani katılım artışı nedeniyle yeni kayıtlar geçici olarak kilitlendi.',
       });
     }
     const cleanUsername = typeof username === 'string' ? username.trim() : '';
@@ -811,7 +863,7 @@ io.on('connection', (socket: Socket) => {
       currentUser: user,
       servers: [buildDedicatedServerPayload()],
       onlineUsers: Array.from(connectedUsers.values()),
-      messages
+      messages: getActiveDedicatedMessagesSnapshot()
     });
 
     io.emit('user_updated', user);
@@ -847,14 +899,14 @@ io.on('connection', (socket: Socket) => {
       currentUser: user,
       servers: [buildDedicatedServerPayload()],
       onlineUsers: Array.from(connectedUsers.values()),
-      messages,
+      messages: getActiveDedicatedMessagesSnapshot(),
     });
     socket.emit('friends_data', getDedicatedFriendsData(user.username));
     io.emit('user_updated', user);
   });
 
   // Messaging (Supports text, announcement gating, forum/reply, rich polls & file attachments)
-  socket.on('send_message', ({ channelId, content, attachments, forumPost, replyTo, poll }: any) => {
+  socket.on('send_message', ({ channelId, content, attachments, forumPost, replyTo, poll, ttlSeconds }: any) => {
     const textContent = (content || '').trim();
     if (!textContent && (!attachments || attachments.length === 0) && !poll) return;
     const targetCh = serverChannels.find((c) => c.id === channelId);
@@ -886,6 +938,8 @@ io.on('connection', (socket: Socket) => {
         };
       }
     }
+    const ttl = clampDedicatedTtlSeconds(ttlSeconds);
+    const expiresAt = ttl ? new Date(Date.now() + ttl * 1000).toISOString() : undefined;
     const msg = {
       id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
       serverId: 'dedicated-server-root',
@@ -898,6 +952,7 @@ io.on('connection', (socket: Socket) => {
       content: textContent,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       attachments: attachments || [],
+      ...(expiresAt ? { expiresAt } : {}),
       ...(cleanPoll ? { poll: cleanPoll } : {}),
       ...(forumPost && typeof forumPost === 'object' ? { forumPost } : {}),
       ...(replyTo && typeof replyTo === 'object' ? { replyTo } : {}),
@@ -908,6 +963,113 @@ io.on('connection', (socket: Socket) => {
     persistDedicatedState();
 
     io.emit('new_message', msg);
+  });
+
+  socket.on('edit_message', ({ channelId, messageId, newContent }: { channelId: string; messageId: string; newContent: string }) => {
+    if (!channelId || !messageId) return;
+    const list = messages[channelId];
+    if (!Array.isArray(list)) return;
+    const msg = list.find((m) => m.id === messageId);
+    if (!msg || msg.author?.username?.toLowerCase() !== user.username.toLowerCase()) return;
+    const clean = String(newContent || '').trim().slice(0, 4000);
+    if (!clean) return;
+    if (clean !== msg.content) {
+      msg.editHistory = appendDedicatedEditHistory(msg.editHistory, msg.content, new Date().toISOString(), 5);
+    }
+    msg.content = clean;
+    msg.isEdited = true;
+    persistDedicatedState();
+    io.emit('message_edited', {
+      channelId,
+      messageId,
+      content: msg.content,
+      isEdited: true,
+      ...(msg.editHistory ? { editHistory: msg.editHistory } : {}),
+    });
+  });
+
+  socket.on('delete_message', ({ channelId, messageId }: { channelId: string; messageId: string }) => {
+    if (!channelId || !messageId) return;
+    const list = messages[channelId];
+    if (!Array.isArray(list)) return;
+    const idx = list.findIndex((m) => m.id === messageId);
+    if (idx === -1) return;
+    const msg = list[idx];
+    const isAuthor = msg.author?.username?.toLowerCase() === user.username.toLowerCase();
+    if (!isAuthor && user.role !== 'admin') return;
+    list.splice(idx, 1);
+    persistDedicatedState();
+    io.emit('message_deleted', { channelId, messageId });
+  });
+
+  socket.on('search_messages_server', ({ query, channelId }: { query?: string; channelId?: string }) => {
+    const cleanQuery = String(query || '').trim();
+    if (!cleanQuery) return socket.emit('server_search_results', { query: '', results: [] });
+    const allowed = channelId ? new Set([channelId]) : undefined;
+    const results = searchDedicatedMessages(messages, cleanQuery, allowed, 50);
+    socket.emit('server_search_results', { query: cleanQuery, results });
+  });
+
+  socket.on('create_lfg_post', ({ channelId, game, title, rankOrNote, maxSlots, voiceChannelId }: any) => {
+    if (!channelId) return;
+    const voiceCh = voiceChannelId
+      ? serverChannels.find((c) => c.id === voiceChannelId && (c.type === 'voice' || c.type === 'stage'))
+      : undefined;
+    const lfg = createDedicatedLfgData({
+      game: String(game || ''),
+      title: String(title || ''),
+      rankOrNote: typeof rankOrNote === 'string' ? rankOrNote : undefined,
+      maxSlots,
+      voiceChannelId: voiceCh ? voiceCh.id : null,
+      voiceChannelName: voiceCh?.name,
+      creatorUsername: user.username,
+      creatorAvatar: user.avatar,
+    });
+    if (!lfg) return;
+    const msg = {
+      id: `msg-lfg-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      serverId: 'dedicated-server-root',
+      channelId,
+      author: { id: user.id, username: user.username, avatar: user.avatar },
+      content: `🎮 **Takım Arama (${lfg.game}):** ${lfg.title}`,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      reactions: {},
+      isPinned: false,
+      lfg,
+    };
+    if (!messages[channelId]) messages[channelId] = [];
+    messages[channelId].push(msg);
+    persistDedicatedState();
+    io.emit('new_message', msg);
+  });
+
+  socket.on('toggle_lfg_slot', ({ channelId, messageId }: { channelId: string; messageId: string }) => {
+    if (!channelId || !messageId) return;
+    const list = messages[channelId];
+    if (!Array.isArray(list)) return;
+    const msg = list.find((m) => m.id === messageId);
+    if (!msg || !msg.lfg) return;
+    const result = toggleDedicatedLfgParticipant(msg.lfg, user.username, user.avatar);
+    if (!result.updated) {
+      if (result.reason) socket.emit('message_error', { message: result.reason });
+      return;
+    }
+    msg.lfg = result.lfg;
+    persistDedicatedState();
+    io.emit('lfg_updated', { channelId, messageId, lfg: msg.lfg });
+  });
+
+  socket.on('close_lfg_post', ({ channelId, messageId }: { channelId: string; messageId: string }) => {
+    if (!channelId || !messageId) return;
+    const list = messages[channelId];
+    if (!Array.isArray(list)) return;
+    const msg = list.find((m) => m.id === messageId);
+    if (!msg || !msg.lfg || msg.lfg.closed) return;
+    const isAuthor = msg.author?.username?.toLowerCase() === user.username.toLowerCase();
+    if (!isAuthor && user.role !== 'admin') return;
+    msg.lfg = { ...msg.lfg, closed: true };
+    persistDedicatedState();
+    io.emit('lfg_updated', { channelId, messageId, lfg: msg.lfg });
   });
 
   // Rich Poll Voting (v1.3.0 Parity)
@@ -2549,6 +2711,29 @@ app.post('/api/webhooks/:webhookId/:token', (req, res) => {
   res.json({ success: true, messageId: msg.id });
 });
 
+// Anti-Raid Shield Parity Endpoint
+app.post('/api/servers/:serverId/anti-raid', (req, res) => {
+  const token = extractDedicatedToken(req);
+  const username = token ? verifyDedicatedToken(token) : null;
+  const acc = username ? registeredAccounts.get(username.toLowerCase()) : undefined;
+  if (!acc || acc.role !== 'admin') {
+    return res.status(403).json({ ok: false, error: 'Raid kalkanı ayarları için yönetici yetkisi gerekir.' });
+  }
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  if (body.config && typeof body.config === 'object') {
+    antiRaidConfig = normalizeDedicatedAntiRaidConfig(body.config as Record<string, unknown>);
+  }
+  if (typeof body.manualLockdown === 'boolean') {
+    const mins = Number(body.lockdownDurationMinutes) || antiRaidConfig.lockdownDurationMinutes || 15;
+    raidLockdownUntil = body.manualLockdown ? Date.now() + mins * 60_000 : null;
+  }
+  persistDedicatedState();
+  const updated = buildDedicatedServerPayload();
+  io.emit('server_updated', updated);
+  io.emit('servers_updated', [updated]);
+  return res.json({ ok: true, antiRaidConfig, raidLockdownUntil });
+});
+
 // Remote revocation webhook endpoint (authenticated with the dedicated server licenseKey)
 app.post('/api/license/revoked', (req, res) => {
   const providedKey = String(req.body?.licenseKey || req.headers['x-license-key'] || '').trim();
@@ -2683,6 +2868,14 @@ server.listen(PORT, '0.0.0.0', () => {
       }
       dirty = true;
     }
+    const swept = sweepDedicatedExpiredMessages(
+      messages,
+      (channelId, messageId) => {
+        io.emit('message_deleted', { channelId, messageId });
+      },
+      nowMs
+    );
+    if (swept > 0) dirty = true;
     if (dirty) persistDedicatedState();
   }, 15_000);
   schedTimer.unref?.();

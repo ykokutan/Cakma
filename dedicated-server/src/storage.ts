@@ -115,6 +115,8 @@ export interface DedicatedPersistedState {
   webhooks?: DedicatedWebhook[];
   scheduledMessages?: DedicatedScheduledMessage[];
   nicknames?: Record<string, string>;
+  antiRaidConfig?: any;
+  raidLockdownUntil?: number | null;
 }
 
 export interface LoadDedicatedStateOptions {
@@ -150,6 +152,10 @@ export function writeDedicatedStateSync(snapshot: DedicatedPersistedState, dataD
       ...(Array.isArray(snapshot.webhooks) ? { webhooks: snapshot.webhooks } : {}),
       ...(Array.isArray(snapshot.scheduledMessages) ? { scheduledMessages: snapshot.scheduledMessages } : {}),
       ...(snapshot.nicknames && typeof snapshot.nicknames === 'object' ? { nicknames: snapshot.nicknames } : {}),
+      ...(snapshot.antiRaidConfig && typeof snapshot.antiRaidConfig === 'object'
+        ? { antiRaidConfig: snapshot.antiRaidConfig }
+        : {}),
+      ...(snapshot.raidLockdownUntil !== undefined ? { raidLockdownUntil: snapshot.raidLockdownUntil } : {}),
     };
     const stateFile = resolveStateFile(dataDir);
     const tmpPath = `${stateFile}.tmp-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
@@ -169,6 +175,8 @@ export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promi
   webhooks: DedicatedWebhook[];
   scheduledMessages: DedicatedScheduledMessage[];
   nicknames: Record<string, string>;
+  antiRaidConfig?: any;
+  raidLockdownUntil?: number | null;
 }> {
   const targetDir = opts.dataDir || DEFAULT_DATA_DIR;
   const stateFile = resolveStateFile(targetDir);
@@ -200,10 +208,27 @@ export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promi
         parsed.nicknames && typeof parsed.nicknames === 'object' && !Array.isArray(parsed.nicknames)
           ? (parsed.nicknames as Record<string, string>)
           : {};
+      const antiRaidConfig =
+        parsed.antiRaidConfig && typeof parsed.antiRaidConfig === 'object'
+          ? parsed.antiRaidConfig
+          : undefined;
+      const raidLockdownUntil =
+        typeof parsed.raidLockdownUntil === 'number' ? parsed.raidLockdownUntil : null;
       console.log(
         `💾 [Dedicated Storage] ${accounts.size} hesap, ${channels.length} kanal, ${categories.length} kategori, ${Object.keys(messages).length} kanal mesajı yüklendi.`
       );
-      return { accounts, channels, messages, friendRequests, categories, webhooks, scheduledMessages, nicknames };
+      return {
+        accounts,
+        channels,
+        messages,
+        friendRequests,
+        categories,
+        webhooks,
+        scheduledMessages,
+        nicknames,
+        antiRaidConfig,
+        raidLockdownUntil,
+      };
     } catch (err) {
       console.warn('⚠️ [Dedicated Storage] state.json okunamadı, temiz başlatılıyor:', err);
     }
@@ -275,6 +300,8 @@ export function scheduleDedicatedStateSave(
     webhooks?: DedicatedWebhook[];
     scheduledMessages?: DedicatedScheduledMessage[];
     nicknames?: Record<string, string>;
+    antiRaidConfig?: any;
+    raidLockdownUntil?: number | null;
   }
 ) {
   pendingSnapshot = {
@@ -288,6 +315,8 @@ export function scheduleDedicatedStateSave(
       ...(extra?.webhooks ? { webhooks: [...extra.webhooks] } : {}),
       ...(extra?.scheduledMessages ? { scheduledMessages: [...extra.scheduledMessages] } : {}),
       ...(extra?.nicknames ? { nicknames: { ...extra.nicknames } } : {}),
+      ...(extra?.antiRaidConfig ? { antiRaidConfig: extra.antiRaidConfig } : {}),
+      ...(extra?.raidLockdownUntil !== undefined ? { raidLockdownUntil: extra.raidLockdownUntil } : {}),
     },
   };
   if (saveTimer) clearTimeout(saveTimer);
