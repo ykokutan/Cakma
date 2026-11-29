@@ -157,6 +157,7 @@ import {
   evaluateAutomationRules,
   registerBotCommandSocketHandlers,
   registerBotsAndAutomationRoutes,
+  type AutomationEvaluationResult,
 } from './features/botsAndAutomationRoutes.js';
 import { MaintenanceService, registerMaintenanceRoutes } from './features/maintenanceService.js';
 import { registerRemoteAssistSocketHandlers } from './features/remoteAssistSocketHandlers.js';
@@ -902,31 +903,17 @@ function addUserToServer(user: User, srv: Server): boolean {
 
   // Trigger v1.0.0 member_join automation rules & bot webhooks
   const autoRes = evaluateAutomationRules(
-    { type: 'member_join', server: srv, username: user.username, userRole: user.role },
+    {
+      type: 'member_join',
+      server: srv,
+      username: user.username,
+      userRole: user.role,
+      accountCreatedAtIso: registeredAccounts.get(user.username.toLowerCase())?.createdAt,
+    },
     serverAutomations,
     automationSpamTracker
   );
-  const addedMember = srv.members[srv.members.length - 1];
-  if (addedMember && autoRes.assignRoleIds.length > 0) {
-    for (const rId of autoRes.assignRoleIds) {
-      if (!addedMember.roleIds.includes(rId)) addedMember.roleIds.push(rId);
-    }
-  }
-  for (const notice of autoRes.notices) {
-    const noticeMsg: Message = {
-      id: `msg-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      serverId: srv.id,
-      channelId: notice.channelId,
-      author: { id: 'system-automod', username: 'Otomasyon Botu ⚙️', avatar: '🤖' },
-      content: notice.content,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      reactions: {},
-    };
-    if (!messages[notice.channelId]) messages[notice.channelId] = [];
-    messages[notice.channelId].push(noticeMsg);
-    saveChannelMessageUpsert(notice.channelId, messages[notice.channelId], noticeMsg);
-    emitToChannelAudience(notice.channelId, srv.id, 'new_message', noticeMsg);
-  }
+  applyAutomationOutcome(autoRes, srv, user.username, { skipModerationActions: true });
   void dispatchBotEvent('member_join', srv.id, { userId: user.id, username: user.username }, serverBots);
 
   saveServers(servers);
@@ -1866,6 +1853,8 @@ channelBridgeService.start();
 registerE2eePairingRoutes(app, {
   verifySessionTokenWithMeta,
   getAccount: (usernameLower) => registeredAccounts.get(usernameLower),
+  registeredAccounts,
+  saveAccounts,
 });
 
 registerComplianceAndReportsRoutes(app, {
@@ -1913,6 +1902,136 @@ const governanceDeps: ServerGovernanceDeps = {
   antiRaidTracker,
 };
 registerServerGovernanceRoutes(app, governanceDeps, governanceHelpers);
+function buildDmChannelKey(userA: string, userB: string): string {
+  const pair = [userA.trim().toLowerCase(), userB.trim().toLowerCase()].sort();
+  return `dm-${pair[0]}-${pair[1]}`;
+}
+
+function applyAutomationOutcome(
+  evalRes: AutomationEvaluationResult,
+  targetSrv: Server,
+  actorUsername: string,
+  options?: { skipModerationActions?: boolean }
+): void {
+  if (evalRes.matchedRules.length === 0) return;
+
+  if (!options?.skipModerationActions) {
+    if (evalRes.timeoutMinutes) {
+      if (!targetSrv.timeouts) targetSrv.timeouts = {};
+      targetSrv.timeouts[actorUsername.toLowerCase()] = Date.now() + evalRes.timeoutMinutes * 60_000;
+      saveServers(servers);
+      emitServerUpdatedToMembers(targetSrv);
+      const modCase = governanceHelpers.recordModerationCase({
+        serverId: targetSrv.id,
+        targetUsername: actorUsername,
+        moderatorUsername: 'Otomasyon ⚙️',
+        action: 'timeout',
+        reason: evalRes.blockReason || 'Otomatik zaman aşımı kuralı tetiklendi',
+        durationMinutes: evalRes.timeoutMinutes,
+      });
+      emitToUserSockets(actorUsername, 'moderation_notice', {
+        serverId: targetSrv.id,
+        serverName: targetSrv.name,
+        caseItem: modCase,
+      });
+    } else if (evalRes.warnReason) {
+      const modCase = governanceHelpers.recordModerationCase({
+        serverId: targetSrv.id,
+        targetUsername: actorUsername,
+        moderatorUsername: 'Otomasyon ⚙️',
+        action: 'warn',
+        reason: evalRes.warnReason,
+      });
+      emitToUserSockets(actorUsername, 'moderation_notice', {
+        serverId: targetSrv.id,
+        serverName: targetSrv.name,
+        caseItem: modCase,
+      });
+    }
+  }
+
+  if (evalRes.assignRoleIds.length > 0) {
+    const member = targetSrv.members?.find(
+      (m) => m.username.toLowerCase() === actorUsername.toLowerCase()
+    );
+    if (member) {
+      let dirtyRole = false;
+      for (const rId of evalRes.assignRoleIds) {
+        if (!member.roleIds.includes(rId)) {
+          member.roleIds.push(rId);
+          dirtyRole = true;
+        }
+      }
+      if (dirtyRole) {
+        saveServers(servers);
+        emitServerUpdatedToMembers(targetSrv);
+      }
+    }
+  }
+
+  for (const notice of evalRes.notices) {
+    const noticeMsg: Message = {
+      id: `msg-auto-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      serverId: targetSrv.id,
+      channelId: notice.channelId,
+      author: { id: 'system-automod', username: 'Otomasyon Botu ⚙️', avatar: '🤖' },
+      content: notice.content,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      reactions: {},
+    };
+    if (!messages[notice.channelId]) messages[notice.channelId] = [];
+    messages[notice.channelId].push(noticeMsg);
+    saveChannelMessageUpsert(notice.channelId, messages[notice.channelId], noticeMsg);
+    emitToChannelAudience(notice.channelId, targetSrv.id, 'new_message', noticeMsg);
+  }
+
+  for (const dm of evalRes.dmNotices) {
+    const dmCh = buildDmChannelKey('otomasyon', dm.username);
+    const dmMsg: Message = {
+      id: `msg-autodm-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      serverId: 'direct-messages',
+      channelId: dmCh,
+      author: { id: 'system-automod', username: 'Otomasyon Botu ⚙️', avatar: '🤖' },
+      content: dm.content,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      reactions: {},
+    };
+    if (!messages[dmCh]) messages[dmCh] = [];
+    messages[dmCh].push(dmMsg);
+    saveChannelMessageUpsert(dmCh, messages[dmCh], dmMsg);
+    emitToUserSockets(dm.username, 'new_message', dmMsg);
+  }
+
+  for (const hook of evalRes.webhookDispatches) {
+    void (async () => {
+      try {
+        const urlCheck = await validateExternalWebhookUrl(hook.url);
+        if (!urlCheck.ok || !urlCheck.normalizedUrl) return;
+        await fetch(urlCheck.normalizedUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Cakma-Automation-Rule': encodeURIComponent(hook.ruleName),
+            'X-Cakma-Event': hook.event,
+          },
+          body: JSON.stringify(hook.payload),
+          signal: AbortSignal.timeout(4000),
+        });
+      } catch {
+        // Non-blocking outbound automation webhook
+      }
+    })();
+  }
+
+  governanceHelpers.recordServerAudit(
+    targetSrv.id,
+    'Otomasyon',
+    'OTOMASYON_TETIKLENDI',
+    `${actorUsername} için ${evalRes.matchedRules.map((r) => r.name).join(', ')} kural(lar)ı tetiklendi.`,
+    actorUsername
+  );
+}
+
 registerTicketsAndFormsRoutes(app, {
   store: ticketsAndFormsStore,
   servers,
@@ -1929,6 +2048,22 @@ registerTicketsAndFormsRoutes(app, {
   emitServerUpdatedToMembers,
   emitToUserSockets,
   recordServerAudit: governanceHelpers.recordServerAudit,
+  onTicketCreated: ({ server: targetSrv, user: creator, ticket }) => {
+    const evalRes = evaluateAutomationRules(
+      {
+        type: 'ticket_created',
+        server: targetSrv,
+        username: creator.username,
+        userRole: creator.role,
+        channelId: ticket.channelId,
+        content: `${ticket.category} ${ticket.subject}`,
+        accountCreatedAtIso: registeredAccounts.get(creator.username.toLowerCase())?.createdAt,
+      },
+      serverAutomations,
+      automationSpamTracker
+    );
+    applyAutomationOutcome(evalRes, targetSrv, creator.username);
+  },
 });
 
 const scheduledMessagesService = new ScheduledMessagesService({
@@ -2380,72 +2515,31 @@ io.on('connection', (socket: Socket) => {
           userRole: sender.role,
           channelId,
           content,
+          accountCreatedAtIso: registeredAccounts.get(sender.username.toLowerCase())?.createdAt,
         },
         serverAutomations,
         automationSpamTracker
       );
-      if (evalRes.matchedRules.length === 0) return;
-
-      if (evalRes.timeoutMinutes) {
-        if (!targetSrv.timeouts) targetSrv.timeouts = {};
-        targetSrv.timeouts[sender.username.toLowerCase()] = Date.now() + evalRes.timeoutMinutes * 60_000;
-        saveServers(servers);
-        emitServerUpdatedToMembers(targetSrv);
-        const modCase = governanceHelpers.recordModerationCase({
-          serverId: targetSrv.id,
-          targetUsername: sender.username,
-          moderatorUsername: 'Otomasyon ⚙️',
-          action: 'timeout',
-          reason: evalRes.blockReason || 'Otomatik zaman aşımı kuralı tetiklendi',
-          durationMinutes: evalRes.timeoutMinutes,
-        });
-        emitToUserSockets(sender.username, 'moderation_notice', {
-          serverId: targetSrv.id,
-          serverName: targetSrv.name,
-          caseItem: modCase,
-        });
-      } else if (evalRes.warnReason) {
-        const modCase = governanceHelpers.recordModerationCase({
-          serverId: targetSrv.id,
-          targetUsername: sender.username,
-          moderatorUsername: 'Otomasyon ⚙️',
-          action: 'warn',
-          reason: evalRes.warnReason,
-        });
-        emitToUserSockets(sender.username, 'moderation_notice', {
-          serverId: targetSrv.id,
-          serverName: targetSrv.name,
-          caseItem: modCase,
-        });
-      }
-
-      for (const notice of evalRes.notices) {
-        const noticeMsg: Message = {
-          id: `msg-auto-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
-          serverId: targetSrv.id,
-          channelId: notice.channelId,
-          author: { id: 'system-automod', username: 'Otomasyon Botu ⚙️', avatar: '🤖' },
-          content: notice.content,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          reactions: {},
-        };
-        if (!messages[notice.channelId]) messages[notice.channelId] = [];
-        messages[notice.channelId].push(noticeMsg);
-        saveChannelMessageUpsert(notice.channelId, messages[notice.channelId], noticeMsg);
-        emitToChannelAudience(notice.channelId, targetSrv.id, 'new_message', noticeMsg);
-      }
-
-      governanceHelpers.recordServerAudit(
-        targetSrv.id,
-        'Otomasyon',
-        'OTOMASYON_TETIKLENDI',
-        `${sender.username} için ${evalRes.matchedRules.map((r) => r.name).join(', ')} kural(lar)ı tetiklendi.`,
-        sender.username
-      );
-
+      applyAutomationOutcome(evalRes, targetSrv, sender.username);
       if (evalRes.blockMessage) {
         return { blocked: true, reason: evalRes.blockReason };
       }
+    },
+    onLfgCreated: ({ sender, server: targetSrv, channelId, game, title }) => {
+      const evalRes = evaluateAutomationRules(
+        {
+          type: 'lfg_created',
+          server: targetSrv,
+          username: sender.username,
+          userRole: sender.role,
+          channelId,
+          content: `${game} ${title}`,
+          accountCreatedAtIso: registeredAccounts.get(sender.username.toLowerCase())?.createdAt,
+        },
+        serverAutomations,
+        automationSpamTracker
+      );
+      applyAutomationOutcome(evalRes, targetSrv, sender.username);
     },
     onAfterMessageBroadcast: ({ sender, server: targetSrv, message }) => {
       if (!targetSrv) return;
@@ -2554,6 +2648,21 @@ io.on('connection', (socket: Socket) => {
         `Ani katılım artışı tespit edildi; kilit modu ve ${slowmodeApplied} kanalda otomatik yavaş mod devreye alındı.`
       );
       emitServerUpdatedToMembers(srv);
+    },
+    onServerBoosted: ({ server: targetSrv, user: booster, tier, activeBoostCount }) => {
+      const evalRes = evaluateAutomationRules(
+        {
+          type: 'server_boosted',
+          server: targetSrv,
+          username: booster.username,
+          userRole: booster.role,
+          content: `tier:${tier} boosts:${activeBoostCount}`,
+          accountCreatedAtIso: registeredAccounts.get(booster.username.toLowerCase())?.createdAt,
+        },
+        serverAutomations,
+        automationSpamTracker
+      );
+      applyAutomationOutcome(evalRes, targetSrv, booster.username);
     },
   });
   registerGroupDmSocketHandlers(socket, {

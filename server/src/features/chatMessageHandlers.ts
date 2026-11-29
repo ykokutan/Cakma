@@ -122,6 +122,13 @@ export interface ChatMessageHandlerDeps {
     messageId: string;
     emoji: string;
   }) => void;
+  onLfgCreated?: (ctx: {
+    sender: User;
+    server: Server;
+    channelId: string;
+    game: string;
+    title: string;
+  }) => void;
 }
 
 export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHandlerDeps): void {
@@ -158,6 +165,7 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
     onBeforeMessageBroadcast,
     onAfterMessageBroadcast,
     onReactionAdded,
+    onLfgCreated,
   } = deps;
 
   const isMessageActive = (m: Message, nowMs = Date.now()): boolean => {
@@ -1299,6 +1307,7 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
       onMessageCreated?.();
       emitToChannelAudience(channelId, serverId, 'new_message', msg);
       onAfterMessageBroadcast?.({ sender, server: targetSrv, message: msg });
+      onLfgCreated?.({ sender, server: targetSrv, channelId, game: lfg.game, title: lfg.title });
     }
   );
 

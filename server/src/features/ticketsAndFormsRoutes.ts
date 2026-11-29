@@ -38,6 +38,7 @@ export interface TicketsAndFormsDeps {
     details: string,
     targetLabel?: string
   ) => void;
+  onTicketCreated?: (ctx: { server: Server; user: User; ticket: SupportTicket }) => void;
 }
 
 const ADMIN_DANGEROUS_PERMS: ReadonlySet<ServerPermission> = new Set([
@@ -195,6 +196,7 @@ export function registerTicketsAndFormsRoutes(app: Express, deps: TicketsAndForm
     deps.saveStore(deps.store);
     deps.emitServerUpdatedToMembers(srv);
     deps.recordServerAudit?.(srv.id, u.username, 'TICKET_ACILDI', `Destek Talebi #${nextNum} açıldı: ${subject}`, `#${ticketChannel.name}`);
+    deps.onTicketCreated?.({ server: srv, user: u, ticket });
 
     return res.json({ ok: true, ticket });
   });

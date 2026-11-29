@@ -47,12 +47,14 @@ export function verifyBotAuthHeader(authHeader: string | undefined, bots: Server
 }
 
 export interface AutomationEvaluationInput {
-  type: 'message' | 'member_join';
+  type: 'message' | 'member_join' | 'server_boosted' | 'ticket_created' | 'lfg_created';
   server: Server;
   username: string;
   userRole?: string;
   channelId?: string;
   content?: string;
+  accountCreatedAtIso?: string;
+  memberRoleIds?: string[];
   nowMs?: number;
 }
 
@@ -64,9 +66,70 @@ export interface AutomationEvaluationResult {
   warnReason?: string;
   assignRoleIds: string[];
   notices: Array<{ channelId: string; content: string }>;
+  dmNotices: Array<{ username: string; content: string }>;
+  webhookDispatches: Array<{
+    url: string;
+    event: string;
+    ruleName: string;
+    payload: Record<string, unknown>;
+  }>;
 }
 
 const LINK_REGEX = /(https?:\/\/|discord\.gg\/|discord\.com\/invite\/|www\.)/i;
+
+export function isSafeAutomationRegex(pattern: string): boolean {
+  const clean = String(pattern || '').trim();
+  if (!clean || clean.length > 120) return false;
+  // Guard against catastrophic backtracking / nested quantifiers
+  if (/\([^)]*[+*][^)]*\)[+*?]/.test(clean) || /(\.\*){3,}/.test(clean)) return false;
+  try {
+    new RegExp(clean, 'i');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function doesRuleMatchConditions(
+  rule: ServerAutomationRule,
+  input: AutomationEvaluationInput,
+  nowMs: number
+): boolean {
+  const cond = rule.conditions;
+  if (!cond) return true;
+  if (cond.channelId && cond.channelId !== input.channelId) {
+    return false;
+  }
+  if (cond.requiredRoleId) {
+    const memberRoles =
+      input.memberRoleIds ||
+      input.server.members?.find((m) => m.username.toLowerCase() === input.username.trim().toLowerCase())?.roleIds ||
+      [];
+    if (!memberRoles.includes(cond.requiredRoleId)) {
+      return false;
+    }
+  }
+  if (cond.minAccountAgeDays && cond.minAccountAgeDays > 0) {
+    const createdMs = input.accountCreatedAtIso ? Date.parse(input.accountCreatedAtIso) : NaN;
+    if (!Number.isFinite(createdMs)) return false;
+    const ageDays = (nowMs - createdMs) / 86_400_000;
+    if (ageDays < cond.minAccountAgeDays) {
+      return false;
+    }
+  }
+  if (cond.keywordRegex) {
+    if (!isSafeAutomationRegex(cond.keywordRegex)) return false;
+    try {
+      const re = new RegExp(cond.keywordRegex, 'i');
+      if (!re.test(String(input.content || ''))) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
 
 export function evaluateAutomationRules(
   input: AutomationEvaluationInput,
@@ -78,6 +141,8 @@ export function evaluateAutomationRules(
     blockMessage: false,
     assignRoleIds: [],
     notices: [],
+    dmNotices: [],
+    webhookDispatches: [],
   };
 
   const nowMs = input.nowMs ?? Date.now();
@@ -102,6 +167,12 @@ export function evaluateAutomationRules(
     let matched = false;
     if (input.type === 'member_join') {
       matched = rule.triggerType === 'member_join';
+    } else if (input.type === 'server_boosted') {
+      matched = rule.triggerType === 'server_boosted';
+    } else if (input.type === 'ticket_created') {
+      matched = rule.triggerType === 'ticket_created';
+    } else if (input.type === 'lfg_created') {
+      matched = rule.triggerType === 'lfg_created';
     } else if (input.type === 'message') {
       if (isImmune) continue;
       if (rule.triggerType === 'message_contains') {
@@ -117,32 +188,79 @@ export function evaluateAutomationRules(
       }
     }
 
-    if (!matched) continue;
+    if (!matched || !doesRuleMatchConditions(rule, input, nowMs)) continue;
     result.matchedRules.push(rule);
 
-    if (rule.actionType === 'delete_message' && input.type === 'message') {
-      result.blockMessage = true;
-      result.blockReason = `Otomasyon Kuralı (${rule.name}): Mesajınız otomatik olarak engellendi.`;
-    } else if (rule.actionType === 'timeout_user' && input.type === 'message') {
-      result.blockMessage = true;
-      result.timeoutMinutes = Math.max(1, Math.min(1440, rule.timeoutMinutes || 5));
-      result.blockReason = `Otomasyon Kuralı (${rule.name}): ${result.timeoutMinutes} dakika zaman aşımı uygulandı.`;
-    } else if (rule.actionType === 'warn_member') {
-      result.warnReason = `Otomasyon Kuralı (${rule.name}) tetiklendi.`;
-    } else if (rule.actionType === 'assign_role' && rule.roleId) {
-      const role = (input.server.roles || []).find((r) => r.id === rule.roleId);
-      if (role && !role.isDefault && !role.permissions.some((p) => PRIVILEGED_ROLE_PERMS.has(p))) {
-        result.assignRoleIds.push(role.id);
-      }
-    } else if (rule.actionType === 'send_channel_notice') {
-      const chId = rule.noticeChannelId || input.channelId;
-      if (chId) {
-        const template = rule.noticeTemplate?.trim() || '⚙️ **Otomasyon ({rule}):** @{user} için işlem uygulandı.';
-        const rendered = template
-          .replace(/\{user\}/g, input.username)
-          .replace(/\{server\}/g, input.server.name)
-          .replace(/\{rule\}/g, rule.name);
-        result.notices.push({ channelId: chId, content: rendered });
+    const steps =
+      Array.isArray(rule.actions) && rule.actions.length > 0
+        ? rule.actions.slice(0, 5)
+        : [
+            {
+              actionType: rule.actionType,
+              timeoutMinutes: rule.timeoutMinutes,
+              roleId: rule.roleId,
+              noticeChannelId: rule.noticeChannelId,
+              noticeTemplate: rule.noticeTemplate,
+              webhookUrl: rule.webhookUrl,
+            },
+          ];
+
+    const renderTemplate = (rawTpl?: string, fallback?: string) => {
+      const template = rawTpl?.trim() || fallback || '⚙️ **Otomasyon ({rule}):** @{user} için işlem uygulandı.';
+      return template
+        .replace(/\{user\}/g, input.username)
+        .replace(/\{server\}/g, input.server.name)
+        .replace(/\{rule\}/g, rule.name);
+    };
+
+    for (const step of steps) {
+      if (step.actionType === 'delete_message' && input.type === 'message') {
+        result.blockMessage = true;
+        result.blockReason = `Otomasyon Kuralı (${rule.name}): Mesajınız otomatik olarak engellendi.`;
+      } else if (step.actionType === 'timeout_user' && input.type === 'message') {
+        result.blockMessage = true;
+        result.timeoutMinutes = Math.max(1, Math.min(1440, step.timeoutMinutes || 5));
+        result.blockReason = `Otomasyon Kuralı (${rule.name}): ${result.timeoutMinutes} dakika zaman aşımı uygulandı.`;
+      } else if (step.actionType === 'warn_member') {
+        result.warnReason = `Otomasyon Kuralı (${rule.name}) tetiklendi.`;
+      } else if (step.actionType === 'assign_role' && step.roleId) {
+        const role = (input.server.roles || []).find((r) => r.id === step.roleId);
+        if (role && !role.isDefault && !role.permissions.some((p) => PRIVILEGED_ROLE_PERMS.has(p))) {
+          if (!result.assignRoleIds.includes(role.id)) {
+            result.assignRoleIds.push(role.id);
+          }
+        }
+      } else if (step.actionType === 'send_channel_notice') {
+        const chId = step.noticeChannelId || input.channelId;
+        if (chId) {
+          result.notices.push({
+            channelId: chId,
+            content: renderTemplate(step.noticeTemplate),
+          });
+        }
+      } else if (step.actionType === 'send_dm') {
+        result.dmNotices.push({
+          username: input.username,
+          content: renderTemplate(
+            step.noticeTemplate,
+            '⚙️ **{server} Otomasyon ({rule}):** Etkinliğiniz kaydedildi.'
+          ),
+        });
+      } else if (step.actionType === 'trigger_webhook' && step.webhookUrl) {
+        result.webhookDispatches.push({
+          url: step.webhookUrl,
+          event: input.type,
+          ruleName: rule.name,
+          payload: {
+            event: input.type,
+            serverId: input.server.id,
+            serverName: input.server.name,
+            ruleName: rule.name,
+            username: input.username,
+            channelId: input.channelId,
+            content: input.content ? input.content.slice(0, 300) : undefined,
+          },
+        });
       }
     }
   }
@@ -393,7 +511,7 @@ export function registerBotsAndAutomationRoutes(app: Express, deps: BotsAndAutom
     res.json({ success: true, rules: deps.automations.filter((r) => r.serverId === srv.id) });
   });
 
-  app.post('/api/servers/:serverId/automations', requireAuth, (req: Request, res) => {
+  app.post('/api/servers/:serverId/automations', requireAuth, async (req: Request, res) => {
     const authReq = req as AuthenticatedRequest;
     const acc = authReq.authUser!.account;
     const srv = deps.servers.find((s) => s.id === req.params.serverId);
@@ -410,23 +528,102 @@ export function registerBotsAndAutomationRoutes(app: Express, deps: BotsAndAutom
     const triggerType = String(body.triggerType || '') as AutomationTriggerType;
     const actionType = String(body.actionType || '') as AutomationActionType;
     if (!name) return res.status(400).json({ success: false, error: 'Kural adı zorunludur.' });
-    if (!['message_contains', 'spam_burst', 'member_join', 'link_posted'].includes(triggerType)) {
+    const ALLOWED_TRIGGERS = new Set([
+      'message_contains',
+      'spam_burst',
+      'member_join',
+      'link_posted',
+      'server_boosted',
+      'ticket_created',
+      'lfg_created',
+    ]);
+    const ALLOWED_ACTIONS = new Set([
+      'delete_message',
+      'timeout_user',
+      'assign_role',
+      'send_channel_notice',
+      'warn_member',
+      'send_dm',
+      'trigger_webhook',
+    ]);
+    if (!ALLOWED_TRIGGERS.has(triggerType)) {
       return res.status(400).json({ success: false, error: 'Geçersiz tetikleyici tipi.' });
     }
-    if (!['delete_message', 'timeout_user', 'assign_role', 'send_channel_notice', 'warn_member'].includes(actionType)) {
+    if (!ALLOWED_ACTIONS.has(actionType)) {
       return res.status(400).json({ success: false, error: 'Geçersiz aksiyon tipi.' });
     }
 
-    let roleId: string | undefined;
-    if (actionType === 'assign_role') {
-      const candidate = typeof body.roleId === 'string' ? body.roleId.trim() : '';
-      const role = (srv.roles || []).find((r) => r.id === candidate);
-      if (!role || role.isDefault || role.permissions.some((p) => PRIVILEGED_ROLE_PERMS.has(p))) {
-        return res.status(400).json({ success: false, error: 'Yönetici veya geçersiz bir rol otomatik atanamaz.' });
+    let conditions: ServerAutomationRule['conditions'];
+    if (body.conditions && typeof body.conditions === 'object') {
+      const c = body.conditions as Record<string, unknown>;
+      const nextCond: NonNullable<ServerAutomationRule['conditions']> = {};
+      if (typeof c.channelId === 'string' && c.channelId.trim()) {
+        nextCond.channelId = c.channelId.trim().slice(0, 80);
       }
-      roleId = role.id;
+      if (typeof c.requiredRoleId === 'string' && c.requiredRoleId.trim()) {
+        nextCond.requiredRoleId = c.requiredRoleId.trim().slice(0, 80);
+      }
+      if (c.minAccountAgeDays !== undefined && Number(c.minAccountAgeDays) > 0) {
+        nextCond.minAccountAgeDays = Math.min(3650, Math.max(1, Number(c.minAccountAgeDays)));
+      }
+      if (typeof c.keywordRegex === 'string' && c.keywordRegex.trim()) {
+        if (!isSafeAutomationRegex(c.keywordRegex.trim())) {
+          return res.status(400).json({ success: false, error: 'Geçersiz veya güvensiz Regex koşulu.' });
+        }
+        nextCond.keywordRegex = c.keywordRegex.trim().slice(0, 120);
+      }
+      if (Object.keys(nextCond).length > 0) conditions = nextCond;
     }
 
+    const rawSteps = Array.isArray(body.actions) && body.actions.length > 0
+      ? body.actions.slice(0, 5)
+      : [
+          {
+            actionType,
+            timeoutMinutes: body.timeoutMinutes,
+            roleId: body.roleId,
+            noticeChannelId: body.noticeChannelId,
+            noticeTemplate: body.noticeTemplate,
+            webhookUrl: body.webhookUrl,
+          },
+        ];
+
+    const sanitizedSteps: NonNullable<ServerAutomationRule['actions']> = [];
+    for (const rawStep of rawSteps) {
+      if (!rawStep || typeof rawStep !== 'object') continue;
+      const stepType = String(rawStep.actionType || '') as AutomationActionType;
+      if (!ALLOWED_ACTIONS.has(stepType)) {
+        return res.status(400).json({ success: false, error: 'Geçersiz aksiyon adımı tipi.' });
+      }
+      const cleanStep: NonNullable<ServerAutomationRule['actions']>[number] = { actionType: stepType };
+      if (stepType === 'timeout_user') {
+        cleanStep.timeoutMinutes = Math.max(1, Math.min(1440, Number(rawStep.timeoutMinutes) || 5));
+      } else if (stepType === 'assign_role') {
+        const candidate = typeof rawStep.roleId === 'string' ? rawStep.roleId.trim() : '';
+        const role = (srv.roles || []).find((r) => r.id === candidate);
+        if (!role || role.isDefault || role.permissions.some((p) => PRIVILEGED_ROLE_PERMS.has(p))) {
+          return res.status(400).json({ success: false, error: 'Yönetici veya geçersiz bir rol otomatik atanamaz.' });
+        }
+        cleanStep.roleId = role.id;
+      } else if (stepType === 'send_channel_notice' || stepType === 'send_dm') {
+        if (stepType === 'send_channel_notice' && typeof rawStep.noticeChannelId === 'string' && rawStep.noticeChannelId.trim()) {
+          cleanStep.noticeChannelId = rawStep.noticeChannelId.trim().slice(0, 80);
+        }
+        if (typeof rawStep.noticeTemplate === 'string' && rawStep.noticeTemplate.trim()) {
+          cleanStep.noticeTemplate = deps.sanitizeText(rawStep.noticeTemplate).trim().slice(0, 400);
+        }
+      } else if (stepType === 'trigger_webhook') {
+        const candidateUrl = typeof rawStep.webhookUrl === 'string' ? rawStep.webhookUrl.trim() : '';
+        const urlCheck = await validateExternalWebhookUrl(candidateUrl);
+        if (!urlCheck.ok || !urlCheck.normalizedUrl) {
+          return res.status(400).json({ success: false, error: urlCheck.error || 'Geçersiz otomasyon webhook URL.' });
+        }
+        cleanStep.webhookUrl = urlCheck.normalizedUrl;
+      }
+      sanitizedSteps.push(cleanStep);
+    }
+
+    const firstStep = sanitizedSteps[0] || { actionType };
     const keywords = Array.isArray(body.keywords)
       ? body.keywords.map((k: unknown) => deps.sanitizeText(String(k || '')).trim()).filter(Boolean).slice(0, 30)
       : undefined;
@@ -442,17 +639,14 @@ export function registerBotsAndAutomationRoutes(app: Express, deps: BotsAndAutom
       ...(body.spamWindowSeconds !== undefined
         ? { spamWindowSeconds: Math.max(2, Math.min(120, Number(body.spamWindowSeconds) || 8)) }
         : {}),
-      actionType,
-      ...(body.timeoutMinutes !== undefined
-        ? { timeoutMinutes: Math.max(1, Math.min(1440, Number(body.timeoutMinutes) || 5)) }
-        : {}),
-      ...(roleId ? { roleId } : {}),
-      ...(typeof body.noticeChannelId === 'string' && body.noticeChannelId.trim()
-        ? { noticeChannelId: body.noticeChannelId.trim() }
-        : {}),
-      ...(typeof body.noticeTemplate === 'string' && body.noticeTemplate.trim()
-        ? { noticeTemplate: deps.sanitizeText(body.noticeTemplate).trim().slice(0, 400) }
-        : {}),
+      ...(conditions ? { conditions } : {}),
+      actionType: firstStep.actionType,
+      ...(sanitizedSteps.length > 0 ? { actions: sanitizedSteps } : {}),
+      ...(firstStep.timeoutMinutes !== undefined ? { timeoutMinutes: firstStep.timeoutMinutes } : {}),
+      ...(firstStep.roleId ? { roleId: firstStep.roleId } : {}),
+      ...(firstStep.noticeChannelId ? { noticeChannelId: firstStep.noticeChannelId } : {}),
+      ...(firstStep.noticeTemplate ? { noticeTemplate: firstStep.noticeTemplate } : {}),
+      ...(firstStep.webhookUrl ? { webhookUrl: firstStep.webhookUrl } : {}),
       createdBy: acc.username,
       createdAt: new Date().toISOString(),
     };

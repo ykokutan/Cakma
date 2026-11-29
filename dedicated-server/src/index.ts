@@ -654,7 +654,7 @@ app.get('/api/dedicated/telemetry', (_req, res) => {
   res.json({
     ok: true,
     serverName: config.serverName,
-    version: '1.3.0',
+    version: '1.8.0',
     uptimeSeconds: Math.round(process.uptime()),
     memoryRssMb: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
     memoryHeapMb: Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10,
@@ -663,6 +663,116 @@ app.get('/api/dedicated/telemetry', (_req, res) => {
     totalChannels: serverChannels.length,
     totalMessages,
   });
+});
+
+app.get('/metrics', (req, res) => {
+  const configuredToken = (process.env.METRICS_BEARER_TOKEN || process.env.METRICS_TOKEN)?.trim();
+  const authHeader = String(req.headers.authorization || '');
+  const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+  const hasStaticToken =
+    Boolean(configuredToken && bearer) &&
+    crypto.timingSafeEqual(
+      crypto.createHash('sha256').update(bearer).digest(),
+      crypto.createHash('sha256').update(configuredToken!).digest()
+    );
+  const tokUser = extractDedicatedToken(req);
+  const uname = tokUser ? verifyDedicatedToken(tokUser) : null;
+  const isAdmin = Boolean(uname && registeredAccounts.get(uname.toLowerCase())?.role === 'admin');
+
+  if (!hasStaticToken && !isAdmin) {
+    return res.status(401).type('text/plain').send('Unauthorized\n');
+  }
+
+  const mem = process.memoryUsage();
+  const voiceChannelIds = new Set<string>();
+  let voiceParticipants = 0;
+  for (const u of connectedUsers.values()) {
+    if (u.currentVoiceChannelId) {
+      voiceChannelIds.add(u.currentVoiceChannelId);
+      voiceParticipants += 1;
+    }
+  }
+  const lines = [
+    '# HELP cakma_uptime_seconds Dedicated server uptime in seconds',
+    '# TYPE cakma_uptime_seconds gauge',
+    `cakma_uptime_seconds ${Math.round(process.uptime())}`,
+    '# HELP cakma_online_users Connected dedicated users',
+    '# TYPE cakma_online_users gauge',
+    `cakma_online_users ${connectedUsers.size}`,
+    '# HELP cakma_active_voice_rooms Active dedicated voice rooms',
+    '# TYPE cakma_active_voice_rooms gauge',
+    `cakma_active_voice_rooms ${voiceChannelIds.size}`,
+    '# HELP cakma_voice_participants Active dedicated voice participants',
+    '# TYPE cakma_voice_participants gauge',
+    `cakma_voice_participants ${voiceParticipants}`,
+    '# HELP cakma_memory_rss_mb Resident set size in MiB',
+    '# TYPE cakma_memory_rss_mb gauge',
+    `cakma_memory_rss_mb ${Math.round((mem.rss / (1024 * 1024)) * 10) / 10}`,
+    '# HELP cakma_memory_heap_used_mb Heap used in MiB',
+    '# TYPE cakma_memory_heap_used_mb gauge',
+    `cakma_memory_heap_used_mb ${Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10}`,
+  ];
+  res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+  return res.send(`${lines.join('\n')}\n`);
+});
+
+const DEDICATED_TRANSLATE_LANGS = new Set([
+  'tr',
+  'en',
+  'de',
+  'ru',
+  'fr',
+  'es',
+  'ar',
+  'ja',
+  'ko',
+  'zh',
+  'it',
+  'pt',
+  'auto',
+]);
+
+app.post('/api/translate', express.json({ limit: '64kb' }), async (req, res) => {
+  const token = extractDedicatedToken(req);
+  const verifiedUser = token ? verifyDedicatedToken(token) : null;
+  if (!verifiedUser) {
+    return res.status(401).json({ ok: false, error: 'Çeviri için oturum doğrulaması gereklidir.' });
+  }
+  const rawText = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  const targetLang = String(req.body?.targetLang || 'tr').trim().toLowerCase();
+  const sourceLang = String(req.body?.sourceLang || 'auto').trim().toLowerCase();
+  if (!rawText || rawText.length > 2500) {
+    return res.status(400).json({ ok: false, error: 'Çeviri metni 1 ile 2500 karakter arasında olmalıdır.' });
+  }
+  if (!DEDICATED_TRANSLATE_LANGS.has(targetLang) || targetLang === 'auto') {
+    return res.status(400).json({ ok: false, error: 'Geçersiz hedef dil.' });
+  }
+  const normalizedSource = DEDICATED_TRANSLATE_LANGS.has(sourceLang) ? sourceLang : 'auto';
+  try {
+    const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
+      normalizedSource
+    )}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(rawText)}`;
+    const upstream = await fetch(gtxUrl, {
+      headers: { 'User-Agent': 'CakmaDedicated/1.8.0' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!upstream.ok) {
+      return res.status(502).json({ ok: false, error: 'Çeviri servisine ulaşılamadı.' });
+    }
+    const json: any = await upstream.json().catch(() => null);
+    const segments = Array.isArray(json?.[0]) ? json[0] : [];
+    const translatedText = segments
+      .map((seg: unknown) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+      .join('')
+      .trim();
+    if (!translatedText) {
+      return res.status(502).json({ ok: false, error: 'Boş çeviri yanıtı.' });
+    }
+    const detectedSourceLang = typeof json?.[2] === 'string' ? json[2] : undefined;
+    return res.json({ ok: true, translatedText, detectedSourceLang, targetLang });
+  } catch {
+    return res.status(504).json({ ok: false, error: 'Çeviri zaman aşımına uğradı.' });
+  }
 });
 
 app.get('/api/storage/usage', (_req, res) => {
@@ -688,6 +798,38 @@ app.get('/api/storage/usage', (_req, res) => {
 });
 
 const dedicatedWatchRooms = new Map<string, any>();
+const dedicatedStreamThumbnails = new Map<
+  string,
+  { channelId: string; userId: string; username: string; dataUrl: string; updatedAt: number }
+>();
+
+function pruneAndListDedicatedThumbnails(channelId: string) {
+  const now = Date.now();
+  const out: Array<{ userId: string; username: string; dataUrl: string; updatedAt: number }> = [];
+  for (const [k, item] of dedicatedStreamThumbnails.entries()) {
+    if (now - item.updatedAt > 45_000) {
+      dedicatedStreamThumbnails.delete(k);
+      continue;
+    }
+    if (item.channelId === channelId) {
+      out.push({
+        userId: item.userId,
+        username: item.username,
+        dataUrl: item.dataUrl,
+        updatedAt: item.updatedAt,
+      });
+    }
+  }
+  return out;
+}
+
+function clearDedicatedUserThumbnails(userId: string) {
+  for (const [k, item] of dedicatedStreamThumbnails.entries()) {
+    if (item.userId === userId) {
+      dedicatedStreamThumbnails.delete(k);
+    }
+  }
+}
 const dedicatedMiniGames = new Map<string, any>();
 const dedicatedDrawGuessRooms = new Map<string, any>();
 
@@ -1821,6 +1963,8 @@ io.on('connection', (socket: Socket) => {
     const oldCh = user.currentVoiceChannelId;
     socket.leave(oldCh);
     user.currentVoiceChannelId = undefined;
+    user.isScreenSharing = false;
+    clearDedicatedUserThumbnails(socket.id);
 
     socket.to(oldCh).emit('user_left_voice', { userId: socket.id, channelId: oldCh });
     io.emit('voice_state_update', { userId: socket.id, channelId: null, isMuted: user.isMuted, isDeafened: user.isDeafened });
@@ -1844,9 +1988,61 @@ io.on('connection', (socket: Socket) => {
 
   socket.on('screen_share_status', ({ isSharing }: any) => {
     user.isScreenSharing = isSharing;
+    if (!isSharing) {
+      clearDedicatedUserThumbnails(socket.id);
+    }
     if (user.currentVoiceChannelId) {
       io.to(user.currentVoiceChannelId).emit('screen_share_change', { userId: socket.id, isSharing });
     }
+  });
+
+  socket.on('publish_stream_thumbnail', (payload: any) => {
+    const channelId = String(payload?.channelId || user.currentVoiceChannelId || '').trim();
+    const dataUrl = typeof payload?.dataUrl === 'string' ? payload.dataUrl.trim() : '';
+    if (!channelId || !user.isScreenSharing) return;
+    if (!/^data:image\/(jpeg|webp|png);base64,[a-zA-Z0-9+/=]+$/.test(dataUrl) || dataUrl.length > 220_000) {
+      return;
+    }
+    if (dedicatedStreamThumbnails.size >= 60) {
+      const firstKey = dedicatedStreamThumbnails.keys().next().value;
+      if (firstKey) dedicatedStreamThumbnails.delete(firstKey);
+    }
+    dedicatedStreamThumbnails.set(`${channelId}:${socket.id}`, {
+      channelId,
+      userId: socket.id,
+      username: user.username,
+      dataUrl,
+      updatedAt: Date.now(),
+    });
+  });
+
+  socket.on('clear_stream_thumbnail', (payload: any) => {
+    const channelId = typeof payload?.channelId === 'string' ? payload.channelId.trim() : '';
+    if (channelId) {
+      dedicatedStreamThumbnails.delete(`${channelId}:${socket.id}`);
+    } else {
+      clearDedicatedUserThumbnails(socket.id);
+    }
+  });
+
+  socket.on('get_channel_stream_thumbnails', (payload: any, ack?: (res: any) => void) => {
+    const channelId = String(payload?.channelId || '').trim();
+    const thumbnails = channelId ? pruneAndListDedicatedThumbnails(channelId) : [];
+    if (typeof ack === 'function') {
+      ack({ ok: true, channelId, thumbnails });
+    }
+  });
+
+  socket.on('voice_meeting_notes_state', (payload: any) => {
+    if (!user.currentVoiceChannelId) return;
+    const channelId = String(payload?.channelId || user.currentVoiceChannelId).trim();
+    if (!channelId || channelId !== user.currentVoiceChannelId) return;
+    io.to(channelId).emit('voice_meeting_notes_state', {
+      channelId,
+      active: Boolean(payload?.active),
+      startedBy: user.username,
+      updatedAt: new Date().toISOString(),
+    });
   });
 
   // Priority Speaker, Live Captions, Whiteboard, Watch Together & Mini Games (v1.4.0 Parity)
@@ -2534,6 +2730,7 @@ io.on('connection', (socket: Socket) => {
   });
 
   socket.on('disconnect', () => {
+    clearDedicatedUserThumbnails(socket.id);
     if (user.currentVoiceChannelId) {
       socket.to(user.currentVoiceChannelId).emit('user_left_voice', { userId: socket.id, channelId: user.currentVoiceChannelId });
     }

@@ -251,6 +251,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const stats = adminData?.stats;
   const sysCfg = adminData?.systemConfig;
   const servers = adminData?.servers || [];
+  const [metricRange, setMetricRange] = useState<'live' | '1h' | '6h' | '24h'>('live');
   const [metricHistory, setMetricHistory] = useState<MetricSnapshot[]>([]);
 
   useEffect(() => {
@@ -258,12 +259,16 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
     const seedHistory = async () => {
       try {
-        const res = await authFetch(currentServerHost, '/api/admin/metrics-history?limit=60');
+        const query =
+          metricRange === 'live'
+            ? 'limit=60'
+            : `range=${encodeURIComponent(metricRange)}`;
+        const res = await authFetch(currentServerHost, `/api/admin/metrics-history?${query}`);
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
-        if (!active || !Array.isArray(data?.points) || data.points.length === 0) return;
+        if (!active || !Array.isArray(data?.points)) return;
         setMetricHistory(
-          data.points.slice(-60).map((p: Record<string, unknown>) => ({
+          data.points.map((p: Record<string, unknown>) => ({
             ts: Number(p.ts) || Date.now(),
             memoryHeapUsedMb: Number(p.memoryHeapUsedMb) || 0,
             memoryRssMb: Number(p.memoryRssMb) || 0,
@@ -279,6 +284,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     };
 
     const pollMetrics = async () => {
+      if (metricRange !== 'live') return;
       try {
         const res = await authFetch(currentServerHost, '/api/metrics');
         if (!res.ok) return;
@@ -313,7 +319,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       active = false;
       window.clearInterval(timer);
     };
-  }, [currentServerHost]);
+  }, [currentServerHost, metricRange]);
 
   const latestMetric = metricHistory[metricHistory.length - 1];
   const tsSeries =
@@ -440,7 +446,36 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         </button>
       </div>
 
-      {/* Live Rolling Metrics Sparklines */}
+      {/* Live Rolling Metrics Sparklines + Historical Range Selector */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-bold uppercase tracking-wider text-white/60">
+          Telemetri &amp; Zaman Serisi
+        </span>
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/35 border border-white/10">
+          {(
+            [
+              { id: 'live', label: 'Canlı' },
+              { id: '1h', label: '1 Saat' },
+              { id: '6h', label: '6 Saat' },
+              { id: '24h', label: '24 Saat' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setMetricRange(item.id)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                metricRange === item.id
+                  ? 'bg-sky-500 text-white shadow'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <SparklineCard
           title="Bellek Kullanımı Trendi (Heap & RSS)"

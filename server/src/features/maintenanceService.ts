@@ -18,6 +18,7 @@ import {
   type S3UploadRecord,
   type SystemConfig,
 } from '../storage.js';
+import { TelemetryHistoryStore } from '../utils/telemetryHistory.js';
 
 export interface MaintenanceSqliteAdapter {
   isActive: () => boolean;
@@ -75,12 +76,18 @@ const DOWNLOADABLE_BACKUP_NAME_RE = /^(cakma-)?backup-[a-zA-Z0-9._-]+\.(sqlite|j
 export class MaintenanceService {
   private readonly history: MetricsHistoryPoint[] = [];
   private readonly maxHistoryPoints = 120;
+  private readonly longHistory: TelemetryHistoryStore;
+  private lastLongSampleTs = 0;
   private messagesSinceLastSample = 0;
   private lastSampleTs = Date.now();
   private metricsTimer: ReturnType<typeof setInterval> | null = null;
   private backupTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private readonly deps: MaintenanceServiceDeps) {}
+  constructor(private readonly deps: MaintenanceServiceDeps) {
+    this.longHistory = new TelemetryHistoryStore(
+      path.join(this.deps.dataDir, 'telemetry-history.json')
+    );
+  }
 
   getBackupsDir(): string {
     return path.join(this.deps.dataDir, 'backups');
@@ -125,12 +132,22 @@ export class MaintenanceService {
     if (this.history.length > this.maxHistoryPoints) {
       this.history.splice(0, this.history.length - this.maxHistoryPoints);
     }
+    if (now - this.lastLongSampleTs >= 60_000) {
+      this.lastLongSampleTs = now;
+      this.longHistory.append(point);
+    }
     return point;
   }
 
   getHistory(limit = 60): MetricsHistoryPoint[] {
     const safeLimit = Math.min(Math.max(1, Number(limit) || 60), this.maxHistoryPoints);
     return this.history.slice(-safeLimit);
+  }
+
+  getHistoryByRange(range: '1h' | '6h' | '24h' | string): MetricsHistoryPoint[] {
+    const points = this.longHistory.queryRange(range);
+    if (points.length > 0) return points;
+    return this.getHistory(60);
   }
 
   listSqliteBackups(): SqliteBackupFileInfo[] {
@@ -469,6 +486,14 @@ export function registerMaintenanceRoutes(app: Express, deps: MaintenanceRoutesD
   app.get('/api/admin/metrics-history', (req, res) => {
     if (!isAuthorizedAdmin(req)) {
       return res.status(401).json({ ok: false, error: 'Yönetici yetkisi gerekli.' });
+    }
+    const rangeParam = typeof req.query.range === 'string' ? req.query.range.trim() : '';
+    if (rangeParam === '1h' || rangeParam === '6h' || rangeParam === '24h') {
+      return res.json({
+        ok: true,
+        range: rangeParam,
+        points: maintenance.getHistoryByRange(rangeParam),
+      });
     }
     const limit = Number(req.query.limit) || 60;
     return res.json({

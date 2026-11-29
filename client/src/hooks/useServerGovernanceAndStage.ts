@@ -540,11 +540,14 @@ export function useServerGovernanceAndStage(params: UseServerGovernanceAndStageP
         keywords?: string[];
         spamCount?: number;
         spamWindowSeconds?: number;
+        conditions?: ServerAutomationRule['conditions'];
         actionType: AutomationActionType;
+        actions?: ServerAutomationRule['actions'];
         timeoutMinutes?: number;
         roleId?: string;
         noticeChannelId?: string;
         noticeTemplate?: string;
+        webhookUrl?: string;
       }
     ): Promise<{ success: boolean; rule?: ServerAutomationRule; error?: string }> => {
       try {

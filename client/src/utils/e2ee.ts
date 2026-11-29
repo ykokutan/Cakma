@@ -1,3 +1,5 @@
+import { authFetch } from './authFetch';
+
 // End-to-End Encryption v2 (ECDH P-256 + AES-256-GCM) for Direct Messages
 // Private keys are stored as WebCrypto CryptoKey handles inside IndexedDB (`cakma_e2ee_v2`),
 // never persisted as plaintext JWK in localStorage. Supports symmetric SHA-256 Safety Numbers
@@ -556,5 +558,85 @@ export async function importEncryptedE2eeBackup(
     return { ok: true, publicKeyJwk: inner.publicKeyJwk };
   } catch {
     return { ok: false, error: 'Yedek parolası hatalı veya dosya bozuk.' };
+  }
+}
+
+export interface E2eeVaultStatusResponse {
+  ok: boolean;
+  hasVault: boolean;
+  updatedAt?: string;
+  hint?: string;
+  envelopeJson?: string;
+}
+
+export async function fetchE2eeVaultStatus(host: string): Promise<E2eeVaultStatusResponse> {
+  try {
+    const res = await authFetch(host, '/api/e2ee/vault');
+    if (!res.ok) return { ok: false, hasVault: false };
+    const data = (await res.json().catch(() => null)) as E2eeVaultStatusResponse | null;
+    if (!data?.ok) return { ok: false, hasVault: false };
+    return data;
+  } catch {
+    return { ok: false, hasVault: false };
+  }
+}
+
+export async function uploadE2eeVaultToServer(
+  host: string,
+  username: string,
+  passphrase: string,
+  hint?: string
+): Promise<{ ok: boolean; updatedAt?: string; error?: string }> {
+  const exported = await exportEncryptedE2eeBackup(username, passphrase);
+  if (!exported.ok) {
+    return { ok: false, error: exported.error };
+  }
+  try {
+    const res = await authFetch(host, '/api/e2ee/vault', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        envelopeJson: exported.backupJson,
+        ...(hint ? { hint: hint.slice(0, 60) } : {}),
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      updatedAt?: string;
+      error?: string;
+    } | null;
+    if (!res.ok || !data?.ok) {
+      return { ok: false, error: data?.error || 'Kasa sunucuya kaydedilemedi.' };
+    }
+    return { ok: true, updatedAt: data.updatedAt };
+  } catch {
+    return { ok: false, error: 'Bulut kasasına bağlanılamadı.' };
+  }
+}
+
+export async function restoreE2eeVaultFromServer(
+  host: string,
+  username: string,
+  passphrase: string
+): Promise<{ ok: boolean; publicKeyJwk?: JsonWebKey; error?: string }> {
+  const meta = await fetchE2eeVaultStatus(host);
+  if (!meta.ok || !meta.hasVault || !meta.envelopeJson) {
+    return { ok: false, error: 'Kayıtlı bulut E2EE kasası bulunamadı.' };
+  }
+  return importEncryptedE2eeBackup(username, meta.envelopeJson, passphrase);
+}
+
+export async function deleteE2eeVaultFromServer(
+  host: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await authFetch(host, '/api/e2ee/vault', { method: 'DELETE' });
+    const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    if (!res.ok || !data?.ok) {
+      return { ok: false, error: data?.error || 'Kasa silinemedi.' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Bulut kasası silinemedi.' };
   }
 }

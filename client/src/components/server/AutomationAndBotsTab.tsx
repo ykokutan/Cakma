@@ -3,6 +3,7 @@ import { Bot, Check, Copy, Loader2, Plus, Terminal, Trash2, Workflow } from 'luc
 import { useSocket } from '../../context/SocketContext';
 import type {
   AutomationActionType,
+  AutomationRuleActionStep,
   AutomationTriggerType,
   BotEventType,
   BotSlashCommand,
@@ -61,6 +62,12 @@ export const AutomationAndBotsTab: React.FC<AutomationAndBotsTabProps> = ({
   const [roleId, setRoleId] = useState('');
   const [noticeChannelId, setNoticeChannelId] = useState('');
   const [noticeTemplate, setNoticeTemplate] = useState('');
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [condChannelId, setCondChannelId] = useState('');
+  const [condRoleId, setCondRoleId] = useState('');
+  const [condMinAgeDays, setCondMinAgeDays] = useState<number>(0);
+  const [condKeywordRegex, setCondKeywordRegex] = useState('');
+  const [actionChain, setActionChain] = useState<AutomationRuleActionStep[]>([]);
   const [savingRule, setSavingRule] = useState(false);
 
   // Bot creation state
@@ -101,6 +108,34 @@ export const AutomationAndBotsTab: React.FC<AutomationAndBotsTabProps> = ({
     void loadAll();
   }, [loadAll]);
 
+  const buildCurrentStep = (): AutomationRuleActionStep => ({
+    actionType,
+    ...(actionType === 'timeout_user' ? { timeoutMinutes } : {}),
+    ...(actionType === 'assign_role' && roleId ? { roleId } : {}),
+    ...(actionType === 'send_channel_notice'
+      ? {
+          noticeChannelId: noticeChannelId || nonVoiceChannels[0]?.id,
+          noticeTemplate: noticeTemplate.trim() || '👋 Hoş geldin {user}!',
+        }
+      : {}),
+    ...(actionType === 'send_dm'
+      ? {
+          noticeTemplate: noticeTemplate.trim() || '⚙️ **{server} ({rule}):** Bilgilendirme.',
+        }
+      : {}),
+    ...(actionType === 'trigger_webhook' && webhookUrl.trim()
+      ? { webhookUrl: webhookUrl.trim() }
+      : {}),
+  });
+
+  const handleAddActionStep = () => {
+    if (actionChain.length >= 5) {
+      appToast('Kural başına en fazla 5 zincir adımı ekleyebilirsiniz.', 'warning');
+      return;
+    }
+    setActionChain((prev) => [...prev, buildCurrentStep()]);
+  };
+
   const handleCreateRule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageServer || !ruleName.trim()) return;
@@ -109,20 +144,27 @@ export const AutomationAndBotsTab: React.FC<AutomationAndBotsTabProps> = ({
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    const steps = actionChain.length > 0 ? actionChain : [buildCurrentStep()];
+    const first = steps[0];
+    const conditions = {
+      ...(condChannelId ? { channelId: condChannelId } : {}),
+      ...(condRoleId ? { requiredRoleId: condRoleId } : {}),
+      ...(condMinAgeDays > 0 ? { minAccountAgeDays: condMinAgeDays } : {}),
+      ...(condKeywordRegex.trim() ? { keywordRegex: condKeywordRegex.trim() } : {}),
+    };
     const res = await createServerAutomation(server.id, {
       name: ruleName.trim(),
       triggerType,
       ...(triggerType === 'message_contains' && keywords.length > 0 ? { keywords } : {}),
       ...(triggerType === 'spam_burst' ? { spamCount, spamWindowSeconds } : {}),
-      actionType,
-      ...(actionType === 'timeout_user' ? { timeoutMinutes } : {}),
-      ...(actionType === 'assign_role' && roleId ? { roleId } : {}),
-      ...(actionType === 'send_channel_notice'
-        ? {
-            noticeChannelId: noticeChannelId || nonVoiceChannels[0]?.id,
-            noticeTemplate: noticeTemplate.trim() || '👋 Hoş geldin {user}!',
-          }
-        : {}),
+      ...(Object.keys(conditions).length > 0 ? { conditions } : {}),
+      actionType: first.actionType,
+      actions: steps,
+      ...(first.timeoutMinutes !== undefined ? { timeoutMinutes: first.timeoutMinutes } : {}),
+      ...(first.roleId ? { roleId: first.roleId } : {}),
+      ...(first.noticeChannelId ? { noticeChannelId: first.noticeChannelId } : {}),
+      ...(first.noticeTemplate ? { noticeTemplate: first.noticeTemplate } : {}),
+      ...(first.webhookUrl ? { webhookUrl: first.webhookUrl } : {}),
     });
     setSavingRule(false);
     if (!res.success) {
@@ -133,6 +175,12 @@ export const AutomationAndBotsTab: React.FC<AutomationAndBotsTabProps> = ({
     setRuleName('');
     setKeywordsText('');
     setNoticeTemplate('');
+    setWebhookUrl('');
+    setCondChannelId('');
+    setCondRoleId('');
+    setCondMinAgeDays(0);
+    setCondKeywordRegex('');
+    setActionChain([]);
     await loadAll();
   };
 
@@ -242,6 +290,9 @@ export const AutomationAndBotsTab: React.FC<AutomationAndBotsTabProps> = ({
                   <option value="spam_burst" className="bg-neutral-900">Spam Patlaması</option>
                   <option value="link_posted" className="bg-neutral-900">Link Paylaşıldı</option>
                   <option value="member_join" className="bg-neutral-900">Üye Katıldı</option>
+                  <option value="server_boosted" className="bg-neutral-900">Sunucu Takviye Edildi</option>
+                  <option value="ticket_created" className="bg-neutral-900">Destek Bileti Açıldı</option>
+                  <option value="lfg_created" className="bg-neutral-900">LFG Kartı Oluşturuldu</option>
                 </select>
                 <select
                   value={actionType}
@@ -253,6 +304,8 @@ export const AutomationAndBotsTab: React.FC<AutomationAndBotsTabProps> = ({
                   <option value="timeout_user" className="bg-neutral-900">Sustur (Timeout)</option>
                   <option value="assign_role" className="bg-neutral-900">Rol Ata</option>
                   <option value="send_channel_notice" className="bg-neutral-900">Kanala Bildirim Yaz</option>
+                  <option value="send_dm" className="bg-neutral-900">Üyeye DM Gönder</option>
+                  <option value="trigger_webhook" className="bg-neutral-900">Harici Webhook Tetikle</option>
                 </select>
               </div>
 
@@ -341,7 +394,100 @@ export const AutomationAndBotsTab: React.FC<AutomationAndBotsTabProps> = ({
                 </div>
               )}
 
-              <div className="flex justify-end">
+              {actionType === 'send_dm' && (
+                <input
+                  type="text"
+                  value={noticeTemplate}
+                  onChange={(e) => setNoticeTemplate(e.target.value)}
+                  placeholder="DM Şablonu: Teşekkürler {user}! ({server})"
+                  className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white"
+                />
+              )}
+
+              {actionType === 'trigger_webhook' && (
+                <input
+                  type="url"
+                  value={webhookUrl}
+                  onChange={(e) => setWebhookUrl(e.target.value)}
+                  placeholder="https://example.com/webhook (Yalnızca genel HTTPS URL)"
+                  className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white"
+                />
+              )}
+
+              {/* Koşul Filtreleri */}
+              <div className="pt-2 border-t border-white/10 space-y-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                  Koşullar (İsteğe Bağlı)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <select
+                    value={condChannelId}
+                    onChange={(e) => setCondChannelId(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white"
+                  >
+                    <option value="" className="bg-neutral-900">Tüm Kanallar</option>
+                    {nonVoiceChannels.map((c) => (
+                      <option key={c.id} value={c.id} className="bg-neutral-900">#{c.name}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={condRoleId}
+                    onChange={(e) => setCondRoleId(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white"
+                  >
+                    <option value="" className="bg-neutral-900">Herhangi Rol</option>
+                    {(server.roles || []).map((r) => (
+                      <option key={r.id} value={r.id} className="bg-neutral-900">{r.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    max={3650}
+                    value={condMinAgeDays || ''}
+                    onChange={(e) => setCondMinAgeDays(Number(e.target.value) || 0)}
+                    placeholder="Min. hesap yaşı (gün)"
+                    className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white"
+                  />
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={condKeywordRegex}
+                    onChange={(e) => setCondKeywordRegex(e.target.value)}
+                    placeholder="Regex filtresi (opsiyonel)"
+                    className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Çoklu Eylem Zinciri */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleAddActionStep}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-semibold text-cyan-200 transition"
+                  >
+                    + Zincir Adımı Ekle ({actionChain.length}/5)
+                  </button>
+                  {actionChain.map((st, idx) => (
+                    <span
+                      key={`${st.actionType}-${idx}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-[10px] text-cyan-200"
+                    >
+                      {idx + 1}. {st.actionType}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActionChain((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="text-rose-300 hover:text-rose-200 ml-0.5"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
                 <button
                   type="submit"
                   disabled={savingRule || !ruleName.trim()}

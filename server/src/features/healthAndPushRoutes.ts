@@ -8,6 +8,7 @@ import {
   extractSessionToken,
 } from '../utils/adminAuth.js';
 import { sendWebPush, type VapidKeys } from '../utils/webPush.js';
+import { formatPrometheusMetrics } from '../utils/telemetryHistory.js';
 import type { PushSubscriptionRecord } from '../storage.js';
 import type { RegisteredAccount, SystemStats } from '../types.js';
 import type { SystemConfig } from '../storage.js';
@@ -90,7 +91,7 @@ export function registerHealthAndPushRoutes(app: Express, deps: HealthAndPushDep
   };
 
   const hasMetricsToken = (req: Request): boolean => {
-    const configured = process.env.METRICS_TOKEN?.trim();
+    const configured = (process.env.METRICS_BEARER_TOKEN || process.env.METRICS_TOKEN)?.trim();
     if (!configured) return false;
     const authHeader = req.headers.authorization;
     const bearer =
@@ -143,29 +144,18 @@ export function registerHealthAndPushRoutes(app: Express, deps: HealthAndPushDep
     }
     const m = deps.buildRuntimeMetrics();
     if (req.query.format === 'prometheus') {
-      const lines = [
-        '# HELP cakma_uptime_seconds Backend process uptime in seconds',
-        '# TYPE cakma_uptime_seconds gauge',
-        `cakma_uptime_seconds ${m.uptimeSeconds}`,
-        '# HELP cakma_online_users Number of online users',
-        '# TYPE cakma_online_users gauge',
-        `cakma_online_users ${m.onlineUsers}`,
-        '# HELP cakma_active_voice_rooms Active voice rooms count',
-        '# TYPE cakma_active_voice_rooms gauge',
-        `cakma_active_voice_rooms ${m.activeVoiceRooms}`,
-        '# HELP cakma_memory_rss_mb Resident set size in MiB',
-        '# TYPE cakma_memory_rss_mb gauge',
-        `cakma_memory_rss_mb ${m.memoryRssMb}`,
-        '# HELP cakma_memory_heap_used_mb V8 heap used in MiB',
-        '# TYPE cakma_memory_heap_used_mb gauge',
-        `cakma_memory_heap_used_mb ${m.memoryHeapUsedMb}`,
-        '# HELP cakma_pending_storage_writes Pending async disk write count',
-        '# TYPE cakma_pending_storage_writes gauge',
-        `cakma_pending_storage_writes ${m.pendingStorageWrites}`,
-      ];
-      return res.type('text/plain').send(`${lines.join('\n')}\n`);
+      return res.type('text/plain; version=0.0.4; charset=utf-8').send(formatPrometheusMetrics(m));
     }
     return res.json(m);
+  });
+
+  app.get('/metrics', (req, res) => {
+    if (!deps.isMasterRequest(req) && !isAdminSessionRequest(req) && !hasMetricsToken(req)) {
+      return res.status(401).type('text/plain').send('Unauthorized: admin or METRICS_BEARER_TOKEN required\n');
+    }
+    const m = deps.buildRuntimeMetrics();
+    res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+    return res.send(formatPrometheusMetrics(m));
   });
 
   app.get('/api/push/status', (_req, res) => {

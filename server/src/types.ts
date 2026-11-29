@@ -172,6 +172,11 @@ export interface RegisteredAccount {
   acceptedTermsVersion?: string;
   readReceiptsEnabled?: boolean;
   serverFolders?: ServerFolderEntry[];
+  e2eeKeyVault?: {
+    envelopeJson: string;
+    updatedAt: string;
+    hint?: string;
+  };
 }
 
 export interface EncryptedAttachmentMeta {
@@ -461,8 +466,39 @@ export interface ServerBot {
   lastUsedAt?: string;
 }
 
-export type AutomationTriggerType = 'message_contains' | 'spam_burst' | 'member_join' | 'link_posted';
-export type AutomationActionType = 'delete_message' | 'timeout_user' | 'assign_role' | 'send_channel_notice' | 'warn_member';
+export type AutomationTriggerType =
+  | 'message_contains'
+  | 'spam_burst'
+  | 'member_join'
+  | 'link_posted'
+  | 'server_boosted'
+  | 'ticket_created'
+  | 'lfg_created';
+
+export type AutomationActionType =
+  | 'delete_message'
+  | 'timeout_user'
+  | 'assign_role'
+  | 'send_channel_notice'
+  | 'warn_member'
+  | 'send_dm'
+  | 'trigger_webhook';
+
+export interface AutomationRuleConditions {
+  channelId?: string;
+  requiredRoleId?: string;
+  minAccountAgeDays?: number;
+  keywordRegex?: string;
+}
+
+export interface AutomationRuleActionStep {
+  actionType: AutomationActionType;
+  timeoutMinutes?: number;
+  roleId?: string;
+  noticeChannelId?: string;
+  noticeTemplate?: string;
+  webhookUrl?: string;
+}
 
 export interface ServerAutomationRule {
   id: string;
@@ -473,11 +509,14 @@ export interface ServerAutomationRule {
   keywords?: string[];
   spamCount?: number;
   spamWindowSeconds?: number;
+  conditions?: AutomationRuleConditions;
   actionType: AutomationActionType;
+  actions?: AutomationRuleActionStep[];
   timeoutMinutes?: number;
   roleId?: string;
   noticeChannelId?: string;
   noticeTemplate?: string;
+  webhookUrl?: string;
   createdBy: string;
   createdAt: string;
 }

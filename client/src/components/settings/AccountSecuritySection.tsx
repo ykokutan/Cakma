@@ -11,6 +11,7 @@ import { exportEncryptedE2eeBackup, importEncryptedE2eeBackup } from '../../util
 import { OtpCodeInput } from '../auth/OtpCodeInput';
 import { PasskeySettingsCard } from './PasskeySettingsCard';
 import { E2eeQrPairingModal } from './E2eeQrPairingModal';
+import { E2eeCloudVaultCard } from './E2eeCloudVaultCard';
 
 export const AccountSecuritySection: React.FC = () => {
   const { socket, currentServerHost } = useSocket();
@@ -409,6 +410,8 @@ export const AccountSecuritySection: React.FC = () => {
           </div>
         )}
       </div>
+
+      <E2eeCloudVaultCard />
 
       <div className="p-4 rounded-2xl bg-white/[0.04] border border-cyan-500/20 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">

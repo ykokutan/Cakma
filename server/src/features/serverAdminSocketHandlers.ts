@@ -64,6 +64,12 @@ export interface ServerAdminHandlerDeps {
   ) => void;
   antiRaidTracker?: AntiRaidTracker;
   onAntiRaidTriggered?: (server: Server, slowmodeApplied: number) => void;
+  onServerBoosted?: (ctx: {
+    server: Server;
+    user: User;
+    tier: number;
+    activeBoostCount: number;
+  }) => void;
 }
 
 export function registerServerAdminSocketHandlers(socket: Socket, deps: ServerAdminHandlerDeps): void {
@@ -930,6 +936,12 @@ export function registerServerAdminSocketHandlers(socket: Socket, deps: ServerAd
       `${user.username}, "${s.name}" sunucusunu takviye etti (Seviye ${summary.tier}, ${summary.activeBoostCount} Boost).`,
       'info'
     );
+    deps.onServerBoosted?.({
+      server: s,
+      user,
+      tier: summary.tier,
+      activeBoostCount: summary.activeBoostCount,
+    });
     socket.emit('boost_server_response', {
       success: true,
       serverId: s.id,
