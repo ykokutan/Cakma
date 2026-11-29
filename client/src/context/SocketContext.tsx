@@ -3176,11 +3176,27 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     newSocket.on('event_reminder', (payload: { serverName?: string; title?: string; scheduledAt?: string }) => {
       const eventTitle = payload?.title || 'Yaklaşan Etkinlik';
       const serverLabel = payload?.serverName || 'Sunucu';
-      appToast(`📅 Etkinlik Hatırlatıcısı: ${eventTitle} (${serverLabel}) ~15 dk içinde başlıyor!`, 'info');
+      appToast(`📅 Etkinlik Hatırlatıcısı: ${eventTitle} (${serverLabel}) ~10 dk içinde başlıyor!`, 'info');
       if (currentUserRef.current?.status !== 'dnd') {
-        sendDesktopNotification(`Etkinlik Hatırlatıcısı (${serverLabel})`, `"${eventTitle}" ~15 dakika içinde başlıyor.`);
+        sendDesktopNotification(`Etkinlik Hatırlatıcısı (${serverLabel})`, `"${eventTitle}" ~10 dakika içinde başlıyor.`);
       }
     });
+
+    newSocket.on(
+      'event_started',
+      (payload: { serverName?: string; title?: string; stageTopic?: string }) => {
+        const eventTitle = payload?.title || 'Etkinlik';
+        const serverLabel = payload?.serverName || 'Sunucu';
+        const topicSuffix = payload?.stageTopic ? ` • Sahne: ${payload.stageTopic}` : '';
+        appToast(`🎙️ Etkinlik Başladı: ${eventTitle} (${serverLabel})${topicSuffix}`, 'success');
+        if (currentUserRef.current?.status !== 'dnd') {
+          sendDesktopNotification(
+            `Etkinlik Başladı (${serverLabel})`,
+            `"${eventTitle}" başladı.${topicSuffix}`
+          );
+        }
+      }
+    );
 
     newSocket.on('screen_share_quality_request', async ({ fromUserId, quality }: { fromUserId: string; quality: ViewerStreamQuality }) => {
       const pc = peerConnectionsRef.current.get(fromUserId);

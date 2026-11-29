@@ -148,6 +148,7 @@ import {
   LogOut,
   RefreshCw,
   KeyRound,
+  Languages,
   SlidersHorizontal,
   Flag,
   BookOpen,
@@ -409,6 +410,68 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
 
   const [summaryModal, setSummaryModal] = useState<{ digest: ClientConversationDigest; isE2eeLocalOnly: boolean } | null>(null);
   const [isSummarizing, setIsSummarizing] = useState(false);
+  const [translateTargetLang, setTranslateTargetLang] = useState<'tr' | 'en' | 'de' | 'ru'>('tr');
+  const [translationsByMsgId, setTranslationsByMsgId] = useState<
+    Record<
+      string,
+      {
+        text: string;
+        targetLang: string;
+        detectedSourceLang?: string;
+        loading?: boolean;
+        error?: string;
+      }
+    >
+  >({});
+
+  const handleTranslateMessage = async (
+    msgId: string,
+    rawText: string,
+    overrideLang?: 'tr' | 'en' | 'de' | 'ru'
+  ) => {
+    const clean = (rawText || '').trim();
+    if (!clean || isE2eeCiphertext(clean) || isGroupE2eeCiphertext(clean)) return;
+    const targetLang = overrideLang || translateTargetLang;
+    setTranslationsByMsgId((prev) => ({
+      ...prev,
+      [msgId]: {
+        text: prev[msgId]?.text || '',
+        targetLang,
+        detectedSourceLang: prev[msgId]?.detectedSourceLang,
+        loading: true,
+      },
+    }));
+    try {
+      const res = await authFetch(currentServerHost, '/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: clean.slice(0, 2500), targetLang }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Çeviri yapılamadı.');
+      }
+      setTranslationsByMsgId((prev) => ({
+        ...prev,
+        [msgId]: {
+          text: String(data.translatedText || ''),
+          targetLang: String(data.targetLang || targetLang),
+          detectedSourceLang: data.detectedSourceLang ? String(data.detectedSourceLang) : undefined,
+          loading: false,
+        },
+      }));
+    } catch (err: any) {
+      setTranslationsByMsgId((prev) => ({
+        ...prev,
+        [msgId]: {
+          text: '',
+          targetLang,
+          loading: false,
+          error: err?.message || 'Çeviri alınamadı.',
+        },
+      }));
+    }
+  };
 
   const dmCallPartnerStream = directCall?.partner?.id
     ? remoteScreenStreams.get(directCall.partner.id)
@@ -819,7 +882,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
           let codeText = raw;
           if (firstLineBreak !== -1) {
             const possibleLang = raw.slice(0, firstLineBreak).trim();
-            if (possibleLang && !possibleLang.includes(' ')) {
+            if (
+              possibleLang &&
+              (!possibleLang.includes(' ') || /^[a-zA-Z0-9_+-]+\s*\{[0-9,\s-]+\}$/.test(possibleLang))
+            ) {
               lang = possibleLang;
               codeText = raw.slice(firstLineBreak + 1);
             }
@@ -3009,6 +3075,21 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                               <span>Mesajı Kopyala</span>
                             </button>
                           )}
+                          {msg.content &&
+                            !isE2eeCiphertext(msg.content) &&
+                            !isGroupE2eeCiphertext(msg.content) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void handleTranslateMessage(msg.id, msg.content);
+                                  setOpenActionMsgId(null);
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-left text-sky-300"
+                              >
+                                <Languages className="w-3.5 h-3.5" />
+                                <span>Çevir ({translateTargetLang.toUpperCase()})</span>
+                              </button>
+                            )}
                           <button
                             type="button"
                             onClick={() => {
@@ -3198,6 +3279,63 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                   host={currentServerHost}
                                   enabled={showLinkPreviews}
                                 />
+                              )}
+                            {translationsByMsgId[msg.id] &&
+                              !isE2eeCiphertext(msg.content) &&
+                              !isGroupE2eeCiphertext(msg.content) && (
+                                <div className="mt-2 rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2 text-xs text-white/90 space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-sky-300">
+                                      <Languages className="w-3 h-3" />
+                                      Satır İçi Çeviri (
+                                      {(translationsByMsgId[msg.id].detectedSourceLang || 'auto').toUpperCase()}
+                                      {' → '}
+                                      {translationsByMsgId[msg.id].targetLang.toUpperCase()})
+                                    </span>
+                                    <div className="flex items-center gap-1">
+                                      {(['tr', 'en', 'de', 'ru'] as const).map((lng) => (
+                                        <button
+                                          key={lng}
+                                          type="button"
+                                          onClick={() => {
+                                            setTranslateTargetLang(lng);
+                                            void handleTranslateMessage(msg.id, msg.content, lng);
+                                          }}
+                                          className={`px-1.5 py-0.5 rounded text-[9.5px] font-semibold transition ${
+                                            translationsByMsgId[msg.id].targetLang === lng
+                                              ? 'bg-sky-500 text-white'
+                                              : 'bg-white/10 text-white/65 hover:text-white'
+                                          }`}
+                                        >
+                                          {lng.toUpperCase()}
+                                        </button>
+                                      ))}
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setTranslationsByMsgId((prev) => {
+                                            const next = { ...prev };
+                                            delete next[msg.id];
+                                            return next;
+                                          })
+                                        }
+                                        className="ml-1 p-0.5 rounded text-white/50 hover:text-white"
+                                        title="Çeviriyi Kapat"
+                                      >
+                                        <X className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  {translationsByMsgId[msg.id].loading ? (
+                                    <p className="text-[11px] text-sky-200/80 animate-pulse">Çevriliyor...</p>
+                                  ) : translationsByMsgId[msg.id].error ? (
+                                    <p className="text-[11px] text-rose-300">{translationsByMsgId[msg.id].error}</p>
+                                  ) : (
+                                    <p className="text-xs leading-relaxed text-white/95 whitespace-pre-wrap">
+                                      {translationsByMsgId[msg.id].text}
+                                    </p>
+                                  )}
+                                </div>
                               )}
                           </div>
                         )}

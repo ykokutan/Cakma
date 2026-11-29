@@ -1,6 +1,20 @@
 import type { Express, RequestHandler } from 'express';
 
-export const ALLOWED_TRANSLATE_LANGS = new Set(['tr', 'en', 'de', 'ru', 'fr', 'auto']);
+export const ALLOWED_TRANSLATE_LANGS = new Set([
+  'tr',
+  'en',
+  'de',
+  'ru',
+  'fr',
+  'es',
+  'ar',
+  'ja',
+  'ko',
+  'zh',
+  'it',
+  'pt',
+  'auto',
+]);
 
 export function normalizeTranslateLang(raw?: string | null): string {
   const cleaned = String(raw || '').trim().toLowerCase().slice(0, 8);
@@ -43,7 +57,7 @@ export function registerTranslateRoute(app: Express, deps: TranslateRouteDeps): 
     }
 
     const rawText = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
-    if (!rawText || rawText.length > 500) {
+    if (!rawText || rawText.length > 2500) {
       return res.status(400).json({ ok: false, error: 'Geçersiz metin uzunluğu.' });
     }
 

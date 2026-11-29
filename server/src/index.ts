@@ -4084,6 +4084,8 @@ registerCloudSyncAndEvents(app, io, activeUsers, {
   getAccount: (usernameLower) => registeredAccounts.get(usernameLower),
   isUserMemberOfServer: (u, srv) => isUserMemberOfServer(u, srv),
   emitToServerMembers: (srv, event, payload) => emitToServerMembers(srv, event, payload),
+  saveServers: (list) => saveServers(list),
+  sendWebPushToUsername,
   getEffectiveLiveKitConfig: () => ({
     ...getEffectiveLiveKitConfig(),
     turnUrl: (systemConfig?.turnUrl || process.env.TURN_URL || '').trim(),

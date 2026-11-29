@@ -13,6 +13,10 @@ interface ServerEventItem {
   scheduledAt: string;
   createdBy: string;
   attendees: string[];
+  channelId?: string;
+  stageTopic?: string;
+  autoStartStage?: boolean;
+  startedAt?: string;
 }
 
 interface ServerEventsModalProps {
@@ -21,12 +25,17 @@ interface ServerEventsModalProps {
 }
 
 export const ServerEventsModal: React.FC<ServerEventsModalProps> = ({ isOpen = true, onClose }) => {
-  const { activeServer, currentUser, currentServerHost } = useSocket();
+  const { activeServer, currentUser, currentServerHost, joinVoiceChannel } = useSocket();
   const [events, setEvents] = useState<ServerEventItem[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
+  const [channelId, setChannelId] = useState('');
+  const [stageTopic, setStageTopic] = useState('');
+  const [autoStartStage, setAutoStartStage] = useState(false);
+
+  const voiceChannels = (activeServer?.channels || []).filter((c) => c.type === 'voice');
 
   const loadEvents = async () => {
     if (!activeServer) return;
@@ -59,6 +68,8 @@ export const ServerEventsModal: React.FC<ServerEventsModalProps> = ({ isOpen = t
           description: description.trim(),
           scheduledAt,
           createdBy: currentUser?.username || 'Üye',
+          ...(channelId ? { channelId, autoStartStage } : {}),
+          ...(channelId && stageTopic.trim() ? { stageTopic: stageTopic.trim() } : {}),
         }),
       });
       const data = await res.json();
@@ -67,6 +78,9 @@ export const ServerEventsModal: React.FC<ServerEventsModalProps> = ({ isOpen = t
         setTitle('');
         setDescription('');
         setScheduledAt('');
+        setChannelId('');
+        setStageTopic('');
+        setAutoStartStage(false);
         setIsCreating(false);
       }
     } catch {}
@@ -163,6 +177,43 @@ export const ServerEventsModal: React.FC<ServerEventsModalProps> = ({ isOpen = t
                 rows={2}
                 className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white outline-none focus:border-emerald-400 resize-none"
               />
+              {voiceChannels.length > 0 && (
+                <div className="space-y-2 pt-1 border-t border-white/10">
+                  <select
+                    value={channelId}
+                    onChange={(e) => setChannelId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white outline-none focus:border-emerald-400"
+                  >
+                    <option value="">Ses / Sahne Kanalı Bağla (İsteğe bağlı)</option>
+                    {voiceChannels.map((ch) => (
+                      <option key={ch.id} value={ch.id}>
+                        🔊 {ch.name}
+                      </option>
+                    ))}
+                  </select>
+                  {channelId && (
+                    <>
+                      <input
+                        type="text"
+                        value={stageTopic}
+                        onChange={(e) => setStageTopic(e.target.value)}
+                        placeholder="Sahne konusu (boş bırakılırsa etkinlik başlığı kullanılır)"
+                        maxLength={140}
+                        className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white outline-none focus:border-emerald-400"
+                      />
+                      <label className="flex items-center gap-2 text-[11px] text-white/80 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={autoStartStage}
+                          onChange={(e) => setAutoStartStage(e.target.checked)}
+                          className="accent-emerald-500"
+                        />
+                        <span>Etkinlik saatinde sahneyi ve kanal konusunu otomatik başlat</span>
+                      </label>
+                    </>
+                  )}
+                </div>
+              )}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -196,10 +247,35 @@ export const ServerEventsModal: React.FC<ServerEventsModalProps> = ({ isOpen = t
                 <div key={evt.id} className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-sm font-bold text-white">{evt.title}</div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold text-white">{evt.title}</span>
+                        {evt.startedAt && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[10px] font-bold text-emerald-300">
+                            Başladı
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-emerald-300 mt-0.5">
                         📅 {new Date(evt.scheduledAt).toLocaleString('tr-TR')} • Oluşturan: {evt.createdBy}
                       </div>
+                      {evt.channelId && (
+                        <div className="text-[11px] text-cyan-300 mt-0.5 flex items-center gap-2">
+                          <span>
+                            🔊 {voiceChannels.find((c) => c.id === evt.channelId)?.name || 'Ses Odası'}
+                            {evt.stageTopic ? ` — ${evt.stageTopic}` : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              joinVoiceChannel(evt.channelId!);
+                              onClose();
+                            }}
+                            className="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/30 text-[10px] font-semibold text-cyan-200 transition"
+                          >
+                            Odaya Katıl
+                          </button>
+                        </div>
+                      )}
                     </div>
                     {canDelete && (
                       <button

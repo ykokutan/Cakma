@@ -31,6 +31,10 @@ export interface ServerEventItem {
   attendees: string[];
   createdAt: string;
   remindedAt?: string;
+  channelId?: string;
+  stageTopic?: string;
+  autoStartStage?: boolean;
+  startedAt?: string;
 }
 
 export function findDueEventReminders(
@@ -46,6 +50,27 @@ export function findDueEventReminders(
       const scheduledMs = Date.parse(ev.scheduledAt);
       if (!Number.isFinite(scheduledMs)) continue;
       if (scheduledMs > nowMs && scheduledMs - nowMs <= leadWindowMs) {
+        due.push(ev);
+      }
+    }
+  }
+  return due;
+}
+
+export function findDueEventAutoStarts(
+  eventsByServer: Record<string, ServerEventItem[]>,
+  nowMs: number,
+  maxLateMs = 5 * 60_000
+): ServerEventItem[] {
+  const due: ServerEventItem[] = [];
+  for (const list of Object.values(eventsByServer || {})) {
+    if (!Array.isArray(list)) continue;
+    for (const ev of list) {
+      if (!ev || ev.startedAt) continue;
+      if (!ev.autoStartStage && !ev.channelId) continue;
+      const scheduledMs = Date.parse(ev.scheduledAt);
+      if (!Number.isFinite(scheduledMs)) continue;
+      if (scheduledMs <= nowMs && nowMs - scheduledMs <= maxLateMs) {
         due.push(ev);
       }
     }
@@ -144,6 +169,11 @@ export interface CloudSyncContext extends OrphanCleanupContext {
     server: Server
   ) => boolean;
   emitToServerMembers?: (server: Server, event: string, payload: unknown) => void;
+  saveServers?: (servers: Server[]) => void;
+  sendWebPushToUsername?: (
+    username: string,
+    payload: { title: string; body: string; url?: string; channelId?: string; dmUsername?: string }
+  ) => Promise<void>;
 }
 
 export function registerCloudSyncAndEvents(
@@ -207,21 +237,28 @@ export function registerCloudSyncAndEvents(
       try {
         const all = readJson<Record<string, ServerEventItem[]>>(EVENTS_FILE, {});
         const nowMs = Date.now();
-        const due = findDueEventReminders(all, nowMs, 15 * 60_000);
-        if (due.length === 0) return;
+        const due = findDueEventReminders(all, nowMs, 10 * 60_000);
+        const dueStarts = findDueEventAutoStarts(all, nowMs, 5 * 60_000);
+        if (due.length === 0 && dueStarts.length === 0) return;
 
-        const remindedIso = new Date(nowMs).toISOString();
+        const nowIso = new Date(nowMs).toISOString();
         const dueIds = new Set(due.map((e) => e.id));
+        const startedIds = new Set(dueStarts.map((e) => e.id));
         for (const list of Object.values(all)) {
           if (!Array.isArray(list)) continue;
           for (const item of list) {
-            if (dueIds.has(item.id)) item.remindedAt = remindedIso;
+            if (dueIds.has(item.id)) item.remindedAt = nowIso;
+            if (startedIds.has(item.id)) item.startedAt = nowIso;
           }
         }
         writeJson(EVENTS_FILE, all);
 
+        const allServers = context.getServers?.() || [];
+        let serversDirty = false;
+
         for (const ev of due) {
-          const targetServer = context.getServers?.()?.find((s) => s.id === ev.serverId);
+          const targetServer = allServers.find((s) => s.id === ev.serverId);
+          const sentPush = new Set<string>();
           for (const [sockId, u] of activeUsers.entries()) {
             const isAttendee = ev.attendees.some((a) => a.toLowerCase() === u.username.toLowerCase());
             const isMember = targetServer && context.isUserMemberOfServer?.(u, targetServer);
@@ -232,9 +269,83 @@ export function registerCloudSyncAndEvents(
                 eventId: ev.id,
                 title: ev.title,
                 scheduledAt: ev.scheduledAt,
+                channelId: ev.channelId,
               });
             }
           }
+          if (context.sendWebPushToUsername) {
+            const targets =
+              ev.attendees.length > 0
+                ? ev.attendees
+                : (targetServer?.members || []).map((m) => m.username).filter(Boolean);
+            for (const uname of targets) {
+              const key = String(uname).toLowerCase();
+              if (sentPush.has(key)) continue;
+              sentPush.add(key);
+              void context.sendWebPushToUsername(uname, {
+                title: `📅 Etkinlik Hatırlatıcısı (${targetServer?.name || 'Sunucu'})`,
+                body: `"${ev.title}" ~10 dakika içinde başlıyor.`,
+                channelId: ev.channelId,
+              });
+            }
+          }
+        }
+
+        for (const ev of dueStarts) {
+          const targetServer = allServers.find((s) => s.id === ev.serverId);
+          if (targetServer && ev.autoStartStage && ev.channelId) {
+            const targetChannel = targetServer.channels.find((ch) => ch.id === ev.channelId);
+            if (targetChannel) {
+              targetChannel.topic = (ev.stageTopic || ev.title).slice(0, 140);
+              serversDirty = true;
+            }
+          }
+
+          if (targetServer) {
+            if (ev.autoStartStage && ev.channelId && serversDirty) {
+              context.emitToServerMembers?.(targetServer, 'server_updated', targetServer);
+            }
+            const listForServer = all[ev.serverId] || [];
+            broadcastServerEvents(targetServer, listForServer);
+          }
+
+          for (const [sockId, u] of activeUsers.entries()) {
+            const isAttendee = ev.attendees.some((a) => a.toLowerCase() === u.username.toLowerCase());
+            const isMember = targetServer && context.isUserMemberOfServer?.(u, targetServer);
+            if (isAttendee || (ev.attendees.length === 0 && isMember)) {
+              io.to(sockId).emit('event_started', {
+                serverId: ev.serverId,
+                serverName: targetServer?.name || 'Sunucu',
+                eventId: ev.id,
+                title: ev.title,
+                scheduledAt: ev.scheduledAt,
+                channelId: ev.channelId,
+                stageTopic: ev.stageTopic,
+              });
+            }
+          }
+
+          if (context.sendWebPushToUsername) {
+            const targets =
+              ev.attendees.length > 0
+                ? ev.attendees
+                : (targetServer?.members || []).map((m) => m.username).filter(Boolean);
+            const sentPush = new Set<string>();
+            for (const uname of targets) {
+              const key = String(uname).toLowerCase();
+              if (sentPush.has(key)) continue;
+              sentPush.add(key);
+              void context.sendWebPushToUsername(uname, {
+                title: `🎙️ Etkinlik Başladı (${targetServer?.name || 'Sunucu'})`,
+                body: `"${ev.title}" etkinliği şu anda başladı.`,
+                channelId: ev.channelId,
+              });
+            }
+          }
+        }
+
+        if (serversDirty) {
+          context.saveServers?.(allServers);
         }
       } catch {}
     }, 60_000);
@@ -312,7 +423,8 @@ export function registerCloudSyncAndEvents(
     const targetServer = resolveAuthorizedServer(req, res, req.params.serverId);
     if (!targetServer) return;
     const serverId = targetServer.id;
-    const { title, description, scheduledAt, createdBy } = req.body || {};
+    const { title, description, scheduledAt, createdBy, channelId, stageTopic, autoStartStage } =
+      req.body || {};
     if (!title || !scheduledAt) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
@@ -320,6 +432,11 @@ export function registerCloudSyncAndEvents(
       authUser.role === 'admin' && typeof createdBy === 'string' && createdBy.trim()
         ? String(createdBy).trim().slice(0, 48)
         : authUser.username;
+
+    const cleanChannelId = typeof channelId === 'string' ? channelId.trim() : '';
+    const linkedChannel = cleanChannelId
+      ? targetServer.channels.find((ch) => ch.id === cleanChannelId && ch.type === 'voice')
+      : undefined;
 
     const all = readJson<Record<string, ServerEventItem[]>>(EVENTS_FILE, {});
     const item: ServerEventItem = {
@@ -331,6 +448,11 @@ export function registerCloudSyncAndEvents(
       createdBy: creator,
       attendees: creator ? [creator] : [],
       createdAt: new Date().toISOString(),
+      ...(linkedChannel ? { channelId: linkedChannel.id } : {}),
+      ...(linkedChannel && typeof stageTopic === 'string' && stageTopic.trim()
+        ? { stageTopic: stageTopic.trim().slice(0, 140) }
+        : {}),
+      ...(linkedChannel && Boolean(autoStartStage) ? { autoStartStage: true } : {}),
     };
     all[serverId] = [item, ...(all[serverId] || [])].slice(0, 50);
     writeJson(EVENTS_FILE, all);
