@@ -15,11 +15,26 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v1.6.0 - Latest */}
+        {/* v1.7.0 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v1.6.0 — Son Sürüm (Mobil, Ses, Topluluk &amp; Ölçeklenebilirlik Paketi)</span>
+            <span className="text-xs font-bold text-emerald-300">v1.7.0 — Son Sürüm (Altyapı, 3B Ses, Güvenlik &amp; Gizlilik Paketi)</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Hibrit Sesli Mesaj Dökümü &amp; Hata Kurtarma:</span> AI anahtarı tanımlı sunucularda hızlı <code className="text-emerald-200">/api/chat/transcribe-audio</code> (anahtarsız/hata durumunda cihaz içi WASM Whisper yedeği; E2EE sesler yalnızca yerel kalır), React <code className="text-emerald-200">AppErrorBoundary</code> kurtarma ekranı ve Socket.IO aynı-host CORS düzeltmesi eklendi.</li>
+            <li><span className="text-white font-semibold">3B Konumsal Stereo Ses Radarı &amp; 5sn A/B Mikrofon Testi:</span> WebAudio <code className="text-emerald-200">StereoPannerNode</code> + mesafe kazancı ile sürüklenebilir 2B dinleyici radarı (<code className="text-emerald-200">3B Sahne</code>) ve Ses Ayarları içine yan yana 5 sn Gürültü Engelleme Açık / Ham Mikrofon karşılaştırma testi eklendi.</li>
+            <li><span className="text-white font-semibold">Android Yerel PiP &amp; Bire Bir Arama PiP:</span> Yayın izlerken uygulamadan çıkınca otomatik veya tek dokunuşla açılan Android Resim İçinde Resim (PiP) ve bire bir aramalarda PiP desteği eklendi.</li>
+            <li><span className="text-white font-semibold">Karşılıklı Okundu Bilgisi, Üye Doğrulama Kapısı, Süreli Mesaj &amp; Düzenleme Geçmişi:</span> DM/Grup DM için karşılıklı gizlilik kuralına bağlı <code className="text-emerald-200">✓✓</code> göstergesi, sunucu kuralları + hesap yaşı + yeni üye link koruma kapısı, kanal bazlı oto-silinen mesajlar ve E2EE uyumlu tıklanabilir son 5 düzenleme geçmişi eklendi.</li>
+            <li><span className="text-white font-semibold">Dedicated Sunucu v1.7.0 Eşitliği:</span> LFG, Anti-Raid Kalkanı, Süreli Mesajlar, Düzenleme Geçmişi, Arama v2 filtreleri ve CSP/CORS kuralları lisanslı sunucu paketine eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v1.6.0 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v1.6.0 — Mobil, Ses, Topluluk &amp; Ölçeklenebilirlik Paketi</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 font-medium">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Mobil Android OTA &amp; Etkileşimli Ses Bildirimi:</span> Android APK için dahili sürüm/SHA-256 güncelleme denetimi (<code className="text-emerald-200">/api/releases/latest</code>), ayarlar içinden tek dokunuşla APK indirme ve kilit ekranından çalışan <code className="text-emerald-200">Sustur / Sağırlaştır / Ayrıl</code> aksiyon butonları + dokunsal geri bildirim eklendi.</li>
