@@ -15,11 +15,26 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v1.7.0 - Latest */}
+        {/* v1.8.0 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v1.7.0 — Son Sürüm (Altyapı, 3B Ses, Güvenlik &amp; Gizlilik Paketi)</span>
+            <span className="text-xs font-bold text-emerald-300">v1.8.0 — Son Sürüm (Ses Stüdyosu, Etkileşim, Mobil &amp; Otomasyon Paketi)</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Canlı Yayın Önizleme Küçük Resmi &amp; Onaylı Toplantı Notu:</span> Ses kanalı üzerine gelince ekran yayınından canlı kare önizlemesi, kırmızı onay şeritli <code className="text-emerald-200">Toplantı Notu</code> ses kaydı ve otomatik özet/yapılacaklar çıkarıcı eklendi.</li>
+            <li><span className="text-white font-semibold">Gerçek Zamanlı Mikrofon Voice FX:</span> <code className="text-emerald-200">Doğal / Radyo / Stüdyo / Derin / Oda</code> WebAudio ön ayarları DSP zincirine eklendi.</li>
+            <li><span className="text-white font-semibold">Satır İçi Çeviri, Split Diff &amp; Güvenli SVG Mermaid:</span> E2EE dışı mesajlar için <code className="text-emerald-200">Çevir (TR/EN/DE/RU)</code> kartı, <code className="text-emerald-200">Yan Yana</code> diff görünümü, <code className="text-emerald-200">ts&#123;2,4-6&#125;</code> + tıklanabilir satır vurgulama ve sıfır bağımlılıklı SVG Mermaid diyagramları eklendi.</li>
+            <li><span className="text-white font-semibold">Etkinlikler v2 &amp; Tauri Sistem Tepsisi v2:</span> Ses/Sahne kanalı bağlama, 10 dk öncesi WebPush hatırlatıcı ve saatinde otomatik sahne başlatma; masaüstü sistem tepsisinde canlı ses/durum/overlay/ayarlar menüleri eklendi.</li>
+            <li><span className="text-white font-semibold">Android Bildirimden Yanıt &amp; Paylaşım Hedefi:</span> Kilit ekranından doğrudan sohbet yanıtı, harici uygulamalardan Çakma&apos;ya metin/dosya paylaşımı, Zero-Knowledge E2EE Bulut Kasası, Trigger → Koşul → Çoklu Eylem otomasyonları, 24s telemetri + <code className="text-emerald-200">/metrics</code> Prometheus ve Dedicated v1.8.0 eşitliği eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v1.7.0 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v1.7.0 — Altyapı, 3B Ses, Güvenlik &amp; Gizlilik Paketi</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 font-medium">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Hibrit Sesli Mesaj Dökümü &amp; Hata Kurtarma:</span> AI anahtarı tanımlı sunucularda hızlı <code className="text-emerald-200">/api/chat/transcribe-audio</code> (anahtarsız/hata durumunda cihaz içi WASM Whisper yedeği; E2EE sesler yalnızca yerel kalır), React <code className="text-emerald-200">AppErrorBoundary</code> kurtarma ekranı ve Socket.IO aynı-host CORS düzeltmesi eklendi.</li>

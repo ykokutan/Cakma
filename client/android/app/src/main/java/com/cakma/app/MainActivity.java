@@ -128,9 +128,9 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
         if (intent == null) return;
         String action = intent.getAction();
         if (!Intent.ACTION_SEND.equals(action)) return;
-        String mimeType = intent.getType() != null ? intent.getType() : "text/plain";
-        String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
-        Uri streamUri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        final String initialMimeType = intent.getType() != null ? intent.getType() : "text/plain";
+        final String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+        final Uri streamUri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 ? intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class)
                 : intent.getParcelableExtra(Intent.EXTRA_STREAM);
 
@@ -138,6 +138,7 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
 
         new Thread(() -> {
             try {
+                String mimeType = initialMimeType;
                 JSONObject json = new JSONObject();
                 json.put("mimeType", mimeType);
                 if (sharedText != null && !sharedText.trim().isEmpty()) {
@@ -317,9 +318,9 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
         public String getAppVersion() {
             try {
                 PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-                return info != null && info.versionName != null ? info.versionName : "1.7.0";
+                return info != null && info.versionName != null ? info.versionName : "1.8.0";
             } catch (Throwable ignored) {
-                return "1.7.0";
+                return "1.8.0";
             }
         }
 
