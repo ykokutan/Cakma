@@ -12,6 +12,19 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
+#[cfg(desktop)]
+pub struct TrayMenuHandles {
+    pub mute_item: MenuItem<tauri::Wry>,
+    pub deafen_item: MenuItem<tauri::Wry>,
+    pub leave_voice_item: MenuItem<tauri::Wry>,
+    pub toggle_overlay_item: MenuItem<tauri::Wry>,
+    pub open_settings_item: MenuItem<tauri::Wry>,
+    pub status_online_item: MenuItem<tauri::Wry>,
+    pub status_idle_item: MenuItem<tauri::Wry>,
+    pub status_dnd_item: MenuItem<tauri::Wry>,
+    pub status_offline_item: MenuItem<tauri::Wry>,
+}
+
 #[cfg(all(any(target_os = "macos", target_os = "linux"), not(debug_assertions)))]
 fn pick_localhost_port() -> u16 {
     if let Ok(listener) = std::net::TcpListener::bind("127.0.0.1:17420") {
@@ -152,17 +165,38 @@ pub fn run() {
                 app,
                 "leave_voice",
                 "Ses Odasından Ayrıl",
+                false,
+                None::<&str>,
+            )?;
+            let toggle_overlay_item = MenuItem::with_id(
+                app,
+                "toggle_overlay",
+                "Oyun İçi Overlay Aç / Kapat",
+                true,
+                None::<&str>,
+            )?;
+            let open_settings_item = MenuItem::with_id(
+                app,
+                "open_settings",
+                "Ayarları Aç",
                 true,
                 None::<&str>,
             )?;
             let status_online_item =
-                MenuItem::with_id(app, "status_online", "Durum: Çevrimiçi", true, None::<&str>)?;
+                MenuItem::with_id(app, "status_online", "✓ Durum: Çevrimiçi", true, None::<&str>)?;
             let status_idle_item =
                 MenuItem::with_id(app, "status_idle", "Durum: Boşta", true, None::<&str>)?;
             let status_dnd_item = MenuItem::with_id(
                 app,
                 "status_dnd",
                 "Durum: Rahatsız Etme",
+                true,
+                None::<&str>,
+            )?;
+            let status_offline_item = MenuItem::with_id(
+                app,
+                "status_offline",
+                "Durum: Görünmez",
                 true,
                 None::<&str>,
             )?;
@@ -174,12 +208,27 @@ pub fn run() {
                     &mute_item,
                     &deafen_item,
                     &leave_voice_item,
+                    &toggle_overlay_item,
+                    &open_settings_item,
                     &status_online_item,
                     &status_idle_item,
                     &status_dnd_item,
+                    &status_offline_item,
                     &quit_item,
                 ],
             )?;
+
+            app.manage(TrayMenuHandles {
+                mute_item: mute_item.clone(),
+                deafen_item: deafen_item.clone(),
+                leave_voice_item: leave_voice_item.clone(),
+                toggle_overlay_item: toggle_overlay_item.clone(),
+                open_settings_item: open_settings_item.clone(),
+                status_online_item: status_online_item.clone(),
+                status_idle_item: status_idle_item.clone(),
+                status_dnd_item: status_dnd_item.clone(),
+                status_offline_item: status_offline_item.clone(),
+            });
 
             let mut tray_builder = TrayIconBuilder::with_id("main-tray")
                 .menu(&menu)
@@ -201,6 +250,17 @@ pub fn run() {
                     "leave_voice" => {
                         let _ = app.emit("tray-leave-voice", ());
                     }
+                    "toggle_overlay" => {
+                        let _ = app.emit("tray-toggle-overlay", ());
+                    }
+                    "open_settings" => {
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = win.unminimize();
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        }
+                        let _ = app.emit("tray-open-settings", ());
+                    }
                     "status_online" => {
                         let _ = app.emit("tray-set-status", "online");
                     }
@@ -209,6 +269,9 @@ pub fn run() {
                     }
                     "status_dnd" => {
                         let _ = app.emit("tray-set-status", "dnd");
+                    }
+                    "status_offline" => {
+                        let _ = app.emit("tray-set-status", "offline");
                     }
                     "quit" => {
                         remote_assist::close_remote_assist_windows(app);

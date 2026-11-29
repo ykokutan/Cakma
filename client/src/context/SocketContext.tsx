@@ -3,7 +3,7 @@ import { io, Socket } from 'socket.io-client';
 import { User, AvatarFrameId, NameGradientId, Server, ServerCategory, DiscoverableServerSummary, ServerInvite, Channel, GroupDmRoom, ForumPostMeta, LfgPostData, Message, ThreadMessage, AuditLog, SystemStats, DedicatedServerInfo, IssuedLicense, StoreSettings, MessageAttachment, DirectCallState, FriendRequest, FriendUser, ServerRole, ServerMember, ServerPermission, UserActivity, PollData, UserConnectionRecord, WatchTogetherState, MiniGameState, MemberLevelData, ServerAnalyticsData, ScreenShareSettings, ViewerStreamQuality, ScreenShareStats, ScreenShareLaserPoint, RemoteAssistPermissions, RemoteMonitorInfo, RemoteAssistAnnotationStroke, DirectScreenShareOptions, DirectCallQualityStats, DirectCallToast, RemoteAssistState } from '../types';
 import { playSynthesizedSound } from '../utils/soundEffects';
 import { playTeamSpeakChime, sendDesktopNotification, requestDesktopNotificationPermission, SoundPackType } from '../utils/tsSoundEffects';
-import { getOrCreateE2eeKeyPair } from '../utils/e2ee';
+import { getOrCreateE2eeKeyPair, isE2eeCiphertext } from '../utils/e2ee';
 import { STATUS_EXPIRY_KEY, isStatusExpired } from '../utils/statusExpiry';
 import {
   DEFAULT_INTERACTIVE_OVERLAY_HOTKEY,
@@ -29,9 +29,16 @@ import {
   BlurredWebcamController,
   type VirtualBgMode,
 } from '../utils/cameraBlur';
-import { authFetch, isNativeAppRuntime } from '../utils/authFetch';
+import {
+  authFetch,
+  getStoredAuthToken,
+  isCapacitorRuntime,
+  isNativeAppRuntime,
+  resolveBackendBaseUrl,
+} from '../utils/authFetch';
 import {
   setupBluetoothVoiceMediaSession,
+  showNativeAndroidChatNotification,
   startNativeVoiceForegroundService,
   stopNativeVoiceForegroundService,
   subscribeNativeVoiceActions,
@@ -52,7 +59,11 @@ import type { MessageContextResponse, MessageSearchHit } from '../sharedContract
 import { useOfflineMessageQueue } from './hooks/useOfflineMessageQueue';
 import { useDesktopTrayAndShortcuts } from '../hooks/useDesktopTrayAndShortcuts';
 import { useServerGovernanceAndStage } from '../hooks/useServerGovernanceAndStage';
-import { getCachedGroupSenderKey, encryptGroupDmMessage } from '../utils/groupE2ee';
+import {
+  getCachedGroupSenderKey,
+  encryptGroupDmMessage,
+  isGroupE2eeCiphertext,
+} from '../utils/groupE2ee';
 import { IceRecoveryController } from '../utils/webrtcIceRecovery';
 import { useRemoteAudioEqNormalizer, type UserAudioEq } from '../hooks/useRemoteAudioEqNormalizer';
 export type { UserAudioEq };
@@ -2826,9 +2837,40 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         shouldNotifyForMessage({ level: notifLevel, isMention, isDM })
       ) {
         if (isMention || isDM) {
+          const isEncryptedBody =
+            isE2eeCiphertext(msg.content) || isGroupE2eeCiphertext(msg.content);
+          const safeNotifTitle = isDM
+            ? `Direkt Mesaj (@${msg.author.username})`
+            : `@${msg.author.username} senden bahsetti`;
+          const safeNotifBody = isEncryptedBody
+            ? '🔒 Şifreli bir mesaj gönderdi'
+            : msg.content || 'Yeni bir ek veya mesaj paylaşıldı';
+
+          if (
+            isCapacitorRuntime() &&
+            typeof document !== 'undefined' &&
+            document.visibilityState === 'hidden'
+          ) {
+            const targetType: 'channel' | 'dm' | 'group_dm' = msg.channelId.startsWith('gdm-')
+              ? 'group_dm'
+              : isDM
+              ? 'dm'
+              : 'channel';
+            showNativeAndroidChatNotification({
+              title: safeNotifTitle,
+              body: safeNotifBody,
+              targetType,
+              targetId: msg.channelId,
+              serverId: msg.serverId,
+              serverHost: resolveBackendBaseUrl(currentServerHostRef.current),
+              sessionToken: getStoredAuthToken() || '',
+              allowQuickReply: !isEncryptedBody,
+            });
+          }
+
           sendDesktopNotification(
-            isDM ? `Direkt Mesaj (@${msg.author.username})` : `@${msg.author.username} senden bahsetti`,
-            msg.content || 'Yeni bir ek veya mesaj paylaşıldı',
+            safeNotifTitle,
+            safeNotifBody,
             '💬',
             () => {
               if (isDM) {
@@ -7282,6 +7324,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const stopRemoteAssistRef = useRef(stopRemoteAssist);
   const pauseRemoteAssistRef = useRef(pauseRemoteAssist);
   const pushDirectCallToastRef = useRef(pushDirectCallToast);
+  const toggleOverlayWindowRef = useRef(toggleOverlayWindow);
   useEffect(() => {
     toggleMuteRef.current = toggleMute;
     toggleDeafenRef.current = toggleDeafen;
@@ -7294,6 +7337,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     stopRemoteAssistRef.current = stopRemoteAssist;
     pauseRemoteAssistRef.current = pauseRemoteAssist;
     pushDirectCallToastRef.current = pushDirectCallToast;
+    toggleOverlayWindowRef.current = toggleOverlayWindow;
   });
 
   useEffect(() => {
@@ -7316,9 +7360,15 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           listen('tray-toggle-mute', () => toggleMuteRef.current()),
           listen('tray-toggle-deafen', () => toggleDeafenRef.current()),
           listen('tray-leave-voice', () => leaveVoiceChannelRef.current()),
+          listen('tray-toggle-overlay', () => {
+            void toggleOverlayWindowRef.current();
+          }),
+          listen('tray-open-settings', () => {
+            window.dispatchEvent(new CustomEvent('cakma:open-settings'));
+          }),
           listen<string>('tray-set-status', (ev) => {
             const st = ev.payload;
-            if (st === 'online' || st === 'idle' || st === 'dnd') {
+            if (st === 'online' || st === 'idle' || st === 'dnd' || st === 'offline') {
               updateProfileDetailsRef.current({ status: st });
             }
           }),

@@ -1,12 +1,21 @@
 package com.cakma.app;
 
 import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
+import android.content.ContentResolver;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.util.Base64;
 import android.util.Rational;
 import android.view.HapticFeedbackConstants;
 import android.webkit.JavascriptInterface;
@@ -15,22 +24,32 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.RemoteInput;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class MainActivity extends BridgeActivity implements VoiceForegroundService.ActionListener {
     private static final int PERMISSION_REQUEST_CODE = 4201;
+    private static final int MAX_SHARED_STREAM_BYTES = 8 * 1024 * 1024;
+    private static final AtomicInteger CHAT_NOTIFICATION_SEQ = new AtomicInteger(2100);
     private volatile String lastRoomName = "Ses Odası";
     private volatile String lastUsername = "Çakma";
     private volatile boolean lastMuted = false;
     private volatile boolean lastDeafened = false;
     private volatile boolean activeStreamWatching = false;
     private volatile boolean autoPipEnabled = true;
+    private volatile String pendingSharedPayloadJson = null;
 
     private boolean enterPipModeInternal() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -61,8 +80,119 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         VoiceForegroundService.setActionListener(this);
+        ensureChatNotificationChannel();
         requestVoicePermissionsIfNeeded();
         configureWebViewForWebRtc();
+        handleIncomingShareIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingShareIntent(intent);
+    }
+
+    private void ensureChatNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm == null) return;
+                NotificationChannel channel = new NotificationChannel(
+                        ChatNotificationReplyReceiver.CHAT_CHANNEL_ID,
+                        "Sohbet Mesajları ve Hızlı Yanıt",
+                        NotificationManager.IMPORTANCE_HIGH
+                );
+                nm.createNotificationChannel(channel);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private String queryDisplayName(Uri uri, String fallbackName) {
+        if (uri == null) return fallbackName;
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    String name = cursor.getString(idx);
+                    if (name != null && !name.trim().isEmpty()) return name.trim();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return fallbackName;
+    }
+
+    private void handleIncomingShareIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action)) return;
+        String mimeType = intent.getType() != null ? intent.getType() : "text/plain";
+        String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+        Uri streamUri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class)
+                : intent.getParcelableExtra(Intent.EXTRA_STREAM);
+
+        if ((sharedText == null || sharedText.trim().isEmpty()) && streamUri == null) return;
+
+        new Thread(() -> {
+            try {
+                JSONObject json = new JSONObject();
+                json.put("mimeType", mimeType);
+                if (sharedText != null && !sharedText.trim().isEmpty()) {
+                    json.put("text", sharedText.trim());
+                }
+                if (streamUri != null) {
+                    ContentResolver resolver = getContentResolver();
+                    String resolvedMime = resolver.getType(streamUri);
+                    if (resolvedMime != null && !resolvedMime.isEmpty()) {
+                        mimeType = resolvedMime;
+                        json.put("mimeType", mimeType);
+                    }
+                    String fileName = queryDisplayName(streamUri, "paylasilan-dosya");
+                    json.put("fileName", fileName);
+
+                    try (InputStream is = resolver.openInputStream(streamUri);
+                         ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                        if (is != null) {
+                            byte[] buf = new byte[16384];
+                            int total = 0;
+                            int read;
+                            boolean tooLarge = false;
+                            while ((read = is.read(buf)) != -1) {
+                                total += read;
+                                if (total > MAX_SHARED_STREAM_BYTES) {
+                                    tooLarge = true;
+                                    break;
+                                }
+                                bos.write(buf, 0, read);
+                            }
+                            if (tooLarge) {
+                                json.put("error", "Paylaşılan dosya 8 MB sınırını aşıyor.");
+                            } else if (total > 0) {
+                                String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+                                json.put("dataUrl", "data:" + mimeType + ";base64," + b64);
+                                json.put("fileSize", total);
+                            }
+                        }
+                    }
+                }
+                pendingSharedPayloadJson = json.toString();
+                runOnUiThread(() -> {
+                    try {
+                        if (this.bridge != null && this.bridge.getWebView() != null) {
+                            this.bridge.getWebView().evaluateJavascript(
+                                    "window.dispatchEvent(new CustomEvent('cakma:android-share-received'));",
+                                    null
+                            );
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }).start();
     }
 
     @Override
@@ -190,6 +320,94 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
                 return info != null && info.versionName != null ? info.versionName : "1.7.0";
             } catch (Throwable ignored) {
                 return "1.7.0";
+            }
+        }
+
+        @JavascriptInterface
+        public String consumePendingSharedPayload() {
+            String current = pendingSharedPayloadJson;
+            pendingSharedPayloadJson = null;
+            return current != null ? current : "";
+        }
+
+        @JavascriptInterface
+        public void showChatReplyNotification(
+                String title,
+                String body,
+                String targetType,
+                String targetId,
+                String serverId,
+                String serverHost,
+                String sessionToken,
+                boolean allowQuickReply
+        ) {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm == null) return;
+                ensureChatNotificationChannel();
+
+                int notificationId = CHAT_NOTIFICATION_SEQ.incrementAndGet();
+                Intent openIntent = new Intent(MainActivity.this, MainActivity.class);
+                openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                PendingIntent openPi = PendingIntent.getActivity(
+                        MainActivity.this,
+                        notificationId,
+                        openIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                );
+
+                NotificationCompat.Builder builder = new NotificationCompat.Builder(
+                        MainActivity.this,
+                        ChatNotificationReplyReceiver.CHAT_CHANNEL_ID
+                )
+                        .setSmallIcon(android.R.drawable.stat_notify_chat)
+                        .setContentTitle(title != null && !title.isEmpty() ? title : "Yeni Mesaj")
+                        .setContentText(body != null && !body.isEmpty() ? body : "Yeni bir mesaj alındı")
+                        .setAutoCancel(true)
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setContentIntent(openPi);
+
+                if (allowQuickReply
+                        && serverHost != null && !serverHost.isEmpty()
+                        && sessionToken != null && !sessionToken.isEmpty()
+                        && targetId != null && !targetId.isEmpty()) {
+                    RemoteInput remoteInput = new RemoteInput.Builder(ChatNotificationReplyReceiver.KEY_TEXT_REPLY)
+                            .setLabel("Hızlı yanıt yaz...")
+                            .build();
+
+                    Intent replyIntent = new Intent(MainActivity.this, ChatNotificationReplyReceiver.class);
+                    replyIntent.putExtra(ChatNotificationReplyReceiver.EXTRA_SERVER_HOST, serverHost);
+                    replyIntent.putExtra(ChatNotificationReplyReceiver.EXTRA_SESSION_TOKEN, sessionToken);
+                    replyIntent.putExtra(ChatNotificationReplyReceiver.EXTRA_TARGET_TYPE, targetType != null ? targetType : "channel");
+                    replyIntent.putExtra(ChatNotificationReplyReceiver.EXTRA_TARGET_ID, targetId);
+                    replyIntent.putExtra(ChatNotificationReplyReceiver.EXTRA_SERVER_ID, serverId != null ? serverId : "");
+                    replyIntent.putExtra(ChatNotificationReplyReceiver.EXTRA_NOTIFICATION_ID, notificationId);
+
+                    int replyFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        replyFlags |= PendingIntent.FLAG_MUTABLE;
+                    }
+                    PendingIntent replyPendingIntent = PendingIntent.getBroadcast(
+                            MainActivity.this,
+                            notificationId + 10000,
+                            replyIntent,
+                            replyFlags
+                    );
+
+                    NotificationCompat.Action replyAction = new NotificationCompat.Action.Builder(
+                            android.R.drawable.ic_menu_send,
+                            "Yanıtla",
+                            replyPendingIntent
+                    )
+                            .addRemoteInput(remoteInput)
+                            .setAllowGeneratedReplies(true)
+                            .build();
+
+                    builder.addAction(replyAction);
+                }
+
+                nm.notify(notificationId, builder.build());
+            } catch (Throwable ignored) {
             }
         }
 

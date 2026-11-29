@@ -1,5 +1,7 @@
 import crypto from 'crypto';
+import express, { type Express, type Request, type RequestHandler, type Response } from 'express';
 import type { Server as SocketIOServer, Socket } from 'socket.io';
+import type { AuthenticatedRequest } from '../utils/adminAuth.js';
 import type {
   ForumPostMeta,
   ForwardedFromMeta,
@@ -1346,4 +1348,181 @@ export function registerChatMessageHandlers(socket: Socket, deps: ChatMessageHan
       lfg: msg.lfg,
     });
   });
+}
+
+export interface QuickReplyRouteDeps {
+  requireAuth: RequestHandler;
+  activeUsers: Map<string, User>;
+  registeredAccounts: Map<string, RegisteredAccount>;
+  servers: Server[];
+  messages: Record<string, Message[]>;
+  groupDms?: GroupDmRoom[];
+  getSystemConfig: () => SystemConfig;
+  sanitizeText: (input: string) => string;
+  isMessageFlooding: (userId: string) => boolean;
+  checkServerPermission: (user: User, server: Server, permission: ServerPermission) => boolean;
+  saveChannelMessageUpsert: (channelId: string, channelMessages: Message[], msg: Message) => void;
+  emitToChannelAudience: (
+    channelId: string,
+    serverId: string | undefined,
+    event: string,
+    payload: unknown
+  ) => void;
+  onMessageCreated?: () => void;
+}
+
+export function registerQuickReplyRoute(app: Express, deps: QuickReplyRouteDeps): void {
+  const {
+    requireAuth,
+    activeUsers,
+    registeredAccounts,
+    servers,
+    messages,
+    groupDms,
+    getSystemConfig,
+    sanitizeText,
+    isMessageFlooding,
+    checkServerPermission,
+    saveChannelMessageUpsert,
+    emitToChannelAudience,
+    onMessageCreated,
+  } = deps;
+
+  app.post(
+    '/api/chat/quick-reply',
+    requireAuth,
+    express.json({ limit: '64kb' }),
+    (req: Request, res: Response) => {
+      const authUser = (req as AuthenticatedRequest).authUser;
+      if (!authUser) {
+        return res.status(401).json({ ok: false, error: 'Oturum gerekli.' });
+      }
+      const acc = registeredAccounts.get(authUser.username.toLowerCase());
+      const activeUser = Array.from(activeUsers.values()).find(
+        (u) => u.username.toLowerCase() === authUser.username.toLowerCase()
+      );
+      const sender: User = activeUser || {
+        id: acc?.id || `rest-${authUser.username.toLowerCase()}`,
+        accountId: acc?.id,
+        username: acc?.username || authUser.username,
+        avatar: acc?.avatar || '',
+        status: 'online',
+        isMuted: false,
+        isDeafened: false,
+        isSpeaking: false,
+        role: acc?.role || authUser.role,
+      };
+
+      const targetId = String(req.body?.targetId || req.body?.channelId || '').trim();
+      const targetType = String(req.body?.targetType || '').trim();
+      const bodyServerId = typeof req.body?.serverId === 'string' ? req.body.serverId.trim() : '';
+      const rawContent = sanitizeText(String(req.body?.content || '')).trim();
+      if (!targetId || !rawContent) {
+        return res.status(400).json({ ok: false, error: 'Hedef kanal ve mesaj metni gerekli.' });
+      }
+
+      const systemConfig = getSystemConfig();
+      const maxLen = Math.min(2000, systemConfig.maxMessageLength || 2000);
+      if (sender.role !== 'admin' && rawContent.length > maxLen) {
+        return res.status(400).json({ ok: false, error: `Mesaj ${maxLen} karakteri aşamaz.` });
+      }
+
+      if (
+        !canUserAccessChannel(
+          sender,
+          targetId,
+          servers,
+          bodyServerId || undefined,
+          messages[targetId],
+          groupDms
+        )
+      ) {
+        return res.status(403).json({ ok: false, error: 'Bu kanala yanıt gönderme yetkiniz yok.' });
+      }
+
+      const targetSrv = findServerByChannelId(servers, targetId, bodyServerId || undefined);
+      const targetChannel = targetSrv?.channels.find((c) => c.id === targetId);
+      if (targetSrv && targetChannel) {
+        const chPerms = resolveChannelPermissions(sender, targetSrv, targetChannel);
+        if (!chPerms.send_messages) {
+          return res.status(403).json({ ok: false, error: 'Bu kanala mesaj gönderme yetkiniz yok.' });
+        }
+        if (
+          targetChannel.type === 'announcement' &&
+          !checkServerPermission(sender, targetSrv, 'manage_channels')
+        ) {
+          return res.status(403).json({ ok: false, error: 'Duyuru kanalında yetkiniz yok.' });
+        }
+      }
+
+      const timeoutUntil = targetSrv?.timeouts?.[sender.username.toLowerCase()];
+      if (timeoutUntil && timeoutUntil > Date.now()) {
+        return res.status(403).json({ ok: false, error: 'Bu sunucuda susturulmuş durumdasınız.' });
+      }
+
+      if (targetSrv) {
+        const senderLower = sender.username.toLowerCase();
+        const member = targetSrv.members?.find((m) => m.username.toLowerCase() === senderLower);
+        const screening = evaluateMemberScreeningGate({
+          isOwnerOrAdmin:
+            sender.role === 'admin' ||
+            isServerOwner(sender, targetSrv) ||
+            checkServerPermission(sender, targetSrv, 'manage_server'),
+          onboarding: targetSrv.onboarding,
+          memberJoinedAtIso: member?.joinedAt,
+          rulesAccepted: Boolean(member?.rulesAcceptedAt),
+          accountCreatedAtIso: acc?.createdAt,
+          content: rawContent,
+        });
+        if (!screening.allowed) {
+          return res.status(403).json({ ok: false, error: screening.reason || 'Sunucu kuralları onaylanmalı.' });
+        }
+      }
+
+      if (targetSrv?.autoModEnabled && sender.role !== 'admin') {
+        if (targetSrv.autoModConfig?.blockLinks && /(https?:\/\/|discord\.gg\/|www\.)/i.test(rawContent)) {
+          return res.status(400).json({ ok: false, error: 'Bağlantı paylaşımı engellendi.' });
+        }
+        const bannedWords = targetSrv.autoModConfig?.bannedWords || ['amk', 'aq', 'orospu', 'piç', 'sik'];
+        const lowerRaw = rawContent.toLowerCase();
+        if (bannedWords.some((w) => w && lowerRaw.includes(w.toLowerCase()))) {
+          return res.status(400).json({ ok: false, error: 'Mesaj yasaklı kelime içeriyor.' });
+        }
+      }
+
+      if (isMessageFlooding(sender.id)) {
+        return res.status(429).json({ ok: false, error: 'Çok hızlı yanıt gönderiyorsunuz.' });
+      }
+
+      const resolvedServerId =
+        targetSrv?.id ||
+        (targetType === 'dm' || targetType === 'group_dm' || targetId.startsWith('dm-') || targetId.startsWith('gdm-')
+          ? 'direct-messages'
+          : bodyServerId || 'direct-messages');
+
+      const newMessage: Message = {
+        id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        serverId: resolvedServerId,
+        channelId: targetId,
+        author: {
+          id: sender.id,
+          username: sender.username,
+          avatar: sender.avatar,
+        },
+        content: rawContent,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        attachments: [],
+        reactions: {},
+        isPinned: false,
+      };
+
+      if (!messages[targetId]) messages[targetId] = [];
+      messages[targetId].push(newMessage);
+      saveChannelMessageUpsert(targetId, messages[targetId], newMessage);
+      onMessageCreated?.();
+      emitToChannelAudience(targetId, resolvedServerId, 'new_message', newMessage);
+
+      return res.json({ ok: true, message: newMessage });
+    }
+  );
 }

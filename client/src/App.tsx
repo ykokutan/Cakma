@@ -27,6 +27,10 @@ const ServerSettingsModal = lazy(() => import('./components/ServerSettingsModal'
 const ConnectionDiagnosticsModal = lazy(() => import('./components/ConnectionDiagnosticsModal').then((m) => ({ default: m.ConnectionDiagnosticsModal })));
 const ExploreModal = lazy(() => import('./components/ExploreModal').then((m) => ({ default: m.ExploreModal })));
 const LegalDocumentsModal = lazy(() => import('./components/LegalDocumentsModal').then((m) => ({ default: m.LegalDocumentsModal })));
+const ShareTargetPickerModal = lazy(() =>
+  import('./components/modals/ShareTargetPickerModal').then((m) => ({ default: m.ShareTargetPickerModal }))
+);
+import { subscribeAndroidShareTarget, type AndroidSharedPayload } from './utils/mobileVoiceBridge';
 import { LEGAL_DOCUMENTS_VERSION, resolveLegalDocFromLocation, type LegalDocumentId } from './data/legalDocuments';
 import { evaluateHorizontalSwipe, shouldOpenDrawerFromEdge, shouldCloseDrawerSwipe } from './utils/touchGestures';
 import { loadAccessibilityPrefs, applyAccessibilityPrefs } from './utils/accessibilityPrefs';
@@ -161,6 +165,20 @@ const MainLayout: React.FC = () => {
   const [isExploreOpen, setIsExploreOpen] = useState(false);
   const [isDownloadOpen, setIsDownloadOpen] = useState(false);
   const [selectedProfileUser, setSelectedProfileUser] = useState<User | null>(null);
+  const [sharedPayload, setSharedPayload] = useState<AndroidSharedPayload | null>(null);
+
+  useEffect(() => {
+    const onOpenSettings = () => setIsSettingsOpen(true);
+    window.addEventListener('cakma:open-settings', onOpenSettings);
+    return () => window.removeEventListener('cakma:open-settings', onOpenSettings);
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    return subscribeAndroidShareTarget((payload) => {
+      setSharedPayload(payload);
+    });
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (isAuthenticated && shouldAutoOpenExplore) {
@@ -458,6 +476,13 @@ const MainLayout: React.FC = () => {
           isOpen={isDownloadOpen}
           onClose={() => setIsDownloadOpen(false)}
         />
+
+        {sharedPayload && (
+          <ShareTargetPickerModal
+            payload={sharedPayload}
+            onClose={() => setSharedPayload(null)}
+          />
+        )}
 
         {isCreateServerOpen && (
           <CreateServerModal onClose={() => setIsCreateServerOpen(false)} />

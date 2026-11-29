@@ -11,6 +11,26 @@ interface AndroidVoiceBridge {
   triggerHaptic?: (style?: 'light' | 'heavy') => void;
   setStreamWatchState?: (watching: boolean, autoPip: boolean) => void;
   enterPipMode?: () => boolean;
+  consumePendingSharedPayload?: () => string;
+  showChatReplyNotification?: (
+    title: string,
+    body: string,
+    targetType: string,
+    targetId: string,
+    serverId: string,
+    serverHost: string,
+    sessionToken: string,
+    allowQuickReply: boolean
+  ) => void;
+}
+
+export interface AndroidSharedPayload {
+  mimeType?: string;
+  text?: string;
+  fileName?: string;
+  fileSize?: number;
+  dataUrl?: string;
+  error?: string;
 }
 
 export const ANDROID_ACTION_TOGGLE_MUTE = 'com.cakma.app.ACTION_TOGGLE_MUTE';
@@ -185,4 +205,57 @@ export function requestAndroidPip(): boolean {
     }
   } catch {}
   return false;
+}
+
+export function consumeAndroidSharedPayload(): AndroidSharedPayload | null {
+  try {
+    const raw = getAndroidBridge()?.consumePendingSharedPayload?.();
+    if (!raw || !raw.trim()) return null;
+    const parsed = JSON.parse(raw) as AndroidSharedPayload;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeAndroidShareTarget(
+  handler: (payload: AndroidSharedPayload) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const checkNow = () => {
+    const payload = consumeAndroidSharedPayload();
+    if (payload) handler(payload);
+  };
+  checkNow();
+  const listener = () => checkNow();
+  window.addEventListener('cakma:android-share-received', listener);
+  return () => {
+    window.removeEventListener('cakma:android-share-received', listener);
+  };
+}
+
+export function showNativeAndroidChatNotification(opts: {
+  title: string;
+  body: string;
+  targetType: 'channel' | 'dm' | 'group_dm';
+  targetId: string;
+  serverId?: string;
+  serverHost: string;
+  sessionToken: string;
+  allowQuickReply: boolean;
+}): void {
+  try {
+    getAndroidBridge()?.showChatReplyNotification?.(
+      String(opts.title || 'Yeni Mesaj'),
+      String(opts.body || ''),
+      opts.targetType,
+      String(opts.targetId || ''),
+      String(opts.serverId || ''),
+      String(opts.serverHost || ''),
+      String(opts.sessionToken || ''),
+      Boolean(opts.allowQuickReply)
+    );
+  } catch {
+    // ignore outside Android WebView
+  }
 }

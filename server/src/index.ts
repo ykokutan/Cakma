@@ -122,7 +122,7 @@ import {
 } from './features/accountSecurityHandlers.js';
 import { registerFriendsSocketHandlers } from './features/friendsSocketHandlers.js';
 import { registerDirectCallSocketHandlers } from './features/directCallSocketHandlers.js';
-import { registerChatMessageHandlers } from './features/chatMessageHandlers.js';
+import { registerChatMessageHandlers, registerQuickReplyRoute } from './features/chatMessageHandlers.js';
 import { registerServerAdminSocketHandlers } from './features/serverAdminSocketHandlers.js';
 import { registerChatEnhancementsRoutes } from './features/chatEnhancementsRoutes.js';
 import { registerGroupDmSocketHandlers, getGroupDmsForUser } from './features/groupDmSocketHandlers.js';
@@ -1758,6 +1758,21 @@ registerSummaryRoutes(app, {
   getSystemConfig: () => systemConfig,
   uploadsDir: path.join(getPersistentDir(), 'uploads'),
   getS3UploadsIndex: () => s3UploadsIndex,
+});
+registerQuickReplyRoute(app, {
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  activeUsers,
+  registeredAccounts,
+  servers,
+  messages,
+  groupDms,
+  getSystemConfig: () => systemConfig,
+  sanitizeText,
+  isMessageFlooding,
+  checkServerPermission,
+  saveChannelMessageUpsert,
+  emitToChannelAudience,
+  onMessageCreated: () => maintenanceService.incrementMessageCount(),
 });
 
 const maintenanceService = new MaintenanceService({
