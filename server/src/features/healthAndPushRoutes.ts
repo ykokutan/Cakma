@@ -69,6 +69,7 @@ export interface HealthAndPushDeps {
   verifySessionTokenWithMeta: (token: string) => { username: string; iat: number } | null;
   getAccount: (usernameLower: string) => RegisteredAccount | undefined;
   isMasterRequest: (req: Request) => boolean;
+  addAuditLog?: (action: string, details: string, type?: 'info' | 'warn' | 'voice' | 'auth') => void;
 }
 
 export function registerHealthAndPushRoutes(app: Express, deps: HealthAndPushDeps) {
@@ -267,6 +268,46 @@ export function registerHealthAndPushRoutes(app: Express, deps: HealthAndPushDep
       error: sent > 0 ? undefined : lastError || 'Bildirim gönderilemedi.',
     });
   });
+
+  app.post('/api/client-errors', (() => {
+    const rateLimits = new Map<string, { count: number; resetAt: number }>();
+    const sanitizeErrorField = (val: unknown, maxLen: number): string => {
+      return String(val || '')
+        .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+        .replace(/([?&](?:token|mt|key|code|secret)=)[^&\s]+/gi, '$1[REDACTED]')
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[EMAIL]')
+        .replace(/[\r\n\t]+/g, ' ')
+        .trim()
+        .slice(0, maxLen);
+    };
+    return (req: Request, res: import('express').Response) => {
+      const ip = req.socket?.remoteAddress || req.ip || 'unknown';
+      const now = Date.now();
+      const entry = rateLimits.get(ip);
+      if (!entry || now >= entry.resetAt) {
+        rateLimits.set(ip, { count: 1, resetAt: now + 60_000 });
+      } else if (entry.count >= 5) {
+        return res.status(429).json({ ok: false, error: 'Hata raporu limiti aşıldı.' });
+      } else {
+        entry.count += 1;
+      }
+
+      const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+      const msg = sanitizeErrorField(body.message, 180);
+      if (!msg) {
+        return res.status(400).json({ ok: false, error: 'Hata mesajı boş.' });
+      }
+      const stack = sanitizeErrorField(body.componentStack, 100);
+      const version = sanitizeErrorField(body.version || '1.6.0', 24);
+      const platform = sanitizeErrorField(body.platform || 'web', 24);
+      deps.addAuditLog?.(
+        'ISTEMCI_HATA_RAPORU',
+        `[${platform} v${version}] ${msg}${stack ? ` | ${stack}` : ''}`,
+        'warn'
+      );
+      return res.json({ ok: true });
+    };
+  })());
 
   app.get('/api/gifs', async (req, res) => {
     const apiKey = (deps.systemConfig.giphyApiKey || process.env.GIPHY_API_KEY || '').trim();

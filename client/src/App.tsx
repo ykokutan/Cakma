@@ -12,6 +12,7 @@ import { MiniScreenSharePiP } from './components/MiniScreenSharePiP';
 import { WindowTitleBar } from './components/WindowTitleBar';
 import { AppDialogHost } from './components/AppDialogHost';
 import { AppBannerStack } from './components/AppBannerStack';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 
 const DirectCallModal = lazy(() => import('./components/DirectCallModal').then((m) => ({ default: m.DirectCallModal })));
 const UserProfileModal = lazy(() => import('./components/UserProfileModal').then((m) => ({ default: m.UserProfileModal })));
@@ -529,7 +530,9 @@ export function App() {
 
   return (
     <SocketProvider>
-      <MainLayout />
+      <AppErrorBoundary>
+        <MainLayout />
+      </AppErrorBoundary>
       <AutoUpdater />
       <AppDialogHost />
       {urlLegalDoc && (

@@ -1,3 +1,4 @@
+import { authFetch } from './authFetch';
 import { fetchAudioArrayBuffer } from './audioWaveform';
 import { cleanWhisperTranscript, downsampleTo16kHz } from './liveCaptionHelpers';
 
@@ -85,12 +86,60 @@ function ensureWorkerReady(onProgress?: (pct: number) => void): Promise<Worker> 
   return workerReadyPromise.then(() => worker);
 }
 
+async function tryServerHybridTranscribe(url: string): Promise<string | null> {
+  // Strictly keep decrypted E2EE / local blob: audio on-device!
+  if (!url || url.startsWith('blob:')) return null;
+
+  let host = '';
+  try {
+    host = localStorage.getItem('dc_server_host') || '';
+  } catch {}
+
+  let payload: Record<string, string> | null = null;
+  const uploadMatch = url.match(/\/uploads\/([a-zA-Z0-9._-]+)/);
+  if (uploadMatch?.[1]) {
+    payload = { uploadFilename: uploadMatch[1] };
+  } else if (url.startsWith('data:audio/') && url.length < 5_000_000) {
+    const commaIdx = url.indexOf(',');
+    if (commaIdx > 0 && url.slice(5, commaIdx).toLowerCase().includes(';base64')) {
+      const mime = url.slice(5, commaIdx).split(';')[0] || 'audio/webm';
+      payload = {
+        audioBase64: url.slice(commaIdx + 1).replace(/\s+/g, ''),
+        mimeType: mime,
+      };
+    }
+  }
+  if (!payload) return null;
+
+  try {
+    const res = await authFetch(host, '/api/chat/transcribe-audio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as { ok?: boolean; text?: string } | null;
+    if (data?.ok && typeof data.text === 'string' && data.text.trim()) {
+      return cleanWhisperTranscript(data.text);
+    }
+  } catch {
+    // Seamless fallback to local WASM Whisper
+  }
+  return null;
+}
+
 export async function transcribeVoiceNoteUrl(
   url: string,
   onProgress?: (pct: number) => void
 ): Promise<string> {
   const cached = transcriptCache.get(url);
   if (cached) return cached;
+
+  const hybridText = await tryServerHybridTranscribe(url);
+  if (hybridText) {
+    transcriptCache.set(url, hybridText);
+    return hybridText;
+  }
 
   const AudioCtx = getAudioContextCtor();
   if (!AudioCtx) {

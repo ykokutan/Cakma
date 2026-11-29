@@ -109,7 +109,7 @@ import { createAuthMiddlewares, validateExternalWebhookUrl } from './utils/admin
 import { toPublicUser } from './utils/publicUser.js';
 import { validatePasswordAgainstPolicy } from './utils/passwordPolicy.js';
 import { logger, createRequestIdMiddleware, type RequestWithId } from './utils/logger.js';
-import { createCorsOptionsDelegate, createSocketCorsOriginValidator } from './utils/corsConfig.js';
+import { createCorsOptionsDelegate } from './utils/corsConfig.js';
 import { createSocketEventRateLimiter, validatePayload } from './utils/socketGuard.js';
 import { shouldMoveUserToAfk } from './utils/afkVoiceHelper.js';
 import { computeServerBoostSummary } from './utils/serverBoosts.js';
@@ -475,11 +475,7 @@ server.on('upgrade', (req, socket, head) => {
 
 const io = new SocketIOServer(server, {
   maxHttpBufferSize: 10 * 1024 * 1024, // 10MB packet limit to prevent memory DoS
-  cors: {
-    origin: createSocketCorsOriginValidator(ALLOWED_ORIGINS),
-    methods: ['GET', 'POST'],
-    credentials: true
-  }
+  cors: createCorsOptionsDelegate(ALLOWED_ORIGINS),
 });
 
 const PORT = Number(process.env.PORT) || 4000;
@@ -1726,6 +1722,7 @@ registerHealthAndPushRoutes(app, {
   verifySessionTokenWithMeta,
   getAccount: (usernameLower) => registeredAccounts.get(usernameLower),
   isMasterRequest,
+  addAuditLog,
 });
 
 registerDedicatedAndMasterRoutes(app, io, {
@@ -1753,6 +1750,8 @@ registerTranslateRoute(app, { requireAuth: apiAuthMiddlewares.requireAuth });
 registerSummaryRoutes(app, {
   requireAuth: apiAuthMiddlewares.requireAuth,
   getSystemConfig: () => systemConfig,
+  uploadsDir: path.join(getPersistentDir(), 'uploads'),
+  getS3UploadsIndex: () => s3UploadsIndex,
 });
 
 const maintenanceService = new MaintenanceService({
