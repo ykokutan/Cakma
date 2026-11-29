@@ -1,8 +1,11 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { getAuthHeaders, resolveBackendBaseUrl } from '../authFetch';
 import {
+  computeSparklineGeometry,
   exportRowsToCsv,
   filterAuditLogsByDateRange,
+  formatAdminBytes,
+  formatAdminUptime,
   generateStrongPassword,
   resolveVoiceChannelLabel,
 } from '../adminHelpers';
@@ -82,5 +85,34 @@ describe('adminHelpers', () => {
     expect(filterAuditLogsByDateRange(logs, 'all', now).length).toBe(3);
     expect(filterAuditLogsByDateRange(logs, '24h', now).map((l) => l.action)).toEqual(['RECENT']);
     expect(filterAuditLogsByDateRange(logs, '7d', now).map((l) => l.action)).toEqual(['RECENT', 'THREE_DAYS']);
+  });
+
+  it('formatAdminUptime formats days/hours/minutes/seconds unambiguously', () => {
+    expect(formatAdminUptime(0)).toBe('0sn');
+    expect(formatAdminUptime(141)).toBe('2dk 21sn');
+    expect(formatAdminUptime(3665)).toBe('1sa 1dk 5sn');
+    expect(formatAdminUptime(90061)).toBe('1g 1sa 1dk');
+  });
+
+  it('formatAdminBytes scales cleanly from B to GB', () => {
+    expect(formatAdminBytes(512)).toBe('512 B');
+    expect(formatAdminBytes(2048)).toBe('2.0 KB');
+    expect(formatAdminBytes(3 * 1024 * 1024)).toBe('3.0 MB');
+  });
+
+  it('computeSparklineGeometry isolates primary min/max and centers flat non-zero lines', () => {
+    // Primary [1] must NOT inherit secondary [0] into minVal, and flat non-zero centers at height/2
+    const single = computeSparklineGeometry([1], [0], 260, 64, 4);
+    expect(single.minVal).toBe(1);
+    expect(single.maxVal).toBe(1);
+    expect(single.primaryPts[0].y).toBe(32);
+    // Zero secondary stays pinned near bottom baseline
+    expect(single.secondaryPts[0].y).toBe(58);
+
+    // Mixed units (% CPU vs ms Event Loop) do not pollute primary Min/Max
+    const cpuVsLag = computeSparklineGeometry([2, 8], [15, 140], 260, 64, 4);
+    expect(cpuVsLag.minVal).toBe(2);
+    expect(cpuVsLag.maxVal).toBe(8);
+    expect(cpuVsLag.secondaryMaxVal).toBe(140);
   });
 });

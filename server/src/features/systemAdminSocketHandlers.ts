@@ -98,6 +98,8 @@ export interface SystemAdminSocketDeps {
   addAuditLog: (action: string, details: string, type?: 'info' | 'warn' | 'voice' | 'auth') => void;
   getClientIp: (socket: Socket) => string;
   onSystemAnnouncement?: (payload: { sender: string; message: string; timestamp: string }) => void;
+  getMetricsSnapshot?: () => { current: Record<string, unknown>; liveHistory: unknown[] };
+  queryMetricsHistory?: (range: 'live' | '1h' | '6h' | '24h') => unknown[];
 }
 
 export function registerSystemAdminSocketHandlers(
@@ -156,6 +158,8 @@ export function registerSystemAdminSocketHandlers(
     addAuditLog,
     getClientIp,
     onSystemAnnouncement,
+    getMetricsSnapshot,
+    queryMetricsHistory,
   } = deps;
 
   // Meeting Mode: Server-mute / unmute everyone in a voice channel
@@ -194,8 +198,11 @@ export function registerSystemAdminSocketHandlers(
     const bannedIps = deps.getBannedIps();
     const livekitStatus = await getLiveKitDiagnostics();
 
+    const metricsSnap = getMetricsSnapshot?.();
     socket.emit('admin_data_response', {
       stats: getSystemStats(),
+      runtimeMetrics: metricsSnap?.current,
+      metricsHistory: metricsSnap?.liveHistory || [],
       livekitStatus,
       registeredUsers: Array.from(registeredAccounts.values()).map((acc) => ({
         id: acc.id,
@@ -304,6 +311,30 @@ export function registerSystemAdminSocketHandlers(
       })(),
     });
   });
+
+  socket.on(
+    'admin_request_metrics',
+    (
+      payload: { range?: string } | undefined,
+      ack?: (res: { ok: boolean; current?: Record<string, unknown>; points?: unknown[]; error?: string }) => void
+    ) => {
+      if (typeof ack !== 'function') return;
+      const requester = activeUsers.get(socket.id);
+      if (!requester || requester.role !== 'admin') {
+        return ack({ ok: false, error: 'Yetkisiz erişim.' });
+      }
+      const rawRange = String(payload?.range || 'live').trim().toLowerCase();
+      const range: 'live' | '1h' | '6h' | '24h' =
+        rawRange === '1h' || rawRange === '6h' || rawRange === '24h' ? rawRange : 'live';
+      const snap = getMetricsSnapshot?.();
+      const points = queryMetricsHistory ? queryMetricsHistory(range) : snap?.liveHistory || [];
+      return ack({
+        ok: true,
+        current: snap?.current,
+        points,
+      });
+    }
+  );
 
   // Admin: Update Runtime System Configuration
   socket.on('admin_update_system_config', (nextCfg: Partial<SystemConfig>) => {

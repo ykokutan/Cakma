@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Clock,
@@ -16,14 +16,23 @@ import { AvatarView } from '../AvatarView';
 import type { User } from '../../types';
 import type { AdminDashboardData, RequestAdminDialogFn } from './adminTypes';
 import { authFetch } from '../../utils/authFetch';
-import { resolveVoiceChannelLabel } from '../../utils/adminHelpers';
+import {
+  computeSparklineGeometry,
+  formatAdminBytes,
+  resolveVoiceChannelLabel,
+} from '../../utils/adminHelpers';
 import { AdminStorageAndWebhooksCard } from './AdminStorageAndWebhooksCard';
+import type { Socket } from 'socket.io-client';
 
 interface MetricSnapshot {
   ts: number;
   memoryHeapUsedMb: number;
   memoryRssMb: number;
   cpuPercent?: number;
+  cpuCores?: number;
+  systemTotalMemMb?: number;
+  systemUsedMemMb?: number;
+  uptimeSeconds?: number;
   onlineUsers: number;
   activeVoiceRooms: number;
   voiceParticipantsCount?: number;
@@ -37,11 +46,52 @@ interface AdminOverviewTabProps {
   adminData: AdminDashboardData | null;
   onlineUsers: User[];
   currentServerHost: string;
+  socket?: Socket | null;
   formatUptime: (seconds?: number) => string;
   onGoToSystemTab: () => void;
   onServerMuteUser: (targetUserId: string, muted?: boolean, deafened?: boolean) => void;
   onKickUser: (targetSocketId: string, reason?: string) => void;
   onRequestDialog: RequestAdminDialogFn;
+}
+
+function normalizeMetricSnapshot(
+  raw: Record<string, unknown>,
+  fallbackTs = Date.now()
+): MetricSnapshot {
+  return {
+    ts: Number(raw.ts) || fallbackTs,
+    memoryHeapUsedMb: Number(raw.memoryHeapUsedMb ?? raw.memoryMB) || 0,
+    memoryRssMb: Number(raw.memoryRssMb ?? raw.memoryRssMB) || 0,
+    cpuPercent: typeof raw.cpuPercent === 'number' ? Number(raw.cpuPercent) : 0,
+    cpuCores: typeof raw.cpuCores === 'number' ? Number(raw.cpuCores) : undefined,
+    systemTotalMemMb:
+      typeof raw.systemTotalMemMb === 'number'
+        ? Number(raw.systemTotalMemMb)
+        : typeof raw.systemTotalMemMB === 'number'
+        ? Number(raw.systemTotalMemMB)
+        : undefined,
+    systemUsedMemMb:
+      typeof raw.systemUsedMemMb === 'number'
+        ? Number(raw.systemUsedMemMb)
+        : typeof raw.systemUsedMemMB === 'number'
+        ? Number(raw.systemUsedMemMB)
+        : undefined,
+    uptimeSeconds:
+      typeof raw.uptimeSeconds === 'number'
+        ? Number(raw.uptimeSeconds)
+        : typeof raw.uptime === 'number'
+        ? Number(raw.uptime)
+        : undefined,
+    onlineUsers: Number(raw.onlineUsers ?? raw.onlineUsersCount ?? raw.activeSocketsCount) || 0,
+    activeVoiceRooms: Number(raw.activeVoiceRooms ?? raw.activeVoiceRoomsCount) || 0,
+    voiceParticipantsCount:
+      typeof raw.voiceParticipantsCount === 'number' ? Number(raw.voiceParticipantsCount) : 0,
+    messagesPerMin: typeof raw.messagesPerMin === 'number' ? Number(raw.messagesPerMin) : 0,
+    eventLoopLagMs: typeof raw.eventLoopLagMs === 'number' ? Number(raw.eventLoopLagMs) : 0,
+    storageEngine: typeof raw.storageEngine === 'string' ? raw.storageEngine : undefined,
+    pendingStorageWrites:
+      typeof raw.pendingStorageWrites === 'number' ? Number(raw.pendingStorageWrites) : 0,
+  };
 }
 
 const SparklineCard: React.FC<{
@@ -55,6 +105,7 @@ const SparklineCard: React.FC<{
   secondaryStrokeColor?: string;
   unit: string;
   secondaryUnit?: string;
+  intervalLabel?: string;
 }> = ({
   title,
   valueLabel,
@@ -66,6 +117,7 @@ const SparklineCard: React.FC<{
   secondaryStrokeColor,
   unit,
   secondaryUnit,
+  intervalLabel = '5sn',
 }) => {
   const gradId = useId();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -73,49 +125,10 @@ const SparklineCard: React.FC<{
   const height = 64;
   const pad = 4;
 
-  const { linePath, areaPath, secondaryPath, minVal, maxVal, primaryPts, secondaryPts } = useMemo(() => {
-    const src = values.length > 0 ? values : [0];
-    const combined = secondaryValues && secondaryValues.length > 0 ? [...src, ...secondaryValues] : src;
-    const rawMin = Math.min(...combined);
-    const rawMax = Math.max(...combined);
-    const span = Math.max(1, rawMax - rawMin);
-
-    const buildPts = (series: number[]) => {
-      if (series.length === 1) {
-        const y = height - pad - ((series[0] - rawMin) / span) * (height - pad * 2);
-        return [
-          { x: pad, y, val: series[0] },
-          { x: width - pad, y, val: series[0] },
-        ];
-      }
-      return series.map((v, idx) => {
-        const x = pad + (idx / (series.length - 1)) * (width - pad * 2);
-        const y = height - pad - ((v - rawMin) / span) * (height - pad * 2);
-        return { x, y, val: v };
-      });
-    };
-
-    const pts = buildPts(src);
-    const dLine = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
-    const dArea = `${dLine} L ${pts[pts.length - 1].x.toFixed(1)} ${height} L ${pts[0].x.toFixed(1)} ${height} Z`;
-
-    let secD = '';
-    let sPts: Array<{ x: number; y: number; val: number }> = [];
-    if (secondaryValues && secondaryValues.length > 0) {
-      sPts = buildPts(secondaryValues);
-      secD = sPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
-    }
-
-    return {
-      linePath: dLine,
-      areaPath: dArea,
-      secondaryPath: secD,
-      minVal: rawMin,
-      maxVal: rawMax,
-      primaryPts: pts,
-      secondaryPts: sPts,
-    };
-  }, [values, secondaryValues]);
+  const { linePath, areaPath, secondaryPath, minVal, maxVal, primaryPts, secondaryPts } = useMemo(
+    () => computeSparklineGeometry(values, secondaryValues, width, height, pad),
+    [values, secondaryValues]
+  );
 
   const activePoint =
     hoverIdx !== null && primaryPts.length > 0
@@ -232,7 +245,9 @@ const SparklineCard: React.FC<{
 
       <div className="flex items-center justify-between text-[10px] text-white/45">
         <span>{subLabel}</span>
-        <span>Son {values.length || 1} ölçüm (5sn)</span>
+        <span>
+          Son {values.length || 1} ölçüm ({intervalLabel})
+        </span>
       </div>
     </div>
   );
@@ -242,6 +257,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   adminData,
   onlineUsers,
   currentServerHost,
+  socket,
   formatUptime,
   onGoToSystemTab,
   onServerMuteUser,
@@ -249,15 +265,108 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   onRequestDialog,
 }) => {
   const stats = adminData?.stats;
+  const statsRef = useRef(stats);
+  statsRef.current = stats;
+  const onlineUsersRef = useRef(onlineUsers);
+  onlineUsersRef.current = onlineUsers;
   const sysCfg = adminData?.systemConfig;
   const servers = adminData?.servers || [];
   const [metricRange, setMetricRange] = useState<'live' | '1h' | '6h' | '24h'>('live');
-  const [metricHistory, setMetricHistory] = useState<MetricSnapshot[]>([]);
+  const [metricHistory, setMetricHistory] = useState<MetricSnapshot[]>(() => {
+    if (Array.isArray(adminData?.metricsHistory) && adminData.metricsHistory.length > 0) {
+      return adminData.metricsHistory.map((p) =>
+        normalizeMetricSnapshot(p as unknown as Record<string, unknown>)
+      );
+    }
+    if (adminData?.runtimeMetrics) {
+      return [normalizeMetricSnapshot(adminData.runtimeMetrics)];
+    }
+    if (adminData?.stats) {
+      return [normalizeMetricSnapshot(adminData.stats as unknown as Record<string, unknown>)];
+    }
+    return [];
+  });
+  const [liveUptimeSec, setLiveUptimeSec] = useState<number>(stats?.uptime || 0);
+
+  useEffect(() => {
+    const serverUptime = metricHistory[metricHistory.length - 1]?.uptimeSeconds ?? stats?.uptime;
+    if (typeof serverUptime === 'number' && serverUptime > 0) {
+      setLiveUptimeSec(serverUptime);
+    }
+  }, [stats?.uptime, metricHistory]);
+
+  useEffect(() => {
+    const secTimer = window.setInterval(() => {
+      setLiveUptimeSec((prev) => (prev > 0 ? prev + 1 : prev));
+    }, 1000);
+    return () => window.clearInterval(secTimer);
+  }, []);
+
+  useEffect(() => {
+    if (
+      metricRange === 'live' &&
+      metricHistory.length === 0 &&
+      Array.isArray(adminData?.metricsHistory) &&
+      adminData.metricsHistory.length > 0
+    ) {
+      setMetricHistory(
+        adminData.metricsHistory.map((p) =>
+          normalizeMetricSnapshot(p as unknown as Record<string, unknown>)
+        )
+      );
+    }
+  }, [adminData?.metricsHistory, metricRange, metricHistory.length]);
 
   useEffect(() => {
     let active = true;
 
+    const emitMetricsAck = (range: 'live' | '1h' | '6h' | '24h') =>
+      new Promise<{ current?: Record<string, unknown>; points?: unknown[] } | null>((resolve) => {
+        if (!socket || !socket.connected) {
+          resolve(null);
+          return;
+        }
+        let settled = false;
+        const tId = window.setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve(null);
+          }
+        }, 2500);
+        socket.emit(
+          'admin_request_metrics',
+          { range },
+          (res: { ok?: boolean; current?: Record<string, unknown>; points?: unknown[] }) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(tId);
+            if (res?.ok) {
+              resolve({ current: res.current, points: res.points });
+            } else {
+              resolve(null);
+            }
+          }
+        );
+      });
+
     const seedHistory = async () => {
+      const sockRes = await emitMetricsAck(metricRange);
+      if (active && sockRes) {
+        const pts = Array.isArray(sockRes.points)
+          ? sockRes.points.map((p) => normalizeMetricSnapshot(p as Record<string, unknown>))
+          : [];
+        if (metricRange === 'live' && sockRes.current) {
+          const curPt = normalizeMetricSnapshot(sockRes.current);
+          if (pts.length === 0 || pts[pts.length - 1].ts < curPt.ts - 1500) {
+            pts.push(curPt);
+          }
+        }
+        if (pts.length > 0) {
+          setMetricHistory(pts.slice(-60));
+          return;
+        }
+      }
+
       try {
         const query =
           metricRange === 'live'
@@ -266,72 +375,81 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         const res = await authFetch(currentServerHost, `/api/admin/metrics-history?${query}`);
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
-        if (!active || !Array.isArray(data?.points)) return;
+        if (!active || !Array.isArray(data?.points) || data.points.length === 0) return;
         setMetricHistory(
-          data.points.map((p: Record<string, unknown>) => ({
-            ts: Number(p.ts) || Date.now(),
-            memoryHeapUsedMb: Number(p.memoryHeapUsedMb) || 0,
-            memoryRssMb: Number(p.memoryRssMb) || 0,
-            cpuPercent: Number(p.cpuPercent) || 0,
-            onlineUsers: Number(p.onlineUsers) || 0,
-            activeVoiceRooms: Number(p.activeVoiceRooms) || 0,
-            voiceParticipantsCount: Number(p.voiceParticipantsCount) || 0,
-            messagesPerMin: Number(p.messagesPerMin) || 0,
-            eventLoopLagMs: Number(p.eventLoopLagMs) || 0,
-          }))
+          data.points.map((p: Record<string, unknown>) => normalizeMetricSnapshot(p))
         );
       } catch {}
     };
 
     const pollMetrics = async () => {
       if (metricRange !== 'live') return;
+      const sockRes = await emitMetricsAck('live');
+      if (active && sockRes?.current) {
+        const curPt = normalizeMetricSnapshot(sockRes.current);
+        setMetricHistory((prev) => [...prev.slice(-59), curPt]);
+        return;
+      }
+
       try {
         const res = await authFetch(currentServerHost, '/api/metrics');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!active || typeof data?.memoryHeapUsedMb !== 'number') return;
+        if (res.ok) {
+          const data = await res.json();
+          if (active && typeof data?.memoryHeapUsedMb === 'number') {
+            setMetricHistory((prev) => [...prev.slice(-59), normalizeMetricSnapshot(data)]);
+            return;
+          }
+        }
+      } catch {}
+
+      if (active && statsRef.current) {
+        const snapStats = statsRef.current;
+        const snapOnline = onlineUsersRef.current;
         setMetricHistory((prev) => [
           ...prev.slice(-59),
-          {
-            ts: Date.now(),
-            memoryHeapUsedMb: Number(data.memoryHeapUsedMb) || 0,
-            memoryRssMb: Number(data.memoryRssMb) || 0,
-            cpuPercent: typeof data.cpuPercent === 'number' ? Number(data.cpuPercent) : 0,
-            onlineUsers: Number(data.onlineUsers) || 0,
-            activeVoiceRooms: Number(data.activeVoiceRooms) || 0,
-            voiceParticipantsCount: typeof data.voiceParticipantsCount === 'number' ? Number(data.voiceParticipantsCount) : 0,
-            messagesPerMin: typeof data.messagesPerMin === 'number' ? data.messagesPerMin : undefined,
-            eventLoopLagMs: typeof data.eventLoopLagMs === 'number' ? data.eventLoopLagMs : undefined,
-            storageEngine: typeof data.storageEngine === 'string' ? data.storageEngine : undefined,
-            pendingStorageWrites: Number(data.pendingStorageWrites) || 0,
-          },
+          normalizeMetricSnapshot({
+            ...(snapStats as unknown as Record<string, unknown>),
+            onlineUsers: snapStats.onlineUsersCount ?? snapOnline.length,
+            voiceParticipantsCount: snapOnline.filter((u) => Boolean(u.currentVoiceChannelId)).length,
+          }),
         ]);
-      } catch {}
+      }
     };
 
     void seedHistory().then(() => {
       if (active) void pollMetrics();
     });
     const timer = window.setInterval(() => {
-      void pollMetrics();
-    }, 5000);
+      if (metricRange === 'live') {
+        void pollMetrics();
+      } else {
+        void seedHistory();
+      }
+    }, metricRange === 'live' ? 5000 : 30_000);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
-  }, [currentServerHost, metricRange]);
+  }, [currentServerHost, metricRange, socket]);
 
   const latestMetric = metricHistory[metricHistory.length - 1];
+  const intervalLabel = metricRange === 'live' ? '5sn' : '1dk';
   const tsSeries =
     metricHistory.length > 0 ? metricHistory.map((m) => m.ts) : undefined;
   const heapSeries =
     metricHistory.length > 0 ? metricHistory.map((m) => m.memoryHeapUsedMb) : [stats?.memoryMB || 0];
   const rssSeries =
-    metricHistory.length > 0 ? metricHistory.map((m) => m.memoryRssMb) : undefined;
+    metricHistory.length > 0 && metricHistory.some((m) => m.memoryRssMb > 0)
+      ? metricHistory.map((m) => m.memoryRssMb)
+      : stats?.memoryRssMB
+      ? [stats.memoryRssMB]
+      : undefined;
   const cpuSeries =
-    metricHistory.length > 0 ? metricHistory.map((m) => m.cpuPercent ?? 0) : [0];
+    metricHistory.length > 0 ? metricHistory.map((m) => m.cpuPercent ?? 0) : [stats?.cpuPercent ?? 0];
   const usersSeries =
-    metricHistory.length > 0 ? metricHistory.map((m) => m.onlineUsers) : [stats?.activeSocketsCount || 0];
+    metricHistory.length > 0
+      ? metricHistory.map((m) => m.onlineUsers)
+      : [stats?.onlineUsersCount ?? onlineUsers.length ?? 0];
   const voiceSeries =
     metricHistory.length > 0 ? metricHistory.map((m) => m.activeVoiceRooms) : [stats?.activeVoiceRoomsCount || 0];
   const voiceParticipantsSeries =
@@ -339,14 +457,22 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       ? metricHistory.map((m) => m.voiceParticipantsCount ?? 0)
       : [onlineUsers.filter((u) => Boolean(u.currentVoiceChannelId)).length];
   const msgRateSeries =
-    metricHistory.length > 0 ? metricHistory.map((m) => m.messagesPerMin ?? 0) : [0];
+    metricHistory.length > 0 ? metricHistory.map((m) => m.messagesPerMin ?? 0) : [stats?.messagesPerMin ?? 0];
   const lagSeries =
-    metricHistory.length > 0 ? metricHistory.map((m) => m.eventLoopLagMs ?? 0) : [0];
+    metricHistory.length > 0 ? metricHistory.map((m) => m.eventLoopLagMs ?? 0) : [stats?.eventLoopLagMs ?? 0];
 
   const storageEngineLabel =
     latestMetric?.storageEngine || adminData?.storageEngine || 'json-sharded';
   const livekitStatus = adminData?.livekitStatus;
   const voiceUsers = onlineUsers.filter((u) => Boolean(u.currentVoiceChannelId));
+  const sysTotalMb = latestMetric?.systemTotalMemMb ?? stats?.systemTotalMemMB;
+  const sysUsedMb = latestMetric?.systemUsedMemMb ?? stats?.systemUsedMemMB;
+  const cpuCores = latestMetric?.cpuCores ?? stats?.cpuCores;
+  const rssMb = latestMetric?.memoryRssMb || stats?.memoryRssMB || 0;
+  const heapMb = latestMetric?.memoryHeapUsedMb ?? stats?.memoryMB ?? 0;
+  const displayedOnlineCount =
+    latestMetric?.onlineUsers ?? stats?.onlineUsersCount ?? onlineUsers.length ?? 0;
+  const displayedSocketsCount = stats?.activeSocketsCount ?? displayedOnlineCount;
 
   return (
     <div className="space-y-6">
@@ -354,14 +480,18 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl ios-glass-card border border-white/10 space-y-1">
           <div className="flex items-center justify-between text-white/50 text-xs">
-            <span>RAM Heap Kullanımı</span>
+            <span>RAM &amp; VDS Kaynakları</span>
             <Cpu className="w-4 h-4 text-blue-400" />
           </div>
           <div className="text-2xl font-extrabold text-white">
-            {latestMetric?.memoryHeapUsedMb ?? stats?.memoryMB ?? 0} MB
+            {heapMb} MB
+            <span className="text-xs font-semibold text-white/55 ml-1.5">Heap</span>
           </div>
-          <div className="text-[11px] text-emerald-400 font-medium">
-            {latestMetric ? `RSS: ${latestMetric.memoryRssMb} MB` : 'Node.js V8 Motoru'}
+          <div className="text-[11px] text-emerald-400 font-medium truncate">
+            {rssMb > 0 ? `RSS: ${rssMb} MB` : 'Node.js V8'}
+            {sysTotalMb
+              ? ` · VDS: ${((sysUsedMb || 0) / 1024).toFixed(1)}/${(sysTotalMb / 1024).toFixed(1)} GB${cpuCores ? ` (${cpuCores}c)` : ''}`
+              : ''}
           </div>
         </div>
 
@@ -370,20 +500,20 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             <span>Sunucu Çalışma Süresi</span>
             <Clock className="w-4 h-4 text-amber-400" />
           </div>
-          <div className="text-2xl font-extrabold text-white">{formatUptime(stats?.uptime)}</div>
-          <div className="text-[11px] text-white/40">Kesintisiz Uptime</div>
+          <div className="text-2xl font-extrabold text-white tabular-nums">
+            {formatUptime(liveUptimeSec || stats?.uptime)}
+          </div>
+          <div className="text-[11px] text-white/40">Kesintisiz Canlı Süre</div>
         </div>
 
         <div className="p-4 rounded-2xl ios-glass-card border border-white/10 space-y-1">
           <div className="flex items-center justify-between text-white/50 text-xs">
-            <span>Canlı Soketler / WebRTC</span>
+            <span>Çevrimiçi Oturum / Ses</span>
             <Radio className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-extrabold text-white">
-            {latestMetric?.onlineUsers ?? stats?.activeSocketsCount ?? 0}
-          </div>
+          <div className="text-2xl font-extrabold text-white">{displayedOnlineCount}</div>
           <div className="text-[11px] text-emerald-400 font-medium">
-            {latestMetric?.activeVoiceRooms ?? stats?.activeVoiceRoomsCount ?? 0} Aktif Ses Odası
+            {displayedSocketsCount} Soket · {latestMetric?.activeVoiceRooms ?? stats?.activeVoiceRoomsCount ?? 0} Aktif Ses Odası
           </div>
         </div>
 
@@ -488,6 +618,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           secondaryStrokeColor="#fbbf24"
           unit="MB"
           secondaryUnit="MB"
+          intervalLabel={intervalLabel}
         />
 
         <SparklineCard
@@ -501,6 +632,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           secondaryStrokeColor="#fb7185"
           unit="%"
           secondaryUnit="ms"
+          intervalLabel={intervalLabel}
         />
 
         <SparklineCard
@@ -514,6 +646,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           secondaryStrokeColor="#22d3ee"
           unit=""
           secondaryUnit="kişi"
+          intervalLabel={intervalLabel}
         />
 
         <SparklineCard
@@ -527,6 +660,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           secondaryStrokeColor="#c084fc"
           unit="msg/dk"
           secondaryUnit="oda"
+          intervalLabel={intervalLabel}
         />
       </div>
 
@@ -658,7 +792,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               Veri Depolama &amp; Disk Analizi
             </h3>
             <span className="text-xs font-mono font-bold text-teal-300">
-              Toplam: {(adminData.storageStats.totalBytes / 1024).toFixed(1)} KB
+              Toplam: {formatAdminBytes(adminData.storageStats.totalBytes)}
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -668,7 +802,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 className="p-2.5 rounded-xl bg-black/25 border border-white/5 flex items-center justify-between gap-2 text-[11px]"
               >
                 <span className="font-mono text-white/75 truncate">{f.name}</span>
-                <span className="font-mono text-amber-300 shrink-0">{(f.bytes / 1024).toFixed(1)} KB</span>
+                <span className="font-mono text-amber-300 shrink-0">{formatAdminBytes(f.bytes)}</span>
               </div>
             ))}
           </div>

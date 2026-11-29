@@ -34,6 +34,7 @@ import {
 import { AdminToolsPanel } from './admin/AdminToolsPanel';
 import { AdminUsersTab } from './admin/AdminUsersTab';
 import type { AdminDashboardData, AdminDialogState } from './admin/adminTypes';
+import { formatAdminUptime } from '../utils/adminHelpers';
 import { useAdminStoreForm } from './admin/useAdminStoreForm';
 import { useAdminSystemForm } from './admin/useAdminSystemForm';
 
@@ -194,17 +195,12 @@ function formatClockTime(): string {
 }
 
 function formatUptime(seconds?: number): string {
-  if (!seconds) return '0 sn';
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = seconds % 60;
-  if (hrs > 0) return `${hrs}s ${mins}d ${secs}sn`;
-  if (mins > 0) return `${mins}d ${secs}sn`;
-  return `${secs} sn`;
+  return formatAdminUptime(seconds);
 }
 
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClose }) => {
   const {
+    socket,
     adminData,
     fetchAdminData,
     adminChangeRole,
@@ -247,6 +243,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
     serverMuteUser,
     connectToDedicatedServer,
     currentServerHost,
+    isDedicatedServer,
     resetToMainServer,
   } = useSocket();
 
@@ -399,7 +396,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
                   </span>
                 )}
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold border border-emerald-400/30 shrink-0">
-                  Çevrimiçi: {onlineUsers.length}
+                  Çevrimiçi: {typedAdminData?.stats?.onlineUsersCount ?? onlineUsers.length}
                 </span>
               </div>
               <p className="text-[11px] text-white/45 truncate hidden sm:block">
@@ -409,14 +406,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
           </div>
 
           <div className="flex items-center gap-2">
-            {currentServerHost !== 'localhost:4000' && (
+            {isDedicatedServer && (
               <button
                 type="button"
                 onClick={resetToMainServer}
                 className="px-2.5 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30 text-xs font-semibold transition"
-                title="Ana Yönetim Sunucusuna Geç"
+                title="Ana Yönetim Sunucusuna Dön"
               >
-                Ana Sunucu (4000)
+                Ana Sunucu
               </button>
             )}
 
@@ -692,6 +689,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
                 adminData={typedAdminData}
                 onlineUsers={onlineUsers}
                 currentServerHost={currentServerHost}
+                socket={socket}
                 formatUptime={formatUptime}
                 onGoToSystemTab={() => setActiveTab('system')}
                 onServerMuteUser={serverMuteUser}

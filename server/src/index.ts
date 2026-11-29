@@ -325,9 +325,13 @@ app.use((_req, res, next) => {
   next();
 });
 
-// 1b. General REST API IP Rate Limiter (120 req/min per IP)
+// 2. Strict CORS Configuration (Must run BEFORE /api rate limiting so preflights & errors carry CORS headers)
+app.use(cors(createCorsOptionsDelegate(ALLOWED_ORIGINS)));
+
+// 2b. General REST API IP Rate Limiter (300 req/min per IP, skipping CORS preflight)
 const apiRateLimits = new Map<string, { count: number; resetAt: number }>();
 app.use('/api', (req, res, next) => {
+  if (req.method === 'OPTIONS') return next();
   const fwd = req.headers['x-forwarded-for'];
   const ip =
     process.env.TRUST_PROXY === 'true' && typeof fwd === 'string'
@@ -340,14 +344,11 @@ app.use('/api', (req, res, next) => {
     return next();
   }
   entry.count += 1;
-  if (entry.count > 120) {
+  if (entry.count > 300) {
     return res.status(429).json({ success: false, error: 'Çok fazla istek gönderildi. Lütfen kısa süre sonra tekrar deneyin.' });
   }
   next();
 });
-
-// 2. Strict CORS Configuration (Clean non-throwing rejection + rate-limited log + same-host support)
-app.use(cors(createCorsOptionsDelegate(ALLOWED_ORIGINS)));
 
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
@@ -1250,25 +1251,28 @@ function recordUserDisconnection(socketId: string) {
 
 // System Stats Helper
 function getSystemStats(): SystemStats {
-  const memoryUsage = process.memoryUsage();
+  const m = buildRuntimeMetrics();
   let totalMsgCount = 0;
   for (const channelMsgs of Object.values(messages)) {
     totalMsgCount += channelMsgs.length;
   }
 
-  const voiceRoomsWithUsers = new Set<string>();
-  for (const u of activeUsers.values()) {
-    if (u.currentVoiceChannelId) {
-      voiceRoomsWithUsers.add(u.currentVoiceChannelId);
-    }
-  }
-
   return {
     uptime: Math.floor((Date.now() - SERVER_START_TIME) / 1000),
-    memoryMB: Math.round(memoryUsage.heapUsed / 1024 / 1024),
+    memoryMB: m.memoryHeapUsedMb,
+    memoryRssMB: m.memoryRssMb,
+    systemTotalMemMB: m.systemTotalMemMb,
+    systemUsedMemMB: m.systemUsedMemMb,
+    cpuPercent: m.cpuPercent,
+    cpuCores: m.cpuCores,
+    onlineUsersCount: m.onlineUsers,
+    voiceParticipantsCount: m.voiceParticipantsCount,
+    eventLoopLagMs: m.eventLoopLagMs,
+    messagesPerMin: m.messagesPerMin,
+    pendingStorageWrites: m.pendingStorageWrites,
     totalRegisteredUsers: registeredAccounts.size,
     activeSocketsCount: io.engine.clientsCount,
-    activeVoiceRoomsCount: voiceRoomsWithUsers.size,
+    activeVoiceRoomsCount: m.activeVoiceRooms,
     totalMessagesCount: totalMsgCount,
     totalDedicatedServersCount: dedicatedServersRegistry.size
   };
@@ -1304,18 +1308,34 @@ if (configuredRedisUrl) {
 
 let lastCpuUsage = process.cpuUsage();
 let lastCpuSampleAt = Date.now();
+let cachedCpuPercent = 0;
+let cachedEventLoopLagMs = 0;
 
-function buildRuntimeMetrics() {
-  const mem = process.memoryUsage();
+const cpuSamplerTimer = setInterval(() => {
   const now = Date.now();
-  const elapsedMs = Math.max(100, now - lastCpuSampleAt);
+  const elapsedMs = Math.max(250, now - lastCpuSampleAt);
   const delta = process.cpuUsage(lastCpuUsage);
   lastCpuUsage = process.cpuUsage();
   lastCpuSampleAt = now;
   const cpuCount = Math.max(1, os.cpus().length);
-  const cpuPercent = Number(
-    Math.min(100, Math.max(0, (((delta.user + delta.system) / 1000) / (elapsedMs * cpuCount)) * 100)).toFixed(1)
+  cachedCpuPercent = Number(
+    Math.min(100, Math.max(0, ((delta.user + delta.system) / 1000 / (elapsedMs * cpuCount)) * 100)).toFixed(1)
   );
+
+  const t0 = performance.now();
+  const lagTimer = setTimeout(() => {
+    const dt = performance.now() - t0 - 10;
+    cachedEventLoopLagMs = Math.max(0, Math.round(dt * 10) / 10);
+  }, 10);
+  lagTimer.unref?.();
+}, 2500);
+cpuSamplerTimer.unref?.();
+
+function buildRuntimeMetrics() {
+  const mem = process.memoryUsage();
+  const totalSysMb = Math.round(os.totalmem() / 1048576);
+  const freeSysMb = Math.round(os.freemem() / 1048576);
+  const cpuCount = Math.max(1, os.cpus().length);
 
   const activeVoiceRooms = new Set<string>();
   let voiceParticipantsCount = 0;
@@ -1325,13 +1345,20 @@ function buildRuntimeMetrics() {
       voiceParticipantsCount++;
     }
   });
+  const latestHist =
+    typeof maintenanceService !== 'undefined' ? maintenanceService.getHistory(1)[0] : undefined;
   return {
-    uptimeSeconds: Math.floor(process.uptime()),
+    uptimeSeconds: Math.floor((Date.now() - SERVER_START_TIME) / 1000),
     onlineUsers: activeUsers.size,
     serverCount: servers.length,
     activeVoiceRooms: activeVoiceRooms.size,
     voiceParticipantsCount,
-    cpuPercent,
+    cpuPercent: cachedCpuPercent,
+    cpuCores: cpuCount,
+    systemTotalMemMb: totalSysMb,
+    systemUsedMemMb: Math.max(0, totalSysMb - freeSysMb),
+    eventLoopLagMs: cachedEventLoopLagMs,
+    messagesPerMin: latestHist?.messagesPerMin ?? 0,
     memoryRssMb: Math.round(mem.rss / 1048576),
     memoryHeapUsedMb: Math.round(mem.heapUsed / 1048576),
     pendingStorageWrites: getPendingWriteCount(),
@@ -3995,6 +4022,12 @@ io.on('connection', (socket: Socket) => {
         void redisBus.publish('cluster:system_announcement', payload);
       }
     },
+    getMetricsSnapshot: () => ({
+      current: buildRuntimeMetrics(),
+      liveHistory: maintenanceService.getHistory(60),
+    }),
+    queryMetricsHistory: (range) =>
+      range === 'live' ? maintenanceService.getHistory(60) : maintenanceService.getHistoryByRange(range),
   });
 
   // ================= STORE & USER LICENSE EVENTS =================

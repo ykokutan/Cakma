@@ -15,11 +15,24 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v1.8.0 - Latest */}
+        {/* v1.8.1 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v1.8.0 — Son Sürüm (Ses Stüdyosu, Etkileşim, Mobil &amp; Otomasyon Paketi)</span>
+            <span className="text-xs font-bold text-emerald-300">v1.8.1 — Son Sürüm (Yönetim Konsolu Telemetri &amp; Grafik İyileştirmeleri)</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Gerçek Zamanlı Sparkline &amp; CPU/Gecikme Düzeltmesi:</span> Grafiklerde birincil ve kesikli ikincil eksenler ayrıştırıldı (tek ölçümde düz yeşil blok / yanlış <code className="text-emerald-200">% CPU</code> tavanı giderildi), sunucu CPU ve Event Loop gecikmesi arka planda kesintisiz örneklenerek <code className="text-emerald-200">%0 CPU</code> takılması düzeltildi.</li>
+            <li><span className="text-white font-semibold">Canlı WebSocket Telemetri &amp; VDS RAM Görünümü:</span> Telemetri verileri admin soket kanalıyla anlık güncellenir; ana sunucu RAM kapasitesi + vCPU sayısı, canlı saniyelik çalışma süresi (<code className="text-emerald-200">g / sa / dk / sn</code>) ve <code className="text-emerald-200">uploads/</code> + SQLite WAL dahil toplam disk kullanımı gösterilir.</li>
+            <li><span className="text-white font-semibold">Ana Sunucu &amp; Oturum Token İyileştirmesi:</span> Üretim/Tauri oturumlarında yanlış görünen <code className="text-emerald-200">Ana Sunucu (4000)</code> düğmesi yalnızca Dedicated bağlantılarda gösterilir hale getirildi.</li>
+          </ul>
+        </div>
+
+        {/* v1.8.0 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v1.8.0 — Ses Stüdyosu, Etkileşim, Mobil &amp; Otomasyon Paketi</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 font-medium">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Canlı Yayın Önizleme Küçük Resmi &amp; Onaylı Toplantı Notu:</span> Ses kanalı üzerine gelince ekran yayınından canlı kare önizlemesi, kırmızı onay şeritli <code className="text-emerald-200">Toplantı Notu</code> ses kaydı ve otomatik özet/yapılacaklar çıkarıcı eklendi.</li>

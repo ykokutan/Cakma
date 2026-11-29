@@ -639,6 +639,24 @@ const BACKUP_FILENAMES = [
   'tickets_and_forms.json',
 ] as const;
 
+function sumDirectoryBytes(dirPath: string): { bytes: number; count: number } {
+  let bytes = 0;
+  let count = 0;
+  try {
+    if (!fs.existsSync(dirPath)) return { bytes: 0, count: 0 };
+    for (const name of fs.readdirSync(dirPath)) {
+      try {
+        const st = fs.statSync(path.join(dirPath, name));
+        if (st.isFile()) {
+          bytes += st.size;
+          count += 1;
+        }
+      } catch {}
+    }
+  } catch {}
+  return { bytes, count };
+}
+
 export function getStorageStats(): {
   dataDir: string;
   totalBytes: number;
@@ -651,7 +669,14 @@ export function getStorageStats(): {
   try {
     const entries = fs.readdirSync(DATA_DIR);
     for (const name of entries) {
-      if (!name.endsWith('.json') && !name.endsWith('.sqlite')) continue;
+      if (
+        !name.endsWith('.json') &&
+        !name.endsWith('.sqlite') &&
+        !name.endsWith('.sqlite-wal') &&
+        !name.endsWith('.sqlite-shm')
+      ) {
+        continue;
+      }
       try {
         const st = fs.statSync(path.join(DATA_DIR, name));
         if (st.isFile()) {
@@ -659,6 +684,18 @@ export function getStorageStats(): {
           totalBytes += st.size;
         }
       } catch {}
+    }
+
+    const shardStats = sumDirectoryBytes(path.join(DATA_DIR, 'messages'));
+    if (shardStats.bytes > 0) {
+      files.push({ name: `messages/ (${shardStats.count} kanal)`, bytes: shardStats.bytes });
+      totalBytes += shardStats.bytes;
+    }
+
+    const uploadStats = sumDirectoryBytes(path.join(DATA_DIR, 'uploads'));
+    if (uploadStats.bytes > 0) {
+      files.push({ name: `uploads/ (${uploadStats.count} dosya)`, bytes: uploadStats.bytes });
+      totalBytes += uploadStats.bytes;
     }
   } catch {}
   files.sort((a, b) => b.bytes - a.bytes);

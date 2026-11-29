@@ -263,6 +263,16 @@ export interface StoreSettings {
 export interface SystemStats {
   uptime: number;
   memoryMB: number;
+  memoryRssMB?: number;
+  systemTotalMemMB?: number;
+  systemUsedMemMB?: number;
+  cpuPercent?: number;
+  cpuCores?: number;
+  onlineUsersCount?: number;
+  voiceParticipantsCount?: number;
+  eventLoopLagMs?: number;
+  messagesPerMin?: number;
+  pendingStorageWrites?: number;
   totalRegisteredUsers: number;
   activeSocketsCount: number;
   activeVoiceRoomsCount: number;

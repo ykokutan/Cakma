@@ -147,3 +147,124 @@ export function filterAuditLogsByDateRange<T extends { id?: string; timestamp?: 
     return epoch >= cutoffMs;
   });
 }
+
+/**
+ * Formats seconds unambiguously in Turkish using `g / sa / dk / sn` units
+ * (avoiding confusing `d` for dakika vs English days).
+ */
+export function formatAdminUptime(seconds?: number): string {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (total === 0) return '0sn';
+  const days = Math.floor(total / 86400);
+  const hrs = Math.floor((total % 86400) / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (days > 0) return `${days}g ${hrs}sa ${mins}dk`;
+  if (hrs > 0) return `${hrs}sa ${mins}dk ${secs}sn`;
+  if (mins > 0) return `${mins}dk ${secs}sn`;
+  return `${secs}sn`;
+}
+
+/** Formats raw byte counts cleanly into B / KB / MB / GB. */
+export function formatAdminBytes(bytes?: number): string {
+  const b = Math.max(0, Number(bytes) || 0);
+  if (b < 1024) return `${b} B`;
+  const kb = b / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(1)} MB`;
+  return `${(mb / 1024).toFixed(2)} GB`;
+}
+
+export interface SparklinePoint {
+  x: number;
+  y: number;
+  val: number;
+}
+
+export interface SparklineGeometry {
+  linePath: string;
+  areaPath: string;
+  secondaryPath: string;
+  minVal: number;
+  maxVal: number;
+  secondaryMinVal?: number;
+  secondaryMaxVal?: number;
+  primaryPts: SparklinePoint[];
+  secondaryPts: SparklinePoint[];
+}
+
+/**
+ * Computes SVG geometry for primary and optional secondary metric series using
+ * independent Y normalization so primary Min/Max never get polluted by secondary units,
+ * and flat non-zero lines render mid-chart instead of pinned to ceiling or floor.
+ */
+export function computeSparklineGeometry(
+  values: number[],
+  secondaryValues: number[] | undefined,
+  width = 260,
+  height = 64,
+  pad = 4
+): SparklineGeometry {
+  const src = values.length > 0 ? values : [0];
+  const minVal = Math.min(...src);
+  const maxVal = Math.max(...src);
+
+  const normalizeSeries = (series: number[]): SparklinePoint[] => {
+    const sMin = Math.min(...series);
+    const sMax = Math.max(...series);
+    const span = sMax - sMin;
+    const flatY = sMax === 0 ? height - pad - 2 : Math.round(height / 2);
+
+    const calcY = (val: number) =>
+      span === 0
+        ? flatY
+        : height - pad - ((val - sMin) / span) * (height - pad * 2);
+
+    if (series.length === 1) {
+      const y = calcY(series[0]);
+      return [
+        { x: pad, y, val: series[0] },
+        { x: width - pad, y, val: series[0] },
+      ];
+    }
+
+    return series.map((val, idx) => ({
+      x: pad + (idx / (series.length - 1)) * (width - pad * 2),
+      y: calcY(val),
+      val,
+    }));
+  };
+
+  const primaryPts = normalizeSeries(src);
+  const linePath = primaryPts
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(' ');
+  const areaPath = `${linePath} L ${primaryPts[primaryPts.length - 1].x.toFixed(1)} ${height} L ${primaryPts[0].x.toFixed(1)} ${height} Z`;
+
+  let secondaryPath = '';
+  let secondaryPts: SparklinePoint[] = [];
+  let secondaryMinVal: number | undefined;
+  let secondaryMaxVal: number | undefined;
+
+  if (secondaryValues && secondaryValues.length > 0) {
+    secondaryMinVal = Math.min(...secondaryValues);
+    secondaryMaxVal = Math.max(...secondaryValues);
+    secondaryPts = normalizeSeries(secondaryValues);
+    secondaryPath = secondaryPts
+      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(' ');
+  }
+
+  return {
+    linePath,
+    areaPath,
+    secondaryPath,
+    minVal,
+    maxVal,
+    secondaryMinVal,
+    secondaryMaxVal,
+    primaryPts,
+    secondaryPts,
+  };
+}

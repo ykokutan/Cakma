@@ -3,6 +3,7 @@ import type {
   ContentReport,
   DedicatedServerInfo,
   IssuedLicense,
+  MetricsHistoryPoint,
   Server,
   StoreSettings,
   SystemStats,
@@ -124,6 +125,8 @@ export interface AdminSystemConfig {
 
 export interface AdminDashboardData {
   stats: SystemStats;
+  runtimeMetrics?: Record<string, unknown>;
+  metricsHistory?: MetricsHistoryPoint[];
   registeredUsers: AdminRegisteredUser[];
   servers: Server[];
   auditLogs: AuditLog[];

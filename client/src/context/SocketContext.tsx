@@ -2536,6 +2536,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             }).catch(() => {});
             localStorage.setItem('dc_clone_auth', JSON.stringify({
               cookieSession: true,
+              ...(res.token ? { token: res.token } : {}),
               mediaToken: res.mediaToken,
               username: res.user.username,
               avatar: res.user.avatar
