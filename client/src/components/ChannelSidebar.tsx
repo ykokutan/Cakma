@@ -887,7 +887,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   };
 
   return (
-    <aside className="w-72 ios-glass-sidebar md:rounded-2xl md:border md:border-white/[0.08] md:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.6)] flex flex-col shrink-0 select-none overflow-hidden">
+    <aside className="w-72 ios-glass-sidebar md:spatial-island md:rounded-[26px] md:pb-[92px] flex flex-col shrink-0 select-none overflow-hidden">
       {/* iOS Server Header Card */}
       <header
         onClick={() => {
@@ -1613,11 +1613,11 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
       </div>
       )}
 
-      {/* Connected Voice Capsule (Compact) */}
+      {/* Connected Voice Capsule (Mobile drawer only; desktop uses FloatingUserPod) */}
       {(connectedVoiceChannel || connectedGroupVoice) && (
         <div
           onClick={openDiagnostics}
-          className="mx-3 mb-1.5 px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-between gap-2 cursor-pointer transition group"
+          className="md:hidden mx-3 mb-1.5 px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-between gap-2 cursor-pointer transition group"
           title="Bağlantı ve Ağ Teşhisi Detaylarını Aç"
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -1646,13 +1646,13 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
       {(storeSettings?.isOpen ?? true) && (
         <button
           onClick={onOpenStore}
-          className="mx-3 mb-2 px-3 py-2 rounded-2xl bg-gradient-to-r from-blue-500/20 via-indigo-500/20 to-purple-500/20 border border-blue-500/30 hover:border-blue-500/60 text-blue-200 font-bold text-xs flex items-center justify-between transition group shadow-lg shadow-blue-500/10 cursor-pointer"
+          className="mx-3 mb-2 px-3 py-2 rounded-2xl ui-accent-soft border hover:brightness-110 text-white font-semibold text-xs flex items-center justify-between transition group cursor-pointer"
         >
           <div className="flex items-center gap-2">
-            <ShoppingBag className="w-4 h-4 text-blue-400 group-hover:scale-110 transition" />
+            <ShoppingBag className="w-4 h-4 opacity-90 group-hover:scale-110 transition" />
             <span>Lisans Mağazası</span>
           </div>
-          <span className="text-[10px] bg-blue-500/30 text-blue-300 border border-blue-500/40 px-2 py-0.5 rounded-full font-mono font-bold shadow-sm">
+          <span className="text-[10px] bg-black/25 text-white/90 border border-white/15 px-2 py-0.5 rounded-full font-mono font-bold">
             ₺{currentUser?.walletBalance ?? 1000}
           </span>
         </button>
@@ -1672,8 +1672,8 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
         </button>
       )}
 
-      {/* iOS Profile Bar (2-Tier Spacious Glass Panel) */}
-      <footer ref={statusMenuRef} className="relative p-2.5 border-t border-white/[0.08] bg-black/40 flex flex-col gap-2 shrink-0">
+      {/* iOS Profile Bar (Mobile drawer only; desktop renders FloatingUserPod across nav columns) */}
+      <footer ref={statusMenuRef} className="md:hidden relative p-2.5 border-t border-white/[0.08] bg-black/40 flex flex-col gap-2 shrink-0">
         {/* Quick Status Popover */}
         {isStatusMenuOpen && isAuthenticated && (
           <div className="absolute bottom-full left-2 right-2 mb-2 z-50 rounded-2xl bg-[#161822]/95 border border-white/15 p-3 shadow-2xl backdrop-blur-2xl space-y-2.5 animate-slide-up">

@@ -111,7 +111,7 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
       aria-label={`${displayName} Hızlı Profil`}
       onClick={(e) => e.stopPropagation()}
       style={{ left: safeLeft, top: safeTop, width: cardWidth }}
-      className="fixed z-[9998] rounded-2xl bg-[#121520]/98 border border-white/15 shadow-2xl backdrop-blur-2xl overflow-hidden text-white animate-fade-in"
+      className="fixed z-[9998] rounded-[24px] spatial-popover overflow-hidden text-white animate-capsule-pop"
     >
       {/* Banner Strip */}
       <div className="relative h-20 overflow-hidden">

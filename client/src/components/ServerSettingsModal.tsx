@@ -489,7 +489,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
         role="dialog"
         aria-modal="true"
         aria-label={`${server.name} Sunucu Ayarları`}
-        className="relative w-full max-w-4xl bg-[#121318]/95 border border-white/10 rounded-3xl shadow-2xl flex overflow-hidden h-[620px] text-white animate-scale-up"
+        className="relative w-full max-w-4xl spatial-modal-shell rounded-[28px] flex overflow-hidden h-[620px] text-white animate-spring-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Unsaved Changes Exit Guard */}

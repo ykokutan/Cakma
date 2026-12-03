@@ -85,15 +85,15 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
       data-tauri-drag-region={isTauri ? true : undefined}
       onDoubleClick={isTauri ? handleToggleMaximize : undefined}
       className={`${
-        isTauri ? 'h-8 flex' : 'hidden md:flex h-9'
-      } w-full shrink-0 items-center justify-between px-3 bg-[#0c0e16]/85 backdrop-blur-xl border-b border-white/[0.08] select-none z-50`}
+        isTauri ? 'h-9 flex' : 'hidden md:flex h-10'
+      } w-full shrink-0 items-center justify-between px-3.5 bg-transparent select-none z-50`}
     >
       {/* Left: Brand & Active Location */}
       <div data-tauri-drag-region={isTauri ? true : undefined} className="flex items-center gap-2 min-w-0">
         <img
           src="/app-icon.png"
           alt="Çakma"
-          className="w-4 h-4 rounded-[5px] shadow-sm shrink-0 pointer-events-none object-cover"
+          className="w-4 h-4 rounded-[5px] shadow-sm shrink-0 pointer-events-none object-cover ring-1 ring-white/15"
           draggable={false}
         />
         <span
@@ -105,13 +105,13 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
         {isAuthenticated && activeServer && (
           <div
             data-tauri-drag-region={isTauri ? true : undefined}
-            className="hidden sm:flex items-center gap-1.5 text-[10px] text-white/50 bg-white/[0.04] border border-white/[0.06] px-2 py-0.5 rounded-full truncate max-w-[260px] pointer-events-none"
+            className="hidden sm:flex items-center gap-1.5 text-[10px] text-white/55 spatial-capsule px-2.5 py-0.5 rounded-full truncate max-w-[260px] pointer-events-none"
           >
-            <span className="truncate font-medium text-white/70">{activeServer.name}</span>
+            <span className="truncate font-medium text-white/75">{activeServer.name}</span>
             {activeChannel && (
               <>
                 <span className="text-white/25">/</span>
-                <span className="truncate text-blue-300/80">#{activeChannel.name}</span>
+                <span className="truncate text-white/90 font-semibold">#{activeChannel.name}</span>
               </>
             )}
           </div>
@@ -122,7 +122,7 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
             onClick={() => setIsDiagnosticsOpen(true)}
             title="Ses bağlantısı aktif — Ağ teşhisini aç"
             aria-label="Ses bağlantısı aktif — Ağ teşhisini aç"
-            className="hidden lg:inline-flex items-center gap-1.5 text-[10px] text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/25 px-2 py-0.5 rounded-full max-w-[190px] transition cursor-pointer"
+            className="hidden lg:inline-flex items-center gap-1.5 text-[10px] text-emerald-300 bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-400/25 px-2.5 py-0.5 rounded-full max-w-[190px] transition cursor-pointer backdrop-blur-md"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <Volume2 className="w-2.5 h-2.5 shrink-0" />
@@ -134,18 +134,20 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
         )}
       </div>
 
-      {/* Center: Quick Switcher Pill */}
+      {/* Center: Spotlight Quick Switcher Capsule */}
       {isAuthenticated && onOpenQuickSwitcher && (
         <button
           type="button"
           onClick={onOpenQuickSwitcher}
-          className="hidden md:flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-[10px] text-white/55 hover:text-white transition"
+          className="hidden md:flex items-center justify-between gap-4 min-w-[210px] px-3.5 py-1 rounded-full spatial-capsule hover:brightness-110 text-[10px] text-white/60 hover:text-white transition"
           title="Hızlı Geçiş (Ctrl+K)"
           aria-label="Hızlı Geçiş (Ctrl+K)"
         >
-          <Search className="w-2.5 h-2.5" />
-          <span>Hızlı Geçiş</span>
-          <kbd className="px-1 py-0.2 rounded bg-black/40 text-[9px] text-white/40 font-mono">Ctrl+K</kbd>
+          <span className="flex items-center gap-1.5">
+            <Search className="w-3 h-3 text-white/55" />
+            <span>Hızlı Geçiş</span>
+          </span>
+          <kbd className="px-1.5 py-0.2 rounded bg-white/10 text-[9px] text-white/55 font-mono">Ctrl+K</kbd>
         </button>
       )}
 

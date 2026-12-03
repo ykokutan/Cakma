@@ -10,9 +10,12 @@ import { AutoUpdater } from './components/AutoUpdater';
 import { SpeakersOverlay } from './components/SpeakersOverlay';
 import { MiniScreenSharePiP } from './components/MiniScreenSharePiP';
 import { WindowTitleBar } from './components/WindowTitleBar';
+import { FloatingUserPod } from './components/FloatingUserPod';
+import { MobileBottomDock } from './components/MobileBottomDock';
 import { AppDialogHost } from './components/AppDialogHost';
 import { AppBannerStack } from './components/AppBannerStack';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { deriveServerAmbientRgb, shouldEnableSmartGpuSaver } from './utils/spatialGlass';
 
 const DirectCallModal = lazy(() => import('./components/DirectCallModal').then((m) => ({ default: m.DirectCallModal })));
 const UserProfileModal = lazy(() => import('./components/UserProfileModal').then((m) => ({ default: m.UserProfileModal })));
@@ -77,6 +80,34 @@ const MainLayout: React.FC = () => {
   useEffect(() => {
     applyAccessibilityPrefs(loadAccessibilityPrefs());
   }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const palette = deriveServerAmbientRgb(activeServer);
+    if (palette) {
+      root.style.setProperty('--spatial-ambient-1', palette.primaryRgb);
+      root.style.setProperty('--spatial-ambient-2', palette.secondaryRgb);
+    } else {
+      root.style.removeProperty('--spatial-ambient-1');
+      root.style.removeProperty('--spatial-ambient-2');
+    }
+  }, [activeServer?.id, activeServer?.name, activeServer?.bannerGradient]);
+
+  useEffect(() => {
+    const syncGpuSaver = () => {
+      const hidden = typeof document !== 'undefined' ? document.hidden : false;
+      const reduceMotion = document.documentElement.getAttribute('data-reduce-motion') === 'true';
+      const active = shouldEnableSmartGpuSaver({
+        documentHidden: hidden,
+        hasActiveGame: Boolean(currentUser?.activity),
+        reduceMotion,
+      });
+      document.documentElement.dataset.gpuSaver = active ? 'true' : 'false';
+    };
+    syncGpuSaver();
+    document.addEventListener('visibilitychange', syncGpuSaver);
+    return () => document.removeEventListener('visibilitychange', syncGpuSaver);
+  }, [currentUser?.activity]);
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -238,7 +269,7 @@ const MainLayout: React.FC = () => {
         </div>
       )}
       <div
-        className="relative flex flex-1 min-h-0 w-full overflow-hidden md:p-2.5 md:gap-2.5"
+        className="relative flex flex-1 min-h-0 w-full overflow-hidden md:px-3 md:pb-3 md:pt-1 md:gap-2.5"
         onTouchStart={(e) => {
           if (typeof window !== 'undefined' && window.innerWidth >= 768) return;
           const touch = e.touches[0];
@@ -369,11 +400,11 @@ const MainLayout: React.FC = () => {
         />
       )}
 
-      {/* 1 & 2. Sol Sunucular & Kanallar Sütunu (Responsive Drawer) */}
+      {/* 1 & 2. Sol Sunucular & Kanallar Sütunu (Floating Spatial Islands + FloatingUserPod) */}
       <div
         className={`app-nav-shell ${
-          isMobileNavOpen ? 'fixed inset-y-0 left-0 z-40 flex max-w-[92vw] animate-fade-in' : 'hidden'
-        } md:relative md:flex md:gap-2 h-full shrink-0`}
+          isMobileNavOpen ? 'fixed inset-y-0 left-0 z-40 flex max-w-[92vw] animate-spring-in' : 'hidden'
+        } md:relative md:flex md:gap-2.5 h-full shrink-0`}
       >
         <ServerSidebar
           onOpenCreateServer={() => { setIsCreateServerOpen(true); setIsMobileNavOpen(false); }}
@@ -395,10 +426,24 @@ const MainLayout: React.FC = () => {
             onOpenProfile={(user) => { setSelectedProfileUser(user); setIsMobileNavOpen(false); }}
           />
         )}
+
+        {/* Unified Floating User Pod (Desktop: suspended across left nav columns) */}
+        <div
+          className={`hidden md:block absolute bottom-2 z-30 ${
+            isChannelsCollapsed ? 'left-1 right-1' : 'left-1.5 right-1.5'
+          }`}
+        >
+          <FloatingUserPod
+            collapsed={isChannelsCollapsed}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+            onOpenAuth={() => setIsAuthOpen(true)}
+            onOpenProfile={(user) => setSelectedProfileUser(user)}
+          />
+        </div>
       </div>
 
       {/* 3. Ana Mesajlaşma / Ses Odası Alanı */}
-      <div className="flex-1 min-w-0 h-full flex overflow-hidden md:rounded-2xl md:border md:border-white/[0.08] md:bg-[#0d0f16]/60 md:backdrop-blur-xl md:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.65)]">
+      <div className="flex-1 min-w-0 h-full flex overflow-hidden pb-[68px] md:pb-0 md:rounded-[26px] md:spatial-island">
         <ChatArea
           showMembers={showMembers}
           onToggleMembers={() => setShowMembers((prev) => !prev)}
@@ -534,6 +579,22 @@ const MainLayout: React.FC = () => {
       </Suspense>
 
       <MiniScreenSharePiP />
+      <MobileBottomDock
+        isMobileNavOpen={isMobileNavOpen}
+        onToggleMobileNav={() => setIsMobileNavOpen((prev) => !prev)}
+        onOpenExplore={() => {
+          setIsMobileNavOpen(false);
+          setIsExploreOpen(true);
+        }}
+        onOpenSettings={() => {
+          setIsMobileNavOpen(false);
+          setIsSettingsOpen(true);
+        }}
+        onOpenProfile={(user) => {
+          setIsMobileNavOpen(false);
+          setSelectedProfileUser(user);
+        }}
+      />
       </div>
     </div>
   );

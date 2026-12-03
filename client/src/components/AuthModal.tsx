@@ -648,26 +648,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
         aria-label={heroTitle}
         className={`relative my-auto w-full ${
           forced ? 'max-w-[920px]' : 'max-w-[460px]'
-        } ios-glass rounded-3xl shadow-2xl overflow-hidden border border-white/15 animate-fade-in`}
+        } spatial-modal-shell rounded-[28px] overflow-hidden animate-spring-in`}
       >
         <div className={forced ? 'grid grid-cols-1 lg:grid-cols-12' : 'flex flex-col'}>
           {/* Left Hero Showcase Panel (Desktop forced mode) */}
           {forced && (
-            <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 border-r border-white/10 bg-gradient-to-br from-rose-600/15 via-red-500/[0.04] to-black/20 relative overflow-hidden">
+            <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 border-r border-white/[0.08] bg-gradient-to-br from-white/[0.05] via-transparent to-black/25 relative overflow-hidden">
               <div className="space-y-6 relative z-10">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <img
                       src="/app-icon.png"
                       alt="Çakma"
-                      className="w-12 h-12 rounded-2xl shadow-xl shadow-red-600/30 ring-1 ring-white/15 object-cover"
+                      className="w-12 h-12 rounded-2xl shadow-xl ring-1 ring-white/15 object-cover"
                       draggable={false}
                     />
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-lg font-extrabold tracking-tight text-white">Çakma</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 border border-rose-500/35 text-rose-300">
-                          v1.1.0
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold ui-accent-soft">
+                          v1.9.0
                         </span>
                       </div>
                       <p className="text-[11px] text-white/50">Ses &amp; Topluluk Platformu</p>

@@ -285,7 +285,27 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   const [decryptedDmMap, setDecryptedDmMap] = useState<Record<string, string>>({});
   const [showSmartFilters, setShowSmartFilters] = useState(false);
   const [isVideoNoteModalOpen, setIsVideoNoteModalOpen] = useState(false);
+  const [isComposerPlusOpen, setIsComposerPlusOpen] = useState(false);
+  const composerPlusRef = useRef<HTMLDivElement | null>(null);
   const exportMdRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (!isComposerPlusOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (composerPlusRef.current && !composerPlusRef.current.contains(e.target as Node)) {
+        setIsComposerPlusOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsComposerPlusOpen(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isComposerPlusOpen]);
 
   useEffect(() => {
     const handler = () => exportMdRef.current();
@@ -1431,8 +1451,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         </div>
       )}
 
-      {/* iOS Translucent Header */}
-      <header className="relative z-30 h-14 px-3 sm:px-5 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0 bg-[#101218]/75 backdrop-blur-xl shadow-sm select-none">
+      {/* Spatial Glass Header */}
+      <header className="relative z-30 h-14 px-3 sm:px-5 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0 bg-white/[0.02] backdrop-blur-2xl select-none">
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
           {onOpenMobileNav && (
             <button
@@ -2984,7 +3004,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                       isActionOpen
                         ? 'opacity-100 pointer-events-auto z-30'
                         : 'opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto group-focus-within/msg:opacity-100 group-focus-within/msg:pointer-events-auto z-20'
-                    } transition-opacity flex items-center gap-0.5 bg-slate-900/95 border border-white/15 rounded-full px-1.5 py-0.5 shadow-xl backdrop-blur-md select-none`}
+                    } transition-all flex items-center gap-0.5 spatial-popover rounded-full px-1.5 py-0.5 shadow-xl select-none`}
                   >
                     {['👍', '❤️', '🔥'].map((emoji) => (
                       <button
@@ -3857,10 +3877,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                 isCompact ? 'px-3 py-1.5' : 'px-4 py-2.5'
                               } ${
                                 chatFontSize === 'sm' ? 'text-xs' : chatFontSize === 'lg' ? 'text-base' : 'text-sm'
-                              } leading-relaxed break-words shadow-md transition-all ${
+                              } leading-relaxed break-words shadow-md backdrop-blur-md transition-all ${
                                 isMe
-                                  ? 'ui-accent-bg rounded-2xl rounded-br-sm'
-                                  : 'chat-bubble-incoming rounded-2xl rounded-bl-sm'
+                                  ? 'ui-accent-bg rounded-[22px] rounded-br-md shadow-lg'
+                                  : 'chat-bubble-incoming rounded-[22px] rounded-bl-md'
                               }`}
                             >
                               {bodyInnerNode}
@@ -4252,38 +4272,103 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                       e.preventDefault();
                       void submitCurrentMessage();
                     }}
-                    className="ios-glass-card rounded-3xl px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-end gap-1.5 sm:gap-2.5 shadow-2xl border border-white/15 ui-focus-accent transition-all"
+                    className="spatial-capsule rounded-[26px] px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-end gap-1.5 sm:gap-2 shadow-2xl ui-focus-accent transition-all"
                   >
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white flex items-center justify-center transition shrink-0"
-                title="Resim veya Dosya Ekle"
-                aria-label="Resim veya Dosya Ekle"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
+              <div ref={composerPlusRef} className="relative shrink-0">
+                {isComposerPlusOpen && (
+                  <div className="absolute bottom-12 left-0 z-40 w-[268px] sm:w-[296px] p-2 rounded-2xl spatial-popover shadow-2xl grid grid-cols-2 gap-1.5 animate-capsule-pop">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsComposerPlusOpen(false);
+                        fileInputRef.current?.click();
+                      }}
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left"
+                    >
+                      <ImageIcon className="w-4 h-4 text-white/75 shrink-0" />
+                      <span className="truncate">Dosya / Medya</span>
+                    </button>
 
-              <button
-                type="button"
-                onClick={handleQuickScreenshot}
-                disabled={isCapturingScreenshot}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-cyan-500/20 text-white/70 hover:text-cyan-300 flex items-center justify-center transition shrink-0 disabled:opacity-50"
-                title="Hızlı Ekran Görüntüsü Al ve Ekle"
-                aria-label="Hızlı Ekran Görüntüsü Al"
-              >
-                <Camera className="w-4 h-4" />
-              </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsComposerPlusOpen(false);
+                        handleQuickScreenshot();
+                      }}
+                      disabled={isCapturingScreenshot}
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left disabled:opacity-50"
+                    >
+                      <Camera className="w-4 h-4 text-white/75 shrink-0" />
+                      <span className="truncate">Ekran Görüntüsü</span>
+                    </button>
 
-              <button
-                type="button"
-                onClick={() => setIsGifModalOpen(true)}
-                className="h-8 px-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white text-[10px] font-bold tracking-wider transition shrink-0 border border-white/10"
-                title="GIF Arama & Ekleme"
-                aria-label="GIF Ara"
-              >
-                GIF
-              </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsComposerPlusOpen(false);
+                        setIsGifModalOpen(true);
+                      }}
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left"
+                    >
+                      <span className="w-4 h-4 rounded bg-white/10 text-[8px] font-bold flex items-center justify-center shrink-0">GIF</span>
+                      <span className="truncate">GIF Ara</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsComposerPlusOpen(false);
+                        setIsVideoNoteModalOpen(true);
+                      }}
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left"
+                    >
+                      <Video className="w-4 h-4 text-white/75 shrink-0" />
+                      <span className="truncate">{t(language, 'recordVideoNote')}</span>
+                    </button>
+
+                    {!isDirectSpace && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsComposerPlusOpen(false);
+                            setIsPollModalOpen(true);
+                          }}
+                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left"
+                        >
+                          <BarChart2 className="w-4 h-4 text-white/75 shrink-0" />
+                          <span className="truncate">Anket Başlat</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsComposerPlusOpen(false);
+                            setIsLfgModalOpen(true);
+                          }}
+                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left"
+                        >
+                          <Gamepad2 className="w-4 h-4 text-white/75 shrink-0" />
+                          <span className="truncate">Takım Ara (LFG)</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsComposerPlusOpen((prev) => !prev)}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-all shrink-0 border ${
+                    isComposerPlusOpen
+                      ? 'ui-accent-soft rotate-45'
+                      : 'bg-white/[0.08] hover:bg-white/[0.15] border-white/10 text-white/75 hover:text-white'
+                  }`}
+                  title="Ekle ve Araçlar"
+                  aria-label="Ekle ve Araçlar"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
 
               {isDM && (
                 <div className="flex items-center gap-1 shrink-0 h-8">
@@ -4329,29 +4414,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                       <ShieldCheck className="w-3.5 h-3.5" />
                     </button>
                   )}
-                </div>
-              )}
-
-              {!isDirectSpace && (
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setIsPollModalOpen(true)}
-                    className="w-8 h-8 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 flex items-center justify-center transition shrink-0"
-                    title="Anket Başlat (Poll)"
-                    aria-label="Anket Başlat"
-                  >
-                    <BarChart2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsLfgModalOpen(true)}
-                    className="w-8 h-8 rounded-full bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 flex items-center justify-center transition shrink-0"
-                    title="Takım Arama (LFG) Kartı Oluştur"
-                    aria-label="Takım Arama Kartı"
-                  >
-                    <Gamepad2 className="w-4 h-4" />
-                  </button>
                 </div>
               )}
 
@@ -4458,26 +4520,15 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
               </button>
 
               {!inputText.trim() && pendingAttachments.length === 0 ? (
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setIsVideoNoteModalOpen(true)}
-                    className="w-8 h-8 rounded-full bg-rose-500/15 hover:bg-rose-500 border border-rose-400/30 text-rose-300 hover:text-white flex items-center justify-center transition shadow"
-                    title={t(language, 'recordVideoNote')}
-                    aria-label={t(language, 'recordVideoNote')}
-                  >
-                    <Video className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={startVoiceRecording}
-                    className="w-8 h-8 rounded-full bg-emerald-500/20 hover:bg-emerald-500 border border-emerald-400/30 text-emerald-300 hover:text-white flex items-center justify-center transition shadow"
-                    title="Sesli Mesaj Kaydet"
-                    aria-label="Sesli Mesaj Kaydet"
-                  >
-                    <Mic className="w-4 h-4" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={startVoiceRecording}
+                  className="w-8 h-8 rounded-full bg-emerald-500/20 hover:bg-emerald-500 border border-emerald-400/30 text-emerald-300 hover:text-white flex items-center justify-center transition shadow shrink-0"
+                  title="Sesli Mesaj Kaydet"
+                  aria-label="Sesli Mesaj Kaydet"
+                >
+                  <Mic className="w-4 h-4" />
+                </button>
               ) : (
                 <button
                   type="submit"

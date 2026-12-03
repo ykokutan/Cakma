@@ -232,7 +232,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   };
 
   return (
-    <nav className="w-[74px] ios-glass-sidebar md:rounded-2xl md:border md:border-white/[0.08] md:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.6)] flex flex-col items-center py-3.5 shrink-0 select-none z-20">
+    <nav className="w-[74px] ios-glass-sidebar md:spatial-island md:rounded-[26px] md:pb-[92px] flex flex-col items-center py-3.5 shrink-0 select-none z-20">
       {/* Direct Messages / Home */}
       <div className="relative group flex items-center justify-center w-full mb-2">
         <div

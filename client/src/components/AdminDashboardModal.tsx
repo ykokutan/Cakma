@@ -375,7 +375,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-2xl flex items-center justify-center p-2 sm:p-4">
-      <div className="w-full max-w-6xl ios-glass rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-white/15 h-[92dvh] md:h-[82vh] md:max-h-[820px] relative">
+      <div className="w-full max-w-6xl spatial-modal-shell rounded-[28px] flex flex-col overflow-hidden h-[92dvh] md:h-[82vh] md:max-h-[820px] relative animate-spring-in">
         {/* Admin Header */}
         <header className="min-h-16 px-4 sm:px-6 py-2 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 shrink-0 bg-gradient-to-r from-amber-500/10 via-teal-500/5 to-transparent">
           <div className="flex items-center gap-3 min-w-0">

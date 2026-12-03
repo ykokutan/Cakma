@@ -15,11 +15,24 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v1.8.2 - Latest */}
+        {/* v1.9.0 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v1.8.2 — Son Sürüm (SQLite Veri Güvenliği &amp; Masaüstü/Mobil Düzeltmeleri)</span>
+            <span className="text-xs font-bold text-emerald-300">v1.9.0 — Son Sürüm (Spatial Glass v2 Arayüz Yenilemesi)</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Spatial Glass v2 Masaüstü &amp; Mobil İskeleti:</span> Yüzen sunucu/kanal adaları, entegre şeffaf başlık çubuğu, sol alta sabitlenen ortak <code className="text-emerald-200">FloatingUserPod</code> kullanıcı kapsülü, mobil cihazlarda 4 sekmeli <code className="text-emerald-200">MobileBottomDock</code> ve dinamik ortam renk sızıntılı arka plan eklendi.</li>
+            <li><span className="text-white font-semibold">Kapsül Mesaj Kutusu &amp; Hibrit Sohbet Akışı:</span> Kalabalık yazma çubuğu sadeleştirilip tüm medya/anket/LFG araçları <code className="text-emerald-200">+</code> eylem tepsisinde toplandı; DM ve grup sohbetlerinde cam balonlar, kanallarda ise temiz akış + kapsül tepki barı uygulandı.</li>
+            <li><span className="text-white font-semibold">Sinematik Ses Sahnesi &amp; Akıllı GPU Koruma:</span> Konuşan katılımcılar için halka aura, aktif yayında hareketsiz kalan alt kontrol barında otomatik karartma, tekdüze etkinlik menüsü ve oyun/arka planda otomatik bulanıklık tasarruf modu eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v1.8.2 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v1.8.2 — SQLite Veri Güvenliği &amp; Masaüstü/Mobil Düzeltmeleri</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 font-medium">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">SQLite Geçmiş &amp; Medya Koruması:</span> Otomatik artık dosya temizleyici artık SQLite&apos;daki tüm eski mesaj eklerini, Wiki/Kanban görsellerini ve etkinlik medyalarını korur; <code className="text-emerald-200">/temizle</code> komutu ve toplu mesaj silme 300 mesaj öncesi geçmişi silmez; <code className="text-emerald-200">/api/storage/prune</code> kullanıcı avatarlarını, sunucu ikonlarını, emojileri ve sabitlenmiş ekleri korur.</li>

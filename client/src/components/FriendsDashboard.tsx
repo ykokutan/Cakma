@@ -18,6 +18,8 @@ import {
   CheckCircle2,
   Compass,
   Plus,
+  Gamepad2,
+  Volume2,
 } from 'lucide-react';
 
 interface FriendsDashboardProps {
@@ -70,6 +72,9 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
   });
 
   const onlineFriends = friendsWithStatus.filter((f) => f.status !== 'offline');
+  const activeNowUsers = onlineUsers.filter(
+    (u) => u.status !== 'offline' && Boolean(u.currentVoiceChannelId || u.activity)
+  );
   const pendingCount = incomingFriendRequests.length + outgoingFriendRequests.length;
 
   const filteredFriends = (activeTab === 'online' ? onlineFriends : friendsWithStatus).filter(
@@ -144,18 +149,18 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-transparent select-none">
       {/* Top Navbar */}
-      <header className="h-14 px-6 border-b border-white/[0.06] flex items-center justify-between shrink-0 bg-[#16161a]/60 backdrop-blur-2xl shadow-sm">
+      <header className="h-14 px-4 sm:px-6 border-b border-white/[0.06] flex items-center justify-between shrink-0 bg-white/[0.02] backdrop-blur-2xl shadow-sm overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 pr-4 border-r border-white/10 font-bold text-sm text-white">
+          <div className="flex items-center gap-2 pr-3 sm:pr-4 border-r border-white/10 font-bold text-sm text-white shrink-0">
             <Users className="w-5 h-5 text-white/70" />
             <span>Arkadaşlar</span>
           </div>
 
-          {/* Navigation Tabs */}
-          <div className="flex items-center gap-1 text-xs font-semibold">
+          {/* Segmented Spatial Capsule Tabs */}
+          <div className="spatial-capsule p-1 rounded-full flex items-center gap-0.5 text-xs font-semibold shrink-0">
             <button
               onClick={() => setActiveTab('online')}
-              className={`px-3 py-1.5 rounded-lg transition ${
+              className={`px-3 py-1 rounded-full transition ${
                 activeTab === 'online'
                   ? 'bg-white/15 text-white shadow-sm'
                   : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
@@ -166,7 +171,7 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('all')}
-              className={`px-3 py-1.5 rounded-lg transition ${
+              className={`px-3 py-1 rounded-full transition ${
                 activeTab === 'all'
                   ? 'bg-white/15 text-white shadow-sm'
                   : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
@@ -177,7 +182,7 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('pending')}
-              className={`relative px-3 py-1.5 rounded-lg transition ${
+              className={`relative px-3 py-1 rounded-full transition ${
                 activeTab === 'pending'
                   ? 'bg-white/15 text-white shadow-sm'
                   : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
@@ -193,9 +198,9 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('add')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1 rounded-full font-bold transition flex items-center gap-1.5 ${
                 activeTab === 'add'
-                  ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/20'
+                  ? 'ui-accent-soft shadow-sm'
                   : 'text-emerald-400 hover:bg-emerald-500/10'
               }`}
             >
@@ -206,8 +211,9 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
         </div>
       </header>
 
-      {/* Main Body */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-4">
+      {/* Main 2-Column Spatial Body */}
+      <div className="flex-1 min-h-0 flex flex-col xl:flex-row overflow-hidden">
+        <div className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-4">
         {servers.length === 0 && (onOpenExplore || onOpenCreateServer) && (
           <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-cyan-500/10 to-indigo-500/10 border border-emerald-400/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
             <div className="flex items-start gap-3">
@@ -520,6 +526,68 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
             )}
           </div>
         )}
+        </div>
+
+        {/* Şu An Aktif — Sağ Spatial Panel */}
+        <aside className="hidden xl:flex xl:w-80 shrink-0 border-l border-white/[0.06] bg-white/[0.015] flex-col p-5 overflow-y-auto gap-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-white/75">
+              Şu An Aktif
+            </h3>
+            <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[10px] font-bold text-white/60">
+              {activeNowUsers.length}
+            </span>
+          </div>
+
+          {activeNowUsers.length === 0 ? (
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.07] text-center space-y-1.5">
+              <div className="text-xs font-semibold text-white/70">Şimdilik sessiz...</div>
+              <p className="text-[11px] text-white/45 leading-relaxed">
+                Bir arkadaşın ses odasına girdiğinde veya bir oyun başlattığında canlı kartı burada görünür.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {activeNowUsers.map((u) => (
+                <div
+                  key={u.id}
+                  onClick={() => onOpenProfile(u)}
+                  className="p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition cursor-pointer space-y-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                      <AvatarView avatar={u.avatar} alt={u.username} fallback="👤" className="w-full h-full object-cover" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-white truncate">{u.username}</div>
+                      <div className="text-[11px] text-white/55 truncate">
+                        {u.activity?.name
+                          ? `${u.activity.name}`
+                          : u.currentVoiceChannelId
+                          ? 'Ses kanalında aktif'
+                          : 'Çevrimiçi'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                    {u.currentVoiceChannelId && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 font-semibold">
+                        <Volume2 className="w-3 h-3" />
+                        Seste
+                      </span>
+                    )}
+                    {u.activity?.name && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full ui-accent-soft font-semibold truncate max-w-full">
+                        <Gamepad2 className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{u.activity.name}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </aside>
       </div>
     </div>
   );

@@ -17,19 +17,20 @@
     --ui-border-subtle: rgba(255, 255, 255, 0.09);
     --ui-text-primary: #f4f4f6;
     --ui-text-muted: rgba(255, 255, 255, 0.58);
+    --spatial-ambient-1: var(--ui-accent-rgb);
+    --spatial-ambient-2: 99, 102, 241;
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   body {
     @apply m-0 p-0 font-sans antialiased text-[#f4f4f6] select-none transition-colors duration-500;
-    background-color: #08090d;
+    background-color: #07080d;
     background-image:
-      linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
-      radial-gradient(circle at 10% 14%, rgba(245, 158, 11, 0.11) 0%, transparent 40%),
-      radial-gradient(circle at 88% 84%, rgba(20, 184, 166, 0.11) 0%, transparent 44%),
-      radial-gradient(circle at 52% 0%, rgba(249, 115, 22, 0.06) 0%, transparent 38%),
-      radial-gradient(circle at 50% 50%, #0e1017 0%, #06070a 100%);
-    background-size: 36px 36px, 36px 36px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+      radial-gradient(ellipse 68% 54% at 10% 8%, rgba(var(--spatial-ambient-1), 0.17) 0%, transparent 62%),
+      radial-gradient(ellipse 62% 52% at 90% 92%, rgba(var(--spatial-ambient-2), 0.14) 0%, transparent 64%),
+      radial-gradient(ellipse 52% 40% at 54% -6%, rgba(var(--ui-accent-rgb), 0.09) 0%, transparent 68%),
+      radial-gradient(circle at 50% 50%, #0d1019 0%, #07080d 100%);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%;
     min-height: 100vh;
   }
 
@@ -818,6 +819,133 @@ html[data-reduce-motion="true"] .ui-shimmer {
 .ui-modal-surface {
   background-color: #12131a;
   color: #f8fafc;
+}
+
+/* ==================== SPATIAL GLASS v2 DESIGN SYSTEM ==================== */
+.spatial-island {
+  background: linear-gradient(165deg, rgba(22, 26, 38, 0.74) 0%, rgba(11, 13, 21, 0.86) 100%);
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    0 24px 56px -16px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.19),
+    inset 1px 0 0 rgba(255, 255, 255, 0.06);
+  transition:
+    border-color 0.25s var(--ease-spring),
+    box-shadow 0.25s var(--ease-spring);
+}
+
+.spatial-capsule {
+  background: linear-gradient(155deg, rgba(24, 28, 42, 0.80) 0%, rgba(13, 16, 25, 0.90) 100%);
+  backdrop-filter: blur(26px) saturate(195%);
+  -webkit-backdrop-filter: blur(26px) saturate(195%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 18px 42px -12px rgba(0, 0, 0, 0.70),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.spatial-modal-shell {
+  background: linear-gradient(160deg, rgba(20, 24, 36, 0.88) 0%, rgba(10, 12, 19, 0.94) 100%);
+  backdrop-filter: blur(30px) saturate(195%);
+  -webkit-backdrop-filter: blur(30px) saturate(195%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 32px 80px -20px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.spatial-popover {
+  background: linear-gradient(160deg, rgba(22, 26, 39, 0.92) 0%, rgba(11, 13, 21, 0.96) 100%);
+  backdrop-filter: blur(28px) saturate(195%);
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow:
+    0 24px 52px -12px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+}
+
+.spatial-speaking-card {
+  border-color: rgba(52, 211, 153, 0.65) !important;
+  box-shadow:
+    0 0 0 1px rgba(52, 211, 153, 0.25),
+    0 0 32px -4px rgba(16, 185, 129, 0.35),
+    inset 0 1px 0 rgba(167, 243, 208, 0.35) !important;
+}
+
+@keyframes springIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-spring-in {
+  animation: springIn 0.28s var(--ease-spring) forwards;
+}
+
+@keyframes capsulePop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-capsule-pop {
+  animation: capsulePop 0.22s var(--ease-spring) forwards;
+}
+
+/* Smart GPU Saver (auto-enabled on background tab or active game detection) */
+html[data-gpu-saver="true"] .ios-glass,
+html[data-gpu-saver="true"] .ios-glass-sidebar,
+html[data-gpu-saver="true"] .ios-glass-panel,
+html[data-gpu-saver="true"] .ios-glass-card,
+html[data-gpu-saver="true"] .spatial-island,
+html[data-gpu-saver="true"] .spatial-capsule,
+html[data-gpu-saver="true"] .spatial-modal-shell,
+html[data-gpu-saver="true"] .spatial-popover {
+  backdrop-filter: blur(6px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(120%) !important;
+}
+
+html[data-gpu-saver="true"] .auth-orb-float,
+html[data-gpu-saver="true"] .ios-halo {
+  animation-play-state: paused !important;
+}
+
+/* Light-Theme Spatial Glass Surfaces */
+html[data-theme-mode="light"] .spatial-island {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.80) 0%, rgba(244, 248, 253, 0.88) 100%);
+  border-color: rgba(15, 23, 42, 0.10);
+  box-shadow:
+    0 20px 44px -16px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+html[data-theme-mode="light"] .spatial-capsule {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.88) 0%, rgba(241, 245, 251, 0.94) 100%);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow:
+    0 16px 36px -12px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+html[data-theme-mode="light"] .spatial-modal-shell,
+html[data-theme-mode="light"] .spatial-popover {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.94) 0%, rgba(245, 248, 253, 0.97) 100%);
+  border-color: rgba(15, 23, 42, 0.13);
+  box-shadow:
+    0 26px 64px -18px rgba(15, 23, 42, 0.20),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 html[data-theme-mode="light"] .ui-modal-surface,

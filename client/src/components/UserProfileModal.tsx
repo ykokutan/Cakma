@@ -388,7 +388,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
         role="dialog"
         aria-modal="true"
         aria-label={`${user.username} Profili`}
-        className="relative w-full max-w-md max-h-[90vh] overflow-y-auto no-scrollbar rounded-3xl ios-glass shadow-2xl border border-white/15 text-white animate-scale-up"
+        className="relative w-full max-w-md max-h-[90vh] overflow-y-auto no-scrollbar rounded-[28px] spatial-modal-shell text-white animate-spring-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Hidden File Inputs */}

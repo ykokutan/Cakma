@@ -127,7 +127,7 @@ app.use((_req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' data: blob: ws: wss: http: https: https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://unpkg.com; frame-ancestors 'none';"
+    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' data: blob: ws: wss: http: https: https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://unpkg.com; frame-ancestors 'none';"
   );
   next();
 });
@@ -654,7 +654,7 @@ app.get('/api/dedicated/telemetry', (_req, res) => {
   res.json({
     ok: true,
     serverName: config.serverName,
-    version: '1.8.2',
+    version: '1.9.0',
     uptimeSeconds: Math.round(process.uptime()),
     memoryRssMb: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
     memoryHeapMb: Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10,
@@ -753,7 +753,7 @@ app.post('/api/translate', express.json({ limit: '64kb' }), async (req, res) => 
       normalizedSource
     )}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(rawText)}`;
     const upstream = await fetch(gtxUrl, {
-      headers: { 'User-Agent': 'CakmaDedicated/1.8.2' },
+      headers: { 'User-Agent': 'CakmaDedicated/1.9.0' },
       signal: AbortSignal.timeout(5000),
     });
     if (!upstream.ok) {

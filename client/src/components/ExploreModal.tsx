@@ -420,7 +420,7 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({ isOpen, onClose, onO
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-5xl rounded-3xl overflow-hidden ios-glass shadow-2xl border border-white/15 text-white flex flex-col max-h-[90dvh] animate-slide-up bg-[#0e1018]/95"
+        className="relative w-full max-w-5xl rounded-[28px] overflow-hidden spatial-modal-shell text-white flex flex-col max-h-[90dvh] animate-spring-in"
       >
         {/* Hero Header */}
         <div className="p-5 sm:p-6 pb-4 border-b border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-gradient-to-r from-emerald-500/10 via-cyan-500/5 to-indigo-500/10">

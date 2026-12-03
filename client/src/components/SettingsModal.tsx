@@ -398,7 +398,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
       appToast('Mikrofon yankı testi başlatılamadı. Mikrofon iznini kontrol edin.', 'warning');
     }
   };
-  const [appVersion, setAppVersion] = useState<string>('1.8.2');
+  const [appVersion, setAppVersion] = useState<string>('1.9.0');
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocumentId | null>(null);
   const [updateProgress, setUpdateProgress] = useState<{
     percent: number;
@@ -853,7 +853,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
         role="dialog"
         aria-modal="true"
         aria-label={t(language, 'settings')}
-        className="w-full max-w-6xl ios-glass rounded-none sm:rounded-3xl shadow-2xl flex flex-col md:flex-row overflow-hidden border-0 sm:border border-white/10 h-[100dvh] sm:h-[720px] sm:max-h-[90vh]"
+        className="w-full max-w-6xl spatial-modal-shell rounded-none sm:rounded-[28px] flex flex-col md:flex-row overflow-hidden border-0 h-[100dvh] sm:h-[720px] sm:max-h-[90vh] animate-spring-in"
       >
         {/* Mobile Horizontal Tab Bar + Search */}
         <div className="md:hidden bg-white/[0.03] border-b border-white/[0.08] px-3 py-2.5 space-y-2 shrink-0">

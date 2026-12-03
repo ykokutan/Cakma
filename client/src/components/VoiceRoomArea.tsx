@@ -23,6 +23,7 @@ import { MeetingNotesModal } from './voice/MeetingNotesModal';
 import { VOICE_FX_PRESETS } from '../utils/voiceFxChain';
 import { requestAndroidPip, syncAndroidStreamWatchState } from '../utils/mobileVoiceBridge';
 import { InlineMarkdown } from './chat/MessageTextRenderer';
+import { shouldDimStageControls } from '../utils/spatialGlass';
 import { uploadAttachmentFile } from '../utils/uploadAttachment';
 import { resolveMediaUrl } from '../utils/authFetch';
 import { appToast } from '../utils/appDialogs';
@@ -634,6 +635,16 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
   const [isMultiStreamGrid, setIsMultiStreamGrid] = useState(false);
   const [liveCaptionsEnabled, setLiveCaptionsEnabled] = useState(false);
   const [selectedScreenPresenterId, setSelectedScreenPresenterId] = useState<string | null>(null);
+  const [isStagePointerIdle, setIsStagePointerIdle] = useState(false);
+  const stageIdleTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (stageIdleTimerRef.current !== null) {
+        window.clearTimeout(stageIdleTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const handler = () => setLiveCaptionsEnabled((prev) => !prev);
@@ -801,11 +812,31 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
     : null;
 
   const hasAnyScreenShare = (isScreenSharing && !!screenStream) || !!activeRemoteStreamEntry;
+  const dimControls = shouldDimStageControls({
+    hasActiveStream: hasAnyScreenShare,
+    pointerIdle: isStagePointerIdle,
+    menuOpen: isActivitiesMenuOpen || isVoiceFxOpen || isGoLiveOpen,
+  });
+  const bumpStagePointerActivity = () => {
+    setIsStagePointerIdle(false);
+    if (stageIdleTimerRef.current !== null) {
+      window.clearTimeout(stageIdleTimerRef.current);
+      stageIdleTimerRef.current = null;
+    }
+    if (!hasAnyScreenShare) return;
+    stageIdleTimerRef.current = window.setTimeout(() => {
+      setIsStagePointerIdle(true);
+    }, 3200);
+  };
 
   return (
-    <div className="flex-1 min-w-0 bg-transparent flex flex-col h-full overflow-hidden relative">
-      {/* iOS Translucent Header */}
-      <header className="h-14 px-3 sm:px-6 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0 bg-[#16161a]/60 backdrop-blur-2xl">
+    <div
+      onMouseMove={bumpStagePointerActivity}
+      onTouchStart={bumpStagePointerActivity}
+      className="flex-1 min-w-0 bg-transparent flex flex-col h-full overflow-hidden relative"
+    >
+      {/* Spatial Glass Header */}
+      <header className="h-14 px-3 sm:px-6 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0 bg-white/[0.02] backdrop-blur-2xl">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {onOpenMobileNav && (
             <button
@@ -1657,10 +1688,8 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                 <div
                   key={user.id}
                   onContextMenu={(e) => handleOpenUserContextMenu(e, user)}
-                  className={`relative w-full max-w-[260px] sm:w-64 aspect-video rounded-3xl ios-glass-card flex flex-col items-center justify-center p-5 shadow-xl transition-all duration-300 cursor-context-menu ${
-                    speaking
-                      ? 'border-emerald-500/60 bg-emerald-500/[0.08] shadow-emerald-500/20 shadow-2xl'
-                      : ''
+                  className={`relative w-full max-w-[260px] sm:w-64 aspect-video rounded-3xl spatial-island flex flex-col items-center justify-center p-5 transition-all duration-300 cursor-context-menu ${
+                    speaking ? 'spatial-speaking-card' : ''
                   }`}
                 >
                   {/* Remote user volume popup trigger */}
@@ -1830,9 +1859,13 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
         </div>
       )}
 
-      {/* iOS Floating Control Dock (FaceTime Style Capsule Bar) */}
+      {/* Spatial Glass Floating Control Dock */}
       <footer className="min-h-[4.5rem] py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-center px-2 sm:px-6 shrink-0 z-30">
-        <div className="ios-glass px-3 sm:px-6 py-2 rounded-3xl sm:rounded-full shadow-2xl flex flex-wrap sm:flex-nowrap items-center justify-center gap-1.5 sm:gap-3 border border-white/15 max-w-[calc(100vw-16px)]">
+        <div
+          className={`spatial-capsule px-3 sm:px-6 py-2 rounded-3xl sm:rounded-full shadow-2xl flex flex-wrap sm:flex-nowrap items-center justify-center gap-1.5 sm:gap-3 max-w-[calc(100vw-16px)] transition-all duration-500 ${
+            dimControls ? 'opacity-35 hover:opacity-100 scale-[0.98] hover:scale-100' : 'opacity-100'
+          }`}
+        >
           {!isConnected ? (
             <button
               onClick={() => joinVoiceChannel(activeChannel.id)}
@@ -1927,16 +1960,16 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
               {/* Consolidated Activities & Tools Popover */}
               <div ref={activitiesMenuRef} className="relative">
                 {isActivitiesMenuOpen && (
-                  <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-40 w-[300px] sm:w-[332px] p-2.5 rounded-2xl ios-glass border border-white/15 shadow-2xl grid grid-cols-2 gap-1.5 animate-fade-in">
+                  <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-40 w-[300px] sm:w-[332px] p-2.5 rounded-2xl spatial-popover shadow-2xl grid grid-cols-2 gap-1.5 animate-capsule-pop">
                     <button
                       type="button"
                       onClick={() => {
                         setIsWatchTogetherOpen(true);
                         setIsActivitiesMenuOpen(false);
                       }}
-                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/25 text-red-200 text-xs font-semibold transition text-left"
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-semibold transition text-left"
                     >
-                      <Film className="w-4 h-4 shrink-0" />
+                      <Film className="w-4 h-4 text-white/75 shrink-0" />
                       <span className="truncate">Birlikte İzle</span>
                     </button>
 
@@ -1946,9 +1979,9 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                         setIsMiniGamesOpen(true);
                         setIsActivitiesMenuOpen(false);
                       }}
-                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/25 text-purple-200 text-xs font-semibold transition text-left"
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-semibold transition text-left"
                     >
-                      <Gamepad2 className="w-4 h-4 shrink-0" />
+                      <Gamepad2 className="w-4 h-4 text-white/75 shrink-0" />
                       <span className="truncate">Mini Oyunlar</span>
                     </button>
 
@@ -1958,9 +1991,9 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                         setIsWhiteboardOpen(true);
                         setIsActivitiesMenuOpen(false);
                       }}
-                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 border border-pink-500/25 text-pink-200 text-xs font-semibold transition text-left"
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-semibold transition text-left"
                     >
-                      <Palette className="w-4 h-4 shrink-0" />
+                      <Palette className="w-4 h-4 text-white/75 shrink-0" />
                       <span className="truncate">Ortak Beyaz Tahta</span>
                     </button>
 
@@ -1970,9 +2003,9 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                         setIsSpatialAudioOpen(true);
                         setIsActivitiesMenuOpen(false);
                       }}
-                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/25 text-cyan-200 text-xs font-semibold transition text-left"
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-semibold transition text-left"
                     >
-                      <Compass className="w-4 h-4 shrink-0" />
+                      <Compass className="w-4 h-4 text-white/75 shrink-0" />
                       <span className="truncate">3D Uzamsal Ses</span>
                     </button>
 
@@ -1982,9 +2015,9 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                         setIsSoundboardOpen(true);
                         setIsActivitiesMenuOpen(false);
                       }}
-                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/25 text-amber-200 text-xs font-semibold transition text-left"
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-semibold transition text-left"
                     >
-                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <Sparkles className="w-4 h-4 text-white/75 shrink-0" />
                       <span className="truncate">Ses Tahtası</span>
                     </button>
 
@@ -1994,15 +2027,15 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                         setIsWhisperListsOpen(true);
                         setIsActivitiesMenuOpen(false);
                       }}
-                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/25 text-teal-200 text-xs font-semibold transition text-left"
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-semibold transition text-left"
                     >
-                      <Radio className="w-4 h-4 shrink-0" />
+                      <Radio className="w-4 h-4 text-white/75 shrink-0" />
                       <span className="truncate">Fısıltı Listeleri</span>
                     </button>
 
-                    <div className="col-span-2 flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border bg-white/[0.05] border-white/10 text-xs">
-                      <span className="flex items-center gap-1.5 text-sky-200 font-semibold shrink-0">
-                        <Droplet className="w-3.5 h-3.5" />
+                    <div className="col-span-2 flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border bg-white/[0.04] border-white/[0.08] text-xs">
+                      <span className="flex items-center gap-1.5 text-white/80 font-semibold shrink-0">
+                        <Droplet className="w-3.5 h-3.5 text-white/65" />
                         <span>Sanal Arka Plan</span>
                       </span>
                       <div className="flex items-center gap-1">
@@ -2023,8 +2056,8 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                             }}
                             className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold transition ${
                               webcamBgMode === opt.id
-                                ? 'bg-sky-500 text-white'
-                                : 'bg-black/40 text-white/65 hover:text-white'
+                                ? 'ui-accent-soft'
+                                : 'bg-white/[0.05] text-white/65 hover:text-white'
                             }`}
                           >
                             {opt.label}
@@ -2054,9 +2087,9 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                             toggleOverlayWindow();
                             setIsActivitiesMenuOpen(false);
                           }}
-                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/25 text-indigo-200 text-xs font-semibold transition text-left"
+                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-semibold transition text-left"
                         >
-                          <Layers className="w-4 h-4 shrink-0" />
+                          <Layers className="w-4 h-4 text-white/75 shrink-0" />
                           <span className="truncate">Oyun İçi Overlay</span>
                         </button>
                       )}
