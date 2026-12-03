@@ -30,6 +30,11 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({ url, durationS
   const [isTranslating, setIsTranslating] = useState(false);
   const [modelProgress, setModelProgress] = useState<number | null>(null);
   const [transcriptError, setTranscriptError] = useState<string>('');
+  const [sttLang, setSttLang] = useState<'tr' | 'en' | 'de' | 'ru' | 'fr' | 'auto'>(() =>
+    ['tr', 'en', 'de', 'ru', 'fr'].includes(language)
+      ? (language as 'tr' | 'en' | 'de' | 'ru' | 'fr')
+      : 'tr'
+  );
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const isProbingRef = useRef(false);
@@ -209,21 +214,19 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({ url, durationS
     ? Math.min(100, Math.max(0, (currentTime / duration) * 100))
     : 0;
 
-  const handleTranscribe = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (isTranscribing) return;
-    if (transcript) {
-      setTranscript('');
-      setTranslatedTranscript('');
-      setTranscriptError('');
-      return;
-    }
+  const runTranscribe = async (langOverride?: 'tr' | 'en' | 'de' | 'ru' | 'fr' | 'auto', forceRefresh = false) => {
+    const activeLang = langOverride || sttLang;
     setIsTranscribing(true);
     setTranscriptError('');
+    setTranslatedTranscript('');
     setModelProgress(null);
     try {
-      const result = await transcribeVoiceNoteUrl(url, (pct) => {
-        setModelProgress(pct < 100 ? pct : null);
+      const result = await transcribeVoiceNoteUrl(url, {
+        language: activeLang,
+        forceRefresh,
+        onProgress: (pct) => {
+          setModelProgress(pct < 100 ? pct : null);
+        },
       });
       if (!result) {
         setTranscriptError('Konuşma metni çıkarılamadı (sessiz kayıt olabilir).');
@@ -235,6 +238,29 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({ url, durationS
     } finally {
       setIsTranscribing(false);
       setModelProgress(null);
+    }
+  };
+
+  const handleTranscribe = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isTranscribing) return;
+    if (transcript) {
+      setTranscript('');
+      setTranslatedTranscript('');
+      setTranscriptError('');
+      return;
+    }
+    await runTranscribe();
+  };
+
+  const cycleSttLang = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const order: Array<'tr' | 'en' | 'de' | 'ru' | 'fr' | 'auto'> = ['tr', 'en', 'de', 'ru', 'fr', 'auto'];
+    const idx = order.indexOf(sttLang);
+    const next = order[(idx + 1) % order.length];
+    setSttLang(next);
+    if (transcript && !isTranscribing) {
+      void runTranscribe(next, true);
     }
   };
 
@@ -322,33 +348,44 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({ url, durationS
           {playbackRate}x
         </button>
 
-        {/* AI Whisper Transcription Button */}
-        <button
-          type="button"
-          onClick={handleTranscribe}
-          disabled={isTranscribing}
-          className={`px-2 py-1 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1 border transition shrink-0 ${
-            transcript
-              ? 'bg-indigo-500/30 border-indigo-400/50 text-indigo-200'
-              : 'bg-white/10 hover:bg-indigo-500/25 border-white/15 text-white/85 hover:text-white'
-          }`}
-          title={transcript ? 'Metni Gizle' : 'Whisper AI ile İstemcide Yazıya Dök'}
-        >
-          {isTranscribing ? (
-            <Loader2 className="w-3 h-3 animate-spin" />
-          ) : (
-            <Sparkles className="w-3 h-3 text-amber-300" />
-          )}
-          <span className="hidden sm:inline">
-            {isTranscribing
-              ? modelProgress !== null
-                ? `%${modelProgress}`
-                : 'Çözülüyor'
-              : transcript
-              ? 'Gizle'
-              : 'Yazıya Dök'}
-          </span>
-        </button>
+        {/* AI Whisper Transcription Button + Language Pill */}
+        <div className="inline-flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={cycleSttLang}
+            disabled={isTranscribing}
+            className="px-1.5 py-1 rounded-l-lg bg-white/[0.07] hover:bg-white/[0.15] border border-white/15 border-r-0 text-[9px] font-mono font-bold uppercase text-white/75 hover:text-white transition"
+            title={`Konuşma Dili: ${sttLang === 'auto' ? 'Otomatik' : sttLang.toUpperCase()} (Değiştirmek için tıkla)`}
+          >
+            {sttLang === 'auto' ? 'OTO' : sttLang.toUpperCase()}
+          </button>
+          <button
+            type="button"
+            onClick={handleTranscribe}
+            disabled={isTranscribing}
+            className={`px-2 py-1 rounded-r-lg text-[10px] font-semibold inline-flex items-center gap-1 border transition ${
+              transcript
+                ? 'bg-indigo-500/30 border-indigo-400/50 text-indigo-200'
+                : 'bg-white/10 hover:bg-indigo-500/25 border-white/15 text-white/85 hover:text-white'
+            }`}
+            title={transcript ? 'Metni Gizle' : `Whisper AI (${sttLang === 'auto' ? 'Otomatik' : sttLang.toUpperCase()}) ile Yazıya Dök`}
+          >
+            {isTranscribing ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <Sparkles className="w-3 h-3 text-amber-300" />
+            )}
+            <span className="hidden sm:inline">
+              {isTranscribing
+                ? modelProgress !== null
+                  ? `%${modelProgress}`
+                  : 'Çözülüyor'
+                : transcript
+                ? 'Gizle'
+                : 'Yazıya Dök'}
+            </span>
+          </button>
+        </div>
 
         {/* Download Option */}
         <a

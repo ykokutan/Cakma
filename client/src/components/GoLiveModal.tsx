@@ -14,7 +14,19 @@ import {
   Share2,
   HelpCircle,
   RefreshCw,
+  AppWindow,
 } from 'lucide-react';
+import {
+  DesktopMonitorSource,
+  DesktopWindowSource,
+  SelectedDesktopSource,
+  getNativeStreamInfo,
+  getSelectedSourceKey,
+  isWindowsTauriApp,
+  listDesktopCaptureSources,
+  startNativeDesktopStream,
+  updateNativeStreamVideo,
+} from '../utils/nativeDesktopCapture';
 import {
   ScreenShareConnectionMode,
   ScreenSharePreset,
@@ -82,12 +94,11 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
   const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [desktopMonitors, setDesktopMonitors] = useState<
-    { index: number; name: string; width: number; height: number; is_primary: boolean }[]
-  >([]);
-  const [desktopWindows, setDesktopWindows] = useState<
-    { hwnd: number; title: string; is_minimized: boolean; pid?: number; process_name?: string }[]
-  >([]);
+  const [desktopMonitors, setDesktopMonitors] = useState<DesktopMonitorSource[]>([]);
+  const [desktopWindows, setDesktopWindows] = useState<DesktopWindowSource[]>([]);
+  const [selectedSource, setSelectedSource] = useState<SelectedDesktopSource | null>(null);
+  const [isPickingSource, setIsPickingSource] = useState(true);
+  const [sourceTab, setSourceTab] = useState<'windows' | 'monitors'>('windows');
   const [audioCaps, setAudioCaps] = useState<{
     process_loopback_supported: boolean;
     os_platform: string;
@@ -97,26 +108,38 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const isTauriApp = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const isWinTauri = isWindowsTauriApp();
 
   const refreshDesktopSources = async () => {
     if (!isTauriApp) return;
     setDesktopLoading(true);
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      const [monitors, windows, caps] = await Promise.all([
-        invoke<{ index: number; name: string; width: number; height: number; is_primary: boolean }[]>(
-          'get_display_monitors'
-        ).catch(() => []),
-        invoke<{ hwnd: number; title: string; is_minimized: boolean; pid?: number; process_name?: string }[]>(
-          'list_capturable_windows'
-        ).catch(() => []),
-        invoke<{ process_loopback_supported: boolean; os_platform: string; backend: string }>(
-          'get_audio_capture_capabilities'
-        ).catch(() => null),
-      ]);
-      setDesktopMonitors(Array.isArray(monitors) ? monitors : []);
-      setDesktopWindows(Array.isArray(windows) ? windows : []);
-      if (caps) setAudioCaps(caps);
+      if (isWinTauri) {
+        const [catalog, caps] = await Promise.all([
+          listDesktopCaptureSources().catch(() => ({ supported: false, monitors: [], windows: [] })),
+          invoke<{ process_loopback_supported: boolean; os_platform: string; backend: string }>(
+            'get_audio_capture_capabilities'
+          ).catch(() => null),
+        ]);
+        setDesktopMonitors(Array.isArray(catalog.monitors) ? catalog.monitors : []);
+        setDesktopWindows(Array.isArray(catalog.windows) ? catalog.windows : []);
+        if (catalog.windows.length === 0 && catalog.monitors.length > 0) {
+          setSourceTab('monitors');
+        }
+        if (caps) setAudioCaps(caps);
+      } else {
+        const [monitors, windows, caps] = await Promise.all([
+          invoke<DesktopMonitorSource[]>('get_display_monitors').catch(() => []),
+          invoke<DesktopWindowSource[]>('list_capturable_windows').catch(() => []),
+          invoke<{ process_loopback_supported: boolean; os_platform: string; backend: string }>(
+            'get_audio_capture_capabilities'
+          ).catch(() => null),
+        ]);
+        setDesktopMonitors(Array.isArray(monitors) ? monitors : []);
+        setDesktopWindows(Array.isArray(windows) ? windows : []);
+        if (caps) setAudioCaps(caps);
+      }
     } catch {
       // Silently ignore on non-Tauri or unsupported runtimes
     } finally {
@@ -126,9 +149,12 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
 
   useEffect(() => {
     if (isOpen && isTauriApp) {
+      if (isWinTauri && !previewStream) {
+        setIsPickingSource(true);
+      }
       void refreshDesktopSources();
     }
-  }, [isOpen, isTauriApp]);
+  }, [isOpen, isTauriApp, isWinTauri]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -142,6 +168,8 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
       setPreviewStream(null);
     }
     if (!isOpen) {
+      setSelectedSource(null);
+      setIsPickingSource(true);
       setErrorMsg(null);
       setIsStarting(false);
     }
@@ -150,6 +178,16 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
   // Apply resolution/fps changes live to preview track if already captured
   useEffect(() => {
     if (!previewStream) return;
+    if (getNativeStreamInfo(previewStream)) {
+      const dims = settings.resolution !== 'source' ? RESOLUTION_DIMS[settings.resolution] : null;
+      void updateNativeStreamVideo(previewStream, {
+        maxWidth: dims?.width,
+        maxHeight: dims?.height,
+        fps: settings.fps,
+      });
+      return;
+    }
+
     const videoTrack = previewStream.getVideoTracks()[0];
     if (!videoTrack) return;
 
@@ -188,8 +226,42 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
     });
   };
 
+  const handleSelectDesktopSource = async (source: SelectedDesktopSource) => {
+    setErrorMsg(null);
+    setSelectedSource(source);
+    try {
+      if (previewStream) {
+        previewStream.getTracks().forEach((t) => t.stop());
+      }
+      const dims = settings.resolution !== 'source' ? RESOLUTION_DIMS[settings.resolution] : null;
+      const stream = await startNativeDesktopStream(source, {
+        maxWidth: dims?.width,
+        maxHeight: dims?.height,
+        fps: settings.fps,
+        audioEnabled: settings.audioEnabled,
+        appAudioOnly: settings.appAudioOnly ?? true,
+      });
+      const vt = stream.getVideoTracks()[0];
+      if (vt) {
+        vt.onended = () => {
+          setPreviewStream(null);
+          setIsPickingSource(true);
+        };
+      }
+      setPreviewStream(stream);
+      setIsPickingSource(false);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Seçilen kaynak yakalanamadı.');
+    }
+  };
+
   const handlePickSource = async () => {
     setErrorMsg(null);
+    if (isWinTauri) {
+      setIsPickingSource(true);
+      void refreshDesktopSources();
+      return;
+    }
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
       setErrorMsg('Ekran paylaşımı için güvenli bağlantı (HTTPS veya masaüstü uygulaması) gereklidir.');
       return;
@@ -248,10 +320,39 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
   };
 
   const handleStartBroadcast = async () => {
+    if (isWinTauri && !selectedSource) {
+      setIsPickingSource(true);
+      setErrorMsg('Lütfen yukarıdan paylaşmak istediğiniz pencereyi veya ekranı seçin.');
+      return;
+    }
+
     setIsStarting(true);
     setErrorMsg(null);
     try {
-      await onGoLive(settings, previewStream);
+      let broadcastStream = previewStream;
+      if (isWinTauri && selectedSource) {
+        const info = getNativeStreamInfo(previewStream);
+        const needsRecreate =
+          !previewStream ||
+          !info ||
+          info.sourceKey !== getSelectedSourceKey(selectedSource) ||
+          info.audioEnabled !== settings.audioEnabled ||
+          info.appAudioOnly !== (settings.appAudioOnly ?? true);
+        if (needsRecreate) {
+          if (previewStream) {
+            previewStream.getTracks().forEach((t) => t.stop());
+          }
+          const dims = settings.resolution !== 'source' ? RESOLUTION_DIMS[settings.resolution] : null;
+          broadcastStream = await startNativeDesktopStream(selectedSource, {
+            maxWidth: dims?.width,
+            maxHeight: dims?.height,
+            fps: settings.fps,
+            audioEnabled: settings.audioEnabled,
+            appAudioOnly: settings.appAudioOnly ?? true,
+          });
+        }
+      }
+      await onGoLive(settings, broadcastStream);
       setPreviewStream(null);
       onClose();
     } catch (err: any) {
@@ -289,61 +390,232 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
     window.matchMedia('(dynamic-range: high)').matches;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-[560px] max-h-[92vh] flex flex-col rounded-2xl border border-white/10 bg-[#0d1424] text-slate-100 shadow-2xl overflow-hidden">
-        {/* Top Preview Area */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4 animate-fade-in">
+      <div className="w-full max-w-[660px] max-h-[92vh] flex flex-col rounded-[28px] spatial-modal-shell text-slate-100 overflow-hidden animate-spring-in">
+        {/* Top Preview / Integrated Desktop Picker Area */}
         <div className="p-4 pb-2 space-y-2">
-          <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-white/10 bg-[#070b14] flex items-center justify-center group">
-            {previewStream ? (
-              <>
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  muted
-                  playsInline
-                  className="w-full h-full object-contain"
-                />
-                <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                  <div className="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold backdrop-blur-md">
-                    ● Canlı Önizleme
-                  </div>
-                  {previewVideoSettings?.width && previewVideoSettings?.height && (
-                    <div className="px-2 py-1 rounded-full bg-black/65 border border-white/15 text-cyan-200 text-[10px] font-mono backdrop-blur-md">
-                      {previewVideoSettings.width}×{previewVideoSettings.height}
-                      {previewVideoSettings.frameRate ? ` @ ${Math.round(previewVideoSettings.frameRate)} fps` : ''}
-                    </div>
+          {isWinTauri && (isPickingSource || !previewStream) ? (
+            <div className="rounded-2xl border border-white/10 bg-[#080d18]/90 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="spatial-capsule p-0.5 rounded-full flex items-center gap-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setSourceTab('windows')}
+                    className={`px-3 py-1 rounded-full flex items-center gap-1.5 transition ${
+                      sourceTab === 'windows'
+                        ? 'bg-white/15 text-white shadow-sm'
+                        : 'text-white/60 hover:text-white'
+                    }`}
+                  >
+                    <AppWindow className="w-3.5 h-3.5" />
+                    <span>Pencereler ({desktopWindows.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSourceTab('monitors')}
+                    className={`px-3 py-1 rounded-full flex items-center gap-1.5 transition ${
+                      sourceTab === 'monitors'
+                        ? 'bg-white/15 text-white shadow-sm'
+                        : 'text-white/60 hover:text-white'
+                    }`}
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                    <span>Ekranlar ({desktopMonitors.length})</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {previewStream && (
+                    <button
+                      type="button"
+                      onClick={() => setIsPickingSource(false)}
+                      className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-medium text-white transition"
+                    >
+                      Önizlemeye Dön
+                    </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => void refreshDesktopSources()}
+                    className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 flex items-center gap-1 text-[11px] text-cyan-300 transition"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${desktopLoading ? 'animate-spin' : ''}`} />
+                    <span>Yenile</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handlePickSource}
-                  className="absolute top-2.5 right-2.5 flex items-center gap-1.5 rounded-lg bg-black/70 hover:bg-blue-600/90 px-2.5 py-1.5 text-xs font-medium text-white border border-white/15 transition"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Kaynağı Değiştir
-                </button>
-              </>
-            ) : (
-              <div className="flex flex-col items-center gap-3 text-center px-4">
-                <div className="w-12 h-12 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
-                  <Monitor className="w-6 h-6" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-slate-200">Yayın Önizlemesi</p>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Önizleme için kaynak seçebilir veya ayarları yapıp doğrudan &quot;Yayını Başlat&quot; diyebilirsiniz.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handlePickSource}
-                  className="rounded-lg bg-white/10 hover:bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white border border-white/10 transition"
-                >
-                  Ekran / Pencere Seç
-                </button>
               </div>
-            )}
-          </div>
+
+              <div className="max-h-[228px] overflow-y-auto pr-1">
+                {desktopLoading && desktopWindows.length === 0 && desktopMonitors.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-slate-400">
+                    Açık pencereler ve ekranlar taranıyor...
+                  </div>
+                ) : sourceTab === 'windows' ? (
+                  desktopWindows.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-slate-400">
+                      Paylaşılabilir açık pencere bulunamadı. Ekranlar sekmesini seçebilirsiniz.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {desktopWindows.map((win) => {
+                        const isSel = selectedSource?.kind === 'window' && selectedSource.hwnd === win.hwnd;
+                        return (
+                          <button
+                            key={`win-card-${win.hwnd}`}
+                            type="button"
+                            onClick={() =>
+                              void handleSelectDesktopSource({
+                                kind: 'window',
+                                hwnd: win.hwnd,
+                                title: win.title,
+                                pid: win.pid,
+                                processName: win.process_name,
+                                width: win.width,
+                                height: win.height,
+                              })
+                            }
+                            className={`rounded-xl p-1.5 text-left border transition-all flex flex-col gap-1.5 ${
+                              isSel
+                                ? 'ui-accent-soft ring-2 ring-[var(--ui-accent)] bg-white/[0.09]'
+                                : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08]'
+                            }`}
+                          >
+                            <div className="relative w-full aspect-video rounded-lg overflow-hidden bg-black/60 border border-white/[0.06] flex items-center justify-center">
+                              {win.thumbnail_data_url ? (
+                                <img
+                                  src={win.thumbnail_data_url}
+                                  alt={win.title}
+                                  className="w-full h-full object-contain"
+                                  draggable={false}
+                                />
+                              ) : (
+                                <AppWindow className="w-5 h-5 text-white/35" />
+                              )}
+                              {win.process_name && (
+                                <span className="absolute bottom-1 left-1 px-1 py-0.2 rounded bg-black/75 text-[8px] font-mono text-cyan-200 max-w-[90%] truncate">
+                                  {win.process_name}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] font-medium text-white truncate px-0.5">
+                              {win.is_minimized ? '🗕 ' : ''}{win.title}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {desktopMonitors.map((mon) => {
+                      const isSel = selectedSource?.kind === 'monitor' && selectedSource.index === mon.index;
+                      return (
+                        <button
+                          key={`mon-card-${mon.index}`}
+                          type="button"
+                          onClick={() =>
+                            void handleSelectDesktopSource({
+                              kind: 'monitor',
+                              index: mon.index,
+                              name: mon.name,
+                              width: mon.width,
+                              height: mon.height,
+                            })
+                          }
+                          className={`rounded-xl p-2 text-left border transition-all flex flex-col gap-1.5 ${
+                            isSel
+                              ? 'ui-accent-soft ring-2 ring-[var(--ui-accent)] bg-white/[0.09]'
+                              : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08]'
+                          }`}
+                        >
+                          <div className="relative w-full aspect-video rounded-lg overflow-hidden bg-black/60 border border-white/[0.06] flex items-center justify-center">
+                            {mon.thumbnail_data_url ? (
+                              <img
+                                src={mon.thumbnail_data_url}
+                                alt={mon.name}
+                                className="w-full h-full object-contain"
+                                draggable={false}
+                              />
+                            ) : (
+                              <Monitor className="w-7 h-7 text-blue-300/60" />
+                            )}
+                            {mon.is_primary && (
+                              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[9px] font-bold">
+                                Ana Ekran
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 px-0.5">
+                            <span className="text-[11px] font-medium text-white truncate">{mon.name}</span>
+                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                              {mon.width}×{mon.height}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-white/10 bg-[#070b14] flex items-center justify-center group">
+              {previewStream ? (
+                <>
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    className="w-full h-full object-contain"
+                  />
+                  <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
+                    <div className="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold backdrop-blur-md">
+                      ● Canlı Önizleme
+                    </div>
+                    {selectedSource && (
+                      <div className="px-2 py-1 rounded-full bg-black/65 border border-white/15 text-white text-[10px] font-medium backdrop-blur-md max-w-[200px] truncate">
+                        {selectedSource.kind === 'monitor' ? selectedSource.name : selectedSource.title}
+                      </div>
+                    )}
+                    {previewVideoSettings?.width && previewVideoSettings?.height && (
+                      <div className="px-2 py-1 rounded-full bg-black/65 border border-white/15 text-cyan-200 text-[10px] font-mono backdrop-blur-md">
+                        {previewVideoSettings.width}×{previewVideoSettings.height}
+                        {previewVideoSettings.frameRate ? ` @ ${Math.round(previewVideoSettings.frameRate)} fps` : ''}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handlePickSource}
+                    className="absolute top-2.5 right-2.5 flex items-center gap-1.5 rounded-lg bg-black/70 hover:bg-blue-600/90 px-2.5 py-1.5 text-xs font-medium text-white border border-white/15 transition"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Kaynağı Değiştir
+                  </button>
+                </>
+              ) : (
+                <div className="flex flex-col items-center gap-3 text-center px-4">
+                  <div className="w-12 h-12 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                    <Monitor className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-slate-200">Yayın Önizlemesi</p>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Önizleme için kaynak seçebilir veya ayarları yapıp doğrudan &quot;Yayını Başlat&quot; diyebilirsiniz.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handlePickSource}
+                    className="rounded-lg bg-white/10 hover:bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white border border-white/10 transition"
+                  >
+                    Ekran / Pencere Seç
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Live Stream Quality Summary Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] text-slate-300">
@@ -354,64 +626,6 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
               ~{estimatedMbps} Mbps yükleme • {settings.audioEnabled ? `Ses %${settings.masterVolume}` : 'Ses Kapalı'}
             </span>
           </div>
-
-          {isTauriApp && (desktopMonitors.length > 0 || desktopWindows.length > 0) && (
-            <div className="rounded-xl border border-white/10 bg-white/[0.025] px-3 py-2 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-slate-300">
-                  Masaüstü Kaynakları (Ekranlar &amp; Açık Pencereler)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void refreshDesktopSources()}
-                  className="flex items-center gap-1 text-[10px] text-cyan-300 hover:text-cyan-200 transition"
-                >
-                  <RefreshCw className={`w-3 h-3 ${desktopLoading ? 'animate-spin' : ''}`} />
-                  <span>Yenile</span>
-                </button>
-              </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {desktopMonitors.map((mon) => (
-                  <button
-                    key={`mon-${mon.index}`}
-                    type="button"
-                    onClick={handlePickSource}
-                    title={`${mon.name} (${mon.width}×${mon.height})`}
-                    className="shrink-0 px-2.5 py-1 rounded-lg bg-blue-500/15 hover:bg-blue-500/30 border border-blue-400/30 text-[10px] font-medium text-blue-200 transition flex items-center gap-1.5"
-                  >
-                    <Monitor className="w-3 h-3 text-blue-300" />
-                    <span className="max-w-[140px] truncate">{mon.name}</span>
-                    <span className="font-mono text-white/60">
-                      {mon.width}×{mon.height}
-                    </span>
-                    {mon.is_primary && (
-                      <span className="px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9px]">
-                        Ana
-                      </span>
-                    )}
-                  </button>
-                ))}
-                {desktopWindows.slice(0, 8).map((win) => (
-                  <button
-                    key={`win-${win.hwnd}`}
-                    type="button"
-                    onClick={handlePickSource}
-                    title={win.process_name ? `${win.title} (${win.process_name})` : win.title}
-                    className="shrink-0 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-[10px] text-slate-200 transition max-w-[200px] flex items-center gap-1.5"
-                  >
-                    <span className="truncate">
-                      {win.is_minimized ? '🗕 ' : ''}{win.title}
-                    </span>
-                    {win.process_name && (
-                      <span className="shrink-0 px-1 py-0.2 rounded bg-cyan-500/15 text-cyan-300 font-mono text-[9px]">
-                        {win.process_name}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Scrollable Settings Body */}

@@ -32,13 +32,13 @@ pub struct RemoteInputPayload {
 
 #[derive(serde::Serialize, Clone, Debug)]
 pub struct DisplayMonitorInfo {
-    index: usize,
-    name: String,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-    is_primary: bool,
+    pub index: usize,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub is_primary: bool,
 }
 
 #[cfg(target_os = "windows")]

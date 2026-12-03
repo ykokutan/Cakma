@@ -537,7 +537,10 @@ export const LiveCaptionsOverlay: React.FC<LiveCaptionsOverlayProps> = ({
 
         isProcessingRef.current = true;
         const id = `w-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-        worker.postMessage({ type: 'transcribe', id, audio: pcm16k }, [pcm16k.buffer]);
+        worker.postMessage(
+          { type: 'transcribe', id, audio: pcm16k, language: browserLangRef.current },
+          [pcm16k.buffer]
+        );
       };
 
       processor.onaudioprocess = (audioEvent) => {

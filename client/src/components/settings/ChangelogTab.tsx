@@ -15,11 +15,23 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v1.9.0 - Latest */}
+        {/* v1.9.1 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v1.9.0 — Son Sürüm (Spatial Glass v2 Arayüz Yenilemesi)</span>
+            <span className="text-xs font-bold text-emerald-300">v1.9.1 — Son Sürüm (Uygulama İçi Ekran/Pencere Seçici &amp; Türkçe Ses Çözümleme)</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Uygulama İçi Canlı Ekran &amp; Pencere Seçici:</span> Windows masaüstü uygulamasında dışarıya açılan WebView2 sistem penceresi (<code className="text-emerald-200">tauri.localhost</code> seçicisi) kaldırıldı; ekran ve pencereler canlı önizleme görselleriyle doğrudan <code className="text-emerald-200">GoLiveModal</code>, 1-e-1 arama ve hızlı ekran görüntüsü içinden seçilir ve WASAPI uygulama/sistem sesi aktarılır.</li>
+            <li><span className="text-white font-semibold">Doğru Türkçe Sesli Mesaj Çözümleme:</span> Yerel Whisper motoru <code className="text-emerald-200">whisper-base (q8)</code> modeline yükseltildi, stereo-mono karıştırma, sessizlik kırpma ve düşük ses normalleştirme eklendi; konuşma dili varsayılan olarak Türkçe (<code className="text-emerald-200">TR</code>) kilitlenir ve oynatıcıda hızlı dil değiştirme (<code className="text-emerald-200">TR / EN / DE / RU / FR / OTO</code>) düğmesi sunar.</li>
+          </ul>
+        </div>
+
+        {/* v1.9.0 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v1.9.0 — Spatial Glass v2 Arayüz Yenilemesi</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 font-medium">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Spatial Glass v2 Masaüstü &amp; Mobil İskeleti:</span> Yüzen sunucu/kanal adaları, entegre şeffaf başlık çubuğu, sol alta sabitlenen ortak <code className="text-emerald-200">FloatingUserPod</code> kullanıcı kapsülü, mobil cihazlarda 4 sekmeli <code className="text-emerald-200">MobileBottomDock</code> ve dinamik ortam renk sızıntılı arka plan eklendi.</li>

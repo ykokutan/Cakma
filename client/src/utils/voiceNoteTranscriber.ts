@@ -1,6 +1,6 @@
 import { authFetch, getStoredServerHost } from './authFetch';
 import { fetchAudioArrayBuffer } from './audioWaveform';
-import { cleanWhisperTranscript, downsampleTo16kHz } from './liveCaptionHelpers';
+import { cleanWhisperTranscript, prepareSpeechPcm16k } from './liveCaptionHelpers';
 
 type WorkerMsg =
   | { type: 'progress'; progress: number; status: string; file?: string }
@@ -86,7 +86,7 @@ function ensureWorkerReady(onProgress?: (pct: number) => void): Promise<Worker> 
   return workerReadyPromise.then(() => worker);
 }
 
-async function tryServerHybridTranscribe(url: string): Promise<string | null> {
+async function tryServerHybridTranscribe(url: string, language: string): Promise<string | null> {
   // Strictly keep decrypted E2EE / local blob: audio on-device!
   if (!url || url.startsWith('blob:')) return null;
 
@@ -95,7 +95,7 @@ async function tryServerHybridTranscribe(url: string): Promise<string | null> {
   let payload: Record<string, string> | null = null;
   const uploadMatch = url.match(/\/uploads\/([a-zA-Z0-9._-]+)/);
   if (uploadMatch?.[1]) {
-    payload = { uploadFilename: uploadMatch[1] };
+    payload = { uploadFilename: uploadMatch[1], language };
   } else if (url.startsWith('data:audio/') && url.length < 5_000_000) {
     const commaIdx = url.indexOf(',');
     if (commaIdx > 0 && url.slice(5, commaIdx).toLowerCase().includes(';base64')) {
@@ -103,6 +103,7 @@ async function tryServerHybridTranscribe(url: string): Promise<string | null> {
       payload = {
         audioBase64: url.slice(commaIdx + 1).replace(/\s+/g, ''),
         mimeType: mime,
+        language,
       };
     }
   }
@@ -125,16 +126,32 @@ async function tryServerHybridTranscribe(url: string): Promise<string | null> {
   return null;
 }
 
+export interface TranscribeVoiceNoteOptions {
+  language?: string;
+  forceRefresh?: boolean;
+  onProgress?: (pct: number) => void;
+}
+
 export async function transcribeVoiceNoteUrl(
   url: string,
-  onProgress?: (pct: number) => void
+  optionsOrProgress?: ((pct: number) => void) | TranscribeVoiceNoteOptions
 ): Promise<string> {
-  const cached = transcriptCache.get(url);
-  if (cached) return cached;
+  const opts: TranscribeVoiceNoteOptions =
+    typeof optionsOrProgress === 'function'
+      ? { onProgress: optionsOrProgress }
+      : optionsOrProgress || {};
+  const effectiveLang = (opts.language || 'tr').trim().toLowerCase() || 'tr';
+  const onProgress = opts.onProgress;
+  const cacheKey = `${url}::${effectiveLang}`;
 
-  const hybridText = await tryServerHybridTranscribe(url);
+  if (!opts.forceRefresh) {
+    const cached = transcriptCache.get(cacheKey);
+    if (cached) return cached;
+  }
+
+  const hybridText = await tryServerHybridTranscribe(url, effectiveLang);
   if (hybridText) {
-    transcriptCache.set(url, hybridText);
+    transcriptCache.set(cacheKey, hybridText);
     return hybridText;
   }
 
@@ -148,8 +165,11 @@ export async function transcribeVoiceNoteUrl(
   let pcm16k: Float32Array;
   try {
     const audioBuffer = await audioCtx.decodeAudioData(rawBuffer);
-    const channelData = audioBuffer.getChannelData(0);
-    pcm16k = downsampleTo16kHz(new Float32Array(channelData), audioBuffer.sampleRate);
+    const channels: Float32Array[] = [];
+    for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++) {
+      channels.push(new Float32Array(audioBuffer.getChannelData(ch)));
+    }
+    pcm16k = prepareSpeechPcm16k(channels, audioBuffer.sampleRate);
   } finally {
     await audioCtx.close().catch(() => {});
   }
@@ -163,11 +183,14 @@ export async function transcribeVoiceNoteUrl(
     const id = `vn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const rawText = await new Promise<string>((resolve, reject) => {
       pendingJobs.set(id, { resolve, reject });
-      worker.postMessage({ type: 'transcribe', id, audio: pcm16k }, [pcm16k.buffer]);
+      worker.postMessage(
+        { type: 'transcribe', id, audio: pcm16k, language: effectiveLang },
+        [pcm16k.buffer]
+      );
     });
     const cleaned = cleanWhisperTranscript(rawText);
     if (cleaned) {
-      transcriptCache.set(url, cleaned);
+      transcriptCache.set(cacheKey, cleaned);
     }
     return cleaned;
   } finally {

@@ -48,6 +48,8 @@ import { evaluatePeerKeyTrust, acknowledgePeerKeyChange } from '../utils/e2eeTof
 import { evaluateHorizontalSwipe } from '../utils/touchGestures';
 import { ReportContentModal } from './ReportContentModal';
 import { requestAndroidPip, syncAndroidStreamWatchState } from '../utils/mobileVoiceBridge';
+import { captureDesktopSourceStillDataUrl, isWindowsTauriApp } from '../utils/nativeDesktopCapture';
+import { pickDesktopCaptureSource } from './DesktopSourcePickerModal';
 
 const VoiceRoomArea = lazy(() => import('./VoiceRoomArea').then((m) => ({ default: m.VoiceRoomArea })));
 const FriendsDashboard = lazy(() => import('./FriendsDashboard').then((m) => ({ default: m.FriendsDashboard })));
@@ -1263,23 +1265,42 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     if (isCapturingScreenshot) return;
     setIsCapturingScreenshot(true);
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-      const video = document.createElement('video');
-      video.srcObject = stream;
-      video.muted = true;
-      await video.play();
-      await new Promise((r) => setTimeout(r, 150));
-      const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth || 1280;
-      canvas.height = video.videoHeight || 720;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const webpUrl = canvas.toDataURL('image/webp', 0.86);
-        const useWebp = webpUrl.startsWith('data:image/webp');
-        const dataUrl = useWebp ? webpUrl : canvas.toDataURL('image/png');
-        const ext = useWebp ? 'webp' : 'png';
-        const mime = useWebp ? 'image/webp' : 'image/png';
+      let dataUrl = '';
+      let ext = 'jpg';
+      let mime = 'image/jpeg';
+
+      if (isWindowsTauriApp()) {
+        const picked = await pickDesktopCaptureSource({
+          title: 'Ekran Görüntüsü Alınacak Pencere / Ekran',
+          subtitle: 'Görüntüsünü alıp sohbete eklemek istediğiniz kaynağı seçin.',
+          confirmLabel: 'Görüntü Al',
+          allowAudio: false,
+        });
+        if (!picked) return;
+        dataUrl = await captureDesktopSourceStillDataUrl(picked.source);
+      } else {
+        const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        const video = document.createElement('video');
+        video.srcObject = stream;
+        video.muted = true;
+        await video.play();
+        await new Promise((r) => setTimeout(r, 150));
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth || 1280;
+        canvas.height = video.videoHeight || 720;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const webpUrl = canvas.toDataURL('image/webp', 0.86);
+          const useWebp = webpUrl.startsWith('data:image/webp');
+          dataUrl = useWebp ? webpUrl : canvas.toDataURL('image/png');
+          ext = useWebp ? 'webp' : 'png';
+          mime = useWebp ? 'image/webp' : 'image/png';
+        }
+        stream.getTracks().forEach((t) => t.stop());
+      }
+
+      if (dataUrl) {
         const shotName = `ekran-goruntusu-${new Date().toISOString().slice(11, 19).replace(/:/g, '-')}.${ext}`;
         let uploaded: MessageAttachment;
         if (isDM && dmE2eeEnabled && dmPeerPublicKey && currentUser?.username) {
@@ -1300,7 +1321,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         }
         setPendingAttachments((prev) => [...prev, uploaded]);
       }
-      stream.getTracks().forEach((t) => t.stop());
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '';
       const name = err instanceof Error ? err.name : '';

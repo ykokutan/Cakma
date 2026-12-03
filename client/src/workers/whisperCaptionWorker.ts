@@ -6,7 +6,7 @@ interface ProgressInfoLike {
 
 type WorkerRequest =
   | { type: 'init' }
-  | { type: 'transcribe'; id: string; audio: Float32Array };
+  | { type: 'transcribe'; id: string; audio: Float32Array; language?: string };
 
 interface AsrChunkOutput {
   text?: string;
@@ -16,9 +16,26 @@ type AsrTranscriber = (
   audio: Float32Array,
   options?: {
     task?: 'transcribe' | 'translate';
+    language?: string;
+    chunk_length_s?: number;
+    stride_length_s?: number;
     return_timestamps?: boolean;
   }
 ) => Promise<AsrChunkOutput | AsrChunkOutput[]>;
+
+const WHISPER_LANGUAGE_MAP: Record<string, string> = {
+  tr: 'turkish',
+  en: 'english',
+  de: 'german',
+  ru: 'russian',
+  fr: 'french',
+};
+
+function resolveWorkerLanguage(lang?: string): string | undefined {
+  const code = String(lang || '').trim().toLowerCase();
+  if (!code || code === 'auto') return undefined;
+  return WHISPER_LANGUAGE_MAP[code];
+}
 
 interface TransformersModuleLike {
   env: {
@@ -81,11 +98,19 @@ async function getTranscriber(): Promise<AsrTranscriber> {
         });
       };
 
-      return mod.pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
-        dtype: 'q8',
-        device: 'wasm',
-        progress_callback: progressCallback,
-      });
+      try {
+        return await mod.pipeline('automatic-speech-recognition', 'Xenova/whisper-base', {
+          dtype: 'q8',
+          device: 'wasm',
+          progress_callback: progressCallback,
+        });
+      } catch {
+        return mod.pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
+          dtype: 'q8',
+          device: 'wasm',
+          progress_callback: progressCallback,
+        });
+      }
     })();
   }
 
@@ -111,8 +136,12 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   if (data.type === 'transcribe') {
     try {
       const transcriber = await getTranscriber();
+      const whisperLang = resolveWorkerLanguage(data.language);
       const out = await transcriber(data.audio, {
         task: 'transcribe',
+        ...(whisperLang ? { language: whisperLang } : {}),
+        chunk_length_s: 30,
+        stride_length_s: 5,
         return_timestamps: false,
       });
       const text = Array.isArray(out)

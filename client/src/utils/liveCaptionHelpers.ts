@@ -172,6 +172,20 @@ const WHISPER_SILENCE_HALLUCINATIONS = new Set([
   'mbc',
 ]);
 
+const WHISPER_LANG_CODE_TO_NAME: Record<string, string> = {
+  tr: 'turkish',
+  en: 'english',
+  de: 'german',
+  ru: 'russian',
+  fr: 'french',
+};
+
+export function resolveWhisperLanguageName(lang?: string | null): string | undefined {
+  const normalized = String(lang || '').trim().toLowerCase();
+  if (!normalized || normalized === 'auto') return undefined;
+  return WHISPER_LANG_CODE_TO_NAME[normalized];
+}
+
 export function downsampleTo16kHz(samples: Float32Array, inputSampleRate: number): Float32Array {
   if (inputSampleRate <= 0 || samples.length === 0) {
     return new Float32Array(0);
@@ -194,6 +208,74 @@ export function downsampleTo16kHz(samples: Float32Array, inputSampleRate: number
     result[i] = count > 0 ? sum / count : samples[Math.min(start, samples.length - 1)];
   }
   return result;
+}
+
+export function prepareSpeechPcm16k(
+  channels: Float32Array[],
+  inputSampleRate: number
+): Float32Array {
+  if (inputSampleRate <= 0 || channels.length === 0 || channels[0].length === 0) {
+    return new Float32Array(0);
+  }
+
+  const len = channels[0].length;
+  let mono: Float32Array;
+  if (channels.length === 1) {
+    mono = channels[0];
+  } else {
+    mono = new Float32Array(len);
+    const chCount = channels.length;
+    for (let i = 0; i < len; i++) {
+      let acc = 0;
+      for (let c = 0; c < chCount; c++) {
+        acc += channels[c][i] ?? 0;
+      }
+      mono[i] = acc / chCount;
+    }
+  }
+
+  const pcm16k = downsampleTo16kHz(mono, inputSampleRate);
+  if (pcm16k.length === 0) return pcm16k;
+
+  // Trim leading/trailing dead silence while preserving 160ms padding
+  const silenceThreshold = 0.004;
+  const padSamples = 2560; // 160ms at 16kHz
+  let firstActive = -1;
+  let lastActive = -1;
+  for (let i = 0; i < pcm16k.length; i++) {
+    if (Math.abs(pcm16k[i]) >= silenceThreshold) {
+      if (firstActive === -1) firstActive = i;
+      lastActive = i;
+    }
+  }
+
+  let sliced: Float32Array;
+  if (firstActive !== -1 && lastActive >= firstActive) {
+    const start = Math.max(0, firstActive - padSamples);
+    const end = Math.min(pcm16k.length, lastActive + padSamples + 1);
+    sliced = pcm16k.slice(start, end);
+  } else {
+    sliced = new Float32Array(pcm16k);
+  }
+
+  // Normalize quiet speech so Whisper doesn't misclassify low-gain recordings
+  let peak = 0;
+  let sumSq = 0;
+  for (let i = 0; i < sliced.length; i++) {
+    const abs = Math.abs(sliced[i]);
+    if (abs > peak) peak = abs;
+    sumSq += sliced[i] * sliced[i];
+  }
+  const rms = Math.sqrt(sumSq / sliced.length);
+
+  if (rms >= 0.0025 && peak > 0 && peak < 0.85) {
+    const gain = Math.min(10, 0.85 / peak);
+    for (let i = 0; i < sliced.length; i++) {
+      sliced[i] = Math.max(-1, Math.min(1, sliced[i] * gain));
+    }
+  }
+
+  return sliced;
 }
 
 export function computeAudioRms(samples: Float32Array): number {

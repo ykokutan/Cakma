@@ -1,0 +1,1503 @@
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct DesktopMonitorSource {
+    pub index: usize,
+    pub name: String,
+    pub width: i32,
+    pub height: i32,
+    pub is_primary: bool,
+    pub thumbnail_data_url: Option<String>,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct DesktopWindowSource {
+    pub hwnd: isize,
+    pub title: String,
+    pub is_minimized: bool,
+    pub pid: u32,
+    pub process_name: String,
+    pub width: i32,
+    pub height: i32,
+    pub thumbnail_data_url: Option<String>,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct DesktopCaptureCatalog {
+    pub supported: bool,
+    pub monitors: Vec<DesktopMonitorSource>,
+    pub windows: Vec<DesktopWindowSource>,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct NativeCaptureStartResult {
+    pub session_id: String,
+    pub width: u32,
+    pub height: u32,
+    pub audio_active: bool,
+}
+
+#[derive(serde::Deserialize, Clone, Debug)]
+pub struct CaptureSourceTarget {
+    pub source_type: String,
+    pub monitor_index: Option<usize>,
+    pub hwnd: Option<isize>,
+    pub pid: Option<u32>,
+}
+
+pub(crate) fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if bytes.is_empty() {
+        return String::new();
+    }
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    let mut i = 0;
+    while i < bytes.len() {
+        let b0 = bytes[i] as u32;
+        let b1 = if i + 1 < bytes.len() { bytes[i + 1] as u32 } else { 0 };
+        let b2 = if i + 2 < bytes.len() { bytes[i + 2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if i + 1 < bytes.len() {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if i + 2 < bytes.len() {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        i += 3;
+    }
+    out
+}
+
+pub(crate) fn compute_scaled_capture_dims(
+    src_w: u32,
+    src_h: u32,
+    max_w: Option<u32>,
+    max_h: Option<u32>,
+) -> (u32, u32) {
+    let sw = src_w.max(2);
+    let sh = src_h.max(2);
+    let scale_w = max_w
+        .filter(|&w| w > 0 && w < sw)
+        .map(|w| w as f64 / sw as f64)
+        .unwrap_or(1.0);
+    let scale_h = max_h
+        .filter(|&h| h > 0 && h < sh)
+        .map(|h| h as f64 / sh as f64)
+        .unwrap_or(1.0);
+    let scale = scale_w.min(scale_h).clamp(0.01, 1.0);
+
+    let mut out_w = ((sw as f64 * scale).round() as u32).clamp(2, sw);
+    let mut out_h = ((sh as f64 * scale).round() as u32).clamp(2, sh);
+    if out_w % 2 != 0 {
+        out_w = (out_w - 1).max(2);
+    }
+    if out_h % 2 != 0 {
+        out_h = (out_h - 1).max(2);
+    }
+    (out_w, out_h)
+}
+
+pub(crate) fn pack_video_frame_packet(
+    seq: u32,
+    width: u16,
+    height: u16,
+    jpeg_bytes: &[u8],
+) -> Vec<u8> {
+    let mut packet = Vec::with_capacity(8 + jpeg_bytes.len());
+    packet.extend_from_slice(&seq.to_le_bytes());
+    packet.extend_from_slice(&width.to_le_bytes());
+    packet.extend_from_slice(&height.to_le_bytes());
+    packet.extend_from_slice(jpeg_bytes);
+    packet
+}
+
+struct LatestFrameState {
+    seq: u32,
+    width: u16,
+    height: u16,
+    jpeg: Vec<u8>,
+    ended: bool,
+}
+
+struct CaptureSession {
+    stop_flag: Arc<AtomicBool>,
+    fps: Arc<AtomicU32>,
+    max_width: Arc<AtomicU32>,
+    max_height: Arc<AtomicU32>,
+    frame_signal: Arc<(Mutex<LatestFrameState>, Condvar)>,
+    audio_samples: Arc<Mutex<Vec<f32>>>,
+}
+
+static SESSION_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+fn capture_sessions() -> &'static Mutex<HashMap<String, Arc<CaptureSession>>> {
+    static SESSIONS: OnceLock<Mutex<HashMap<String, Arc<CaptureSession>>>> = OnceLock::new();
+    SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[cfg(target_os = "windows")]
+mod win_cap {
+    use super::{compute_scaled_capture_dims, encode_base64};
+    use std::ffi::c_void;
+    use std::mem::{ManuallyDrop, size_of, zeroed};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Condvar, Mutex, OnceLock};
+    use windows::Win32::Foundation::{HGLOBAL, HWND};
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+    use windows::Win32::Media::Audio::{
+        AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED,
+        AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_LOOPBACK,
+        AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, AUDIOCLIENT_ACTIVATION_PARAMS,
+        AUDIOCLIENT_ACTIVATION_PARAMS_0, AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
+        AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS, ActivateAudioInterfaceAsync,
+        IActivateAudioInterfaceAsyncOperation, IActivateAudioInterfaceCompletionHandler,
+        IActivateAudioInterfaceCompletionHandler_Impl, IAudioCaptureClient, IAudioClient,
+        IMMDeviceEnumerator, MMDeviceEnumerator,
+        PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
+        PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE, WAVEFORMATEX, eConsole, eRender,
+    };
+    use windows::Win32::System::Com::StructuredStorage::{
+        CreateStreamOnHGlobal, PROPVARIANT, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
+    };
+    use windows::Win32::System::Com::{
+        BLOB, CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
+        STREAM_SEEK_CUR, STREAM_SEEK_SET,
+    };
+    use windows::Win32::System::Variant::VT_BLOB;
+    use windows_core::{GUID, Interface, Ref, Result as WinResult, implement, w};
+
+    const SRCCOPY: u32 = 0x00CC0020;
+    const CAPTUREBLT: u32 = 0x40000000;
+    const HALFTONE: i32 = 4;
+    const DIB_RGB_COLORS: u32 = 0;
+    const BI_RGB: u32 = 0;
+    const PW_RENDERFULLCONTENT: u32 = 2;
+    const CURSOR_SHOWING: u32 = 1;
+    const DI_NORMAL: u32 = 0x0003;
+    const PIXEL_FORMAT_32BPP_RGB: i32 = 0x22009;
+    const ENCODER_PARAM_VALUE_TYPE_LONG: u32 = 4;
+    const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct Rect {
+        pub left: i32,
+        pub top: i32,
+        pub right: i32,
+        pub bottom: i32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+
+    #[repr(C)]
+    struct CursorInfo {
+        cb_size: u32,
+        flags: u32,
+        h_cursor: isize,
+        pt_screen_pos: Point,
+    }
+
+    #[repr(C)]
+    struct BitmapInfoHeader {
+        bi_size: u32,
+        bi_width: i32,
+        bi_height: i32,
+        bi_planes: u16,
+        bi_bit_count: u16,
+        bi_compression: u32,
+        bi_size_image: u32,
+        bi_x_pels_per_meter: i32,
+        bi_y_pels_per_meter: i32,
+        bi_clr_used: u32,
+        bi_clr_important: u32,
+    }
+
+    #[repr(C)]
+    struct BitmapInfo {
+        bmi_header: BitmapInfoHeader,
+        bmi_colors: [u32; 1],
+    }
+
+    #[repr(C)]
+    struct GdiplusStartupInput {
+        gdiplus_version: u32,
+        debug_event_callback: usize,
+        suppress_background_thread: i32,
+        suppress_external_codecs: i32,
+    }
+
+    #[repr(C)]
+    struct EncoderParameter {
+        guid: GUID,
+        number_of_values: u32,
+        value_type: u32,
+        value: *mut c_void,
+    }
+
+    #[repr(C)]
+    struct EncoderParameters {
+        count: u32,
+        parameter: [EncoderParameter; 1],
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetDC(hwnd: isize) -> isize;
+        fn GetWindowDC(hwnd: isize) -> isize;
+        fn ReleaseDC(hwnd: isize, hdc: isize) -> i32;
+        fn GetWindowRect(hwnd: isize, rect: *mut Rect) -> i32;
+        fn IsWindow(hwnd: isize) -> i32;
+        fn IsIconic(hwnd: isize) -> i32;
+        fn PrintWindow(hwnd: isize, hdc_blt: isize, n_flags: u32) -> i32;
+        fn GetCursorInfo(pci: *mut CursorInfo) -> i32;
+        fn DrawIconEx(
+            hdc: isize,
+            x_left: i32,
+            y_top: i32,
+            h_icon: isize,
+            cx_width: i32,
+            cy_width: i32,
+            istep_if_ani_cur: u32,
+            hbr_flicker_free_draw: isize,
+            di_flags: u32,
+        ) -> i32;
+    }
+
+    #[link(name = "gdi32")]
+    unsafe extern "system" {
+        fn CreateCompatibleDC(hdc: isize) -> isize;
+        fn DeleteDC(hdc: isize) -> i32;
+        fn CreateDIBSection(
+            hdc: isize,
+            lpbmi: *const BitmapInfo,
+            usage: u32,
+            ppv_bits: *mut *mut c_void,
+            h_section: isize,
+            offset: u32,
+        ) -> isize;
+        fn SelectObject(hdc: isize, h: isize) -> isize;
+        fn DeleteObject(ho: isize) -> i32;
+        fn BitBlt(
+            hdc: isize,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            hdc_src: isize,
+            x1: i32,
+            y1: i32,
+            rop: u32,
+        ) -> i32;
+        fn StretchBlt(
+            hdc_dest: isize,
+            x_dest: i32,
+            y_dest: i32,
+            w_dest: i32,
+            h_dest: i32,
+            hdc_src: isize,
+            x_src: i32,
+            y_src: i32,
+            w_src: i32,
+            h_src: i32,
+            rop: u32,
+        ) -> i32;
+        fn SetStretchBltMode(hdc: isize, mode: i32) -> i32;
+        fn GdiFlush() -> i32;
+    }
+
+    #[link(name = "gdiplus")]
+    unsafe extern "system" {
+        fn GdiplusStartup(
+            token: *mut usize,
+            input: *const GdiplusStartupInput,
+            output: *mut c_void,
+        ) -> i32;
+        fn GdipCreateBitmapFromScan0(
+            width: i32,
+            height: i32,
+            stride: i32,
+            format: i32,
+            scan0: *mut u8,
+            bitmap: *mut *mut c_void,
+        ) -> i32;
+        fn GdipDisposeImage(image: *mut c_void) -> i32;
+        fn GdipSaveImageToStream(
+            image: *mut c_void,
+            stream: *mut c_void,
+            clsid_encoder: *const GUID,
+            encoder_params: *const EncoderParameters,
+        ) -> i32;
+    }
+
+    const JPEG_ENCODER_CLSID: GUID = GUID::from_u128(0x557CF401_1A04_11D3_9A73_0000F81EF32E);
+    const ENCODER_QUALITY_GUID: GUID = GUID::from_u128(0x1D5BE4B5_FA4A_452D_9CDD_5DB35105E7EB);
+
+    fn ensure_gdiplus_init() -> bool {
+        static TOKEN: OnceLock<usize> = OnceLock::new();
+        let token = *TOKEN.get_or_init(|| unsafe {
+            let mut t: usize = 0;
+            let input = GdiplusStartupInput {
+                gdiplus_version: 1,
+                debug_event_callback: 0,
+                suppress_background_thread: 0,
+                suppress_external_codecs: 0,
+            };
+            if GdiplusStartup(&mut t, &input, std::ptr::null_mut()) == 0 {
+                t
+            } else {
+                0
+            }
+        });
+        token != 0
+    }
+
+    struct DibSurface {
+        hdc: isize,
+        hbmp: isize,
+        prev_obj: isize,
+        bits: *mut u8,
+        width: u32,
+        height: u32,
+    }
+
+    impl DibSurface {
+        fn new(ref_dc: isize, width: u32, height: u32) -> Option<Self> {
+            unsafe {
+                let hdc = CreateCompatibleDC(ref_dc);
+                if hdc == 0 {
+                    return None;
+                }
+                let bmi = BitmapInfo {
+                    bmi_header: BitmapInfoHeader {
+                        bi_size: size_of::<BitmapInfoHeader>() as u32,
+                        bi_width: width as i32,
+                        bi_height: -(height as i32),
+                        bi_planes: 1,
+                        bi_bit_count: 32,
+                        bi_compression: BI_RGB,
+                        bi_size_image: 0,
+                        bi_x_pels_per_meter: 0,
+                        bi_y_pels_per_meter: 0,
+                        bi_clr_used: 0,
+                        bi_clr_important: 0,
+                    },
+                    bmi_colors: [0],
+                };
+                let mut bits_raw: *mut c_void = std::ptr::null_mut();
+                let hbmp = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &mut bits_raw, 0, 0);
+                if hbmp == 0 || bits_raw.is_null() {
+                    if hbmp != 0 {
+                        DeleteObject(hbmp);
+                    }
+                    DeleteDC(hdc);
+                    return None;
+                }
+                let prev_obj = SelectObject(hdc, hbmp);
+                Some(Self {
+                    hdc,
+                    hbmp,
+                    prev_obj,
+                    bits: bits_raw as *mut u8,
+                    width,
+                    height,
+                })
+            }
+        }
+
+        fn encode_jpeg(&self, quality: u32) -> Result<Vec<u8>, String> {
+            if !ensure_gdiplus_init() {
+                return Err("GDI+ başlatılamadı".to_string());
+            }
+            unsafe {
+                GdiFlush();
+                let mut gp_bitmap: *mut c_void = std::ptr::null_mut();
+                let status = GdipCreateBitmapFromScan0(
+                    self.width as i32,
+                    self.height as i32,
+                    (self.width * 4) as i32,
+                    PIXEL_FORMAT_32BPP_RGB,
+                    self.bits,
+                    &mut gp_bitmap,
+                );
+                if status != 0 || gp_bitmap.is_null() {
+                    return Err(format!("GdipCreateBitmapFromScan0 hatası: {}", status));
+                }
+
+                let stream = CreateStreamOnHGlobal(HGLOBAL::default(), true).map_err(|e| {
+                    GdipDisposeImage(gp_bitmap);
+                    format!("CreateStreamOnHGlobal hatası: {}", e)
+                })?;
+
+                let mut q = quality.clamp(25, 95);
+                let params = EncoderParameters {
+                    count: 1,
+                    parameter: [EncoderParameter {
+                        guid: ENCODER_QUALITY_GUID,
+                        number_of_values: 1,
+                        value_type: ENCODER_PARAM_VALUE_TYPE_LONG,
+                        value: &mut q as *mut u32 as *mut c_void,
+                    }],
+                };
+
+                let save_status = GdipSaveImageToStream(
+                    gp_bitmap,
+                    stream.as_raw(),
+                    &JPEG_ENCODER_CLSID,
+                    &params,
+                );
+                GdipDisposeImage(gp_bitmap);
+                if save_status != 0 {
+                    return Err(format!("JPEG kodlama hatası: {}", save_status));
+                }
+
+                let mut end_pos: u64 = 0;
+                stream
+                    .Seek(0, STREAM_SEEK_CUR, Some(&mut end_pos))
+                    .map_err(|e| format!("Stream seek hatası: {}", e))?;
+                if end_pos == 0 || end_pos > 16 * 1024 * 1024 {
+                    return Err("Geçersiz JPEG boyutu".to_string());
+                }
+                stream
+                    .Seek(0, STREAM_SEEK_SET, None)
+                    .map_err(|e| format!("Stream rewind hatası: {}", e))?;
+
+                let mut buf = vec![0u8; end_pos as usize];
+                let mut read_bytes: u32 = 0;
+                let hr = stream.Read(
+                    buf.as_mut_ptr() as *mut c_void,
+                    end_pos as u32,
+                    Some(&mut read_bytes),
+                );
+                if hr.is_err() {
+                    return Err("Stream okuma hatası".to_string());
+                }
+                buf.truncate(read_bytes as usize);
+                Ok(buf)
+            }
+        }
+    }
+
+    impl Drop for DibSurface {
+        fn drop(&mut self) {
+            unsafe {
+                if self.prev_obj != 0 {
+                    SelectObject(self.hdc, self.prev_obj);
+                }
+                if self.hbmp != 0 {
+                    DeleteObject(self.hbmp);
+                }
+                if self.hdc != 0 {
+                    DeleteDC(self.hdc);
+                }
+            }
+        }
+    }
+
+    pub fn is_window_cloaked(hwnd: isize) -> bool {
+        unsafe {
+            let mut cloaked: u32 = 0;
+            let hr = DwmGetWindowAttribute(
+                HWND(hwnd as *mut c_void),
+                DWMWA_CLOAKED,
+                &mut cloaked as *mut u32 as *mut c_void,
+                size_of::<u32>() as u32,
+            );
+            hr.is_ok() && cloaked != 0
+        }
+    }
+
+    pub fn get_window_dims(hwnd: isize) -> Option<Rect> {
+        unsafe {
+            if IsWindow(hwnd) == 0 {
+                return None;
+            }
+            let mut rect: Rect = zeroed();
+            if GetWindowRect(hwnd, &mut rect) == 0 {
+                return None;
+            }
+            Some(rect)
+        }
+    }
+
+    fn draw_cursor_into_surface(
+        surface: &DibSurface,
+        origin_x: i32,
+        origin_y: i32,
+        src_w: u32,
+        src_h: u32,
+    ) {
+        unsafe {
+            let mut ci = CursorInfo {
+                cb_size: size_of::<CursorInfo>() as u32,
+                flags: 0,
+                h_cursor: 0,
+                pt_screen_pos: Point { x: 0, y: 0 },
+            };
+            if GetCursorInfo(&mut ci) == 0 || (ci.flags & CURSOR_SHOWING) == 0 || ci.h_cursor == 0 {
+                return;
+            }
+            let rel_x = ci.pt_screen_pos.x - origin_x;
+            let rel_y = ci.pt_screen_pos.y - origin_y;
+            if rel_x < -16 || rel_y < -16 || rel_x >= src_w as i32 + 16 || rel_y >= src_h as i32 + 16
+            {
+                return;
+            }
+            let scaled_x = ((rel_x as f64) * (surface.width as f64 / src_w.max(1) as f64)).round() as i32;
+            let scaled_y = ((rel_y as f64) * (surface.height as f64 / src_h.max(1) as f64)).round() as i32;
+            DrawIconEx(
+                surface.hdc,
+                scaled_x,
+                scaled_y,
+                ci.h_cursor,
+                0,
+                0,
+                0,
+                0,
+                DI_NORMAL,
+            );
+        }
+    }
+
+    pub struct ReusableCaptureScratch {
+        src_surface: Option<DibSurface>,
+        dst_surface: Option<DibSurface>,
+    }
+
+    impl ReusableCaptureScratch {
+        pub fn new() -> Self {
+            Self {
+                src_surface: None,
+                dst_surface: None,
+            }
+        }
+
+        fn ensure_dst(&mut self, ref_dc: isize, w: u32, h: u32) -> Option<&DibSurface> {
+            let recreate = match &self.dst_surface {
+                Some(s) => s.width != w || s.height != h,
+                None => true,
+            };
+            if recreate {
+                self.dst_surface = DibSurface::new(ref_dc, w, h);
+            }
+            self.dst_surface.as_ref()
+        }
+
+        fn ensure_src(&mut self, ref_dc: isize, w: u32, h: u32) -> Option<&DibSurface> {
+            let recreate = match &self.src_surface {
+                Some(s) => s.width != w || s.height != h,
+                None => true,
+            };
+            if recreate {
+                self.src_surface = DibSurface::new(ref_dc, w, h);
+            }
+            self.src_surface.as_ref()
+        }
+
+        pub fn capture_monitor(
+            &mut self,
+            x: i32,
+            y: i32,
+            src_w: u32,
+            src_h: u32,
+            max_w: Option<u32>,
+            max_h: Option<u32>,
+            quality: u32,
+            draw_cursor: bool,
+        ) -> Result<(u16, u16, Vec<u8>), String> {
+            let (dst_w, dst_h) = compute_scaled_capture_dims(src_w, src_h, max_w, max_h);
+            unsafe {
+                let screen_dc = GetDC(0);
+                if screen_dc == 0 {
+                    return Err("Ekran DC alınamadı".to_string());
+                }
+                let surface = match self.ensure_dst(screen_dc, dst_w, dst_h) {
+                    Some(s) => s,
+                    None => {
+                        ReleaseDC(0, screen_dc);
+                        return Err("DIB yüzey oluşturulamadı".to_string());
+                    }
+                };
+
+                let ok = if dst_w == src_w && dst_h == src_h {
+                    BitBlt(
+                        surface.hdc,
+                        0,
+                        0,
+                        dst_w as i32,
+                        dst_h as i32,
+                        screen_dc,
+                        x,
+                        y,
+                        SRCCOPY | CAPTUREBLT,
+                    )
+                } else {
+                    SetStretchBltMode(surface.hdc, HALFTONE);
+                    StretchBlt(
+                        surface.hdc,
+                        0,
+                        0,
+                        dst_w as i32,
+                        dst_h as i32,
+                        screen_dc,
+                        x,
+                        y,
+                        src_w as i32,
+                        src_h as i32,
+                        SRCCOPY | CAPTUREBLT,
+                    )
+                };
+                ReleaseDC(0, screen_dc);
+                if ok == 0 {
+                    return Err("Ekran kopyalama başarısız".to_string());
+                }
+                if draw_cursor {
+                    draw_cursor_into_surface(surface, x, y, src_w, src_h);
+                }
+                let jpeg = surface.encode_jpeg(quality)?;
+                Ok((dst_w as u16, dst_h as u16, jpeg))
+            }
+        }
+
+        pub fn capture_window(
+            &mut self,
+            hwnd: isize,
+            max_w: Option<u32>,
+            max_h: Option<u32>,
+            quality: u32,
+            draw_cursor: bool,
+        ) -> Result<(u16, u16, Vec<u8>), String> {
+            unsafe {
+                if IsWindow(hwnd) == 0 {
+                    return Err("WINDOW_CLOSED".to_string());
+                }
+                if IsIconic(hwnd) != 0 {
+                    return Err("WINDOW_MINIMIZED".to_string());
+                }
+                let mut rect: Rect = zeroed();
+                if GetWindowRect(hwnd, &mut rect) == 0 {
+                    return Err("WINDOW_RECT_FAILED".to_string());
+                }
+                let src_w = (rect.right - rect.left).max(0) as u32;
+                let src_h = (rect.bottom - rect.top).max(0) as u32;
+                if src_w < 16 || src_h < 16 {
+                    return Err("WINDOW_TOO_SMALL".to_string());
+                }
+
+                let (dst_w, dst_h) = compute_scaled_capture_dims(src_w, src_h, max_w, max_h);
+                let screen_dc = GetDC(0);
+                if screen_dc == 0 {
+                    return Err("Ekran DC alınamadı".to_string());
+                }
+
+                let same_dims = dst_w == src_w && dst_h == src_h;
+                if self.ensure_src(screen_dc, src_w, src_h).is_none()
+                    || (!same_dims && self.ensure_dst(screen_dc, dst_w, dst_h).is_none())
+                {
+                    ReleaseDC(0, screen_dc);
+                    return Err("Pencere DIB yüzeyi oluşturulamadı".to_string());
+                }
+                ReleaseDC(0, screen_dc);
+
+                let src_surf = self.src_surface.as_ref().unwrap();
+                let mut rendered = PrintWindow(hwnd, src_surf.hdc, PW_RENDERFULLCONTENT) != 0;
+                if !rendered {
+                    let win_dc = GetWindowDC(hwnd);
+                    if win_dc != 0 {
+                        rendered = BitBlt(
+                            src_surf.hdc,
+                            0,
+                            0,
+                            src_w as i32,
+                            src_h as i32,
+                            win_dc,
+                            0,
+                            0,
+                            SRCCOPY | CAPTUREBLT,
+                        ) != 0;
+                        ReleaseDC(hwnd, win_dc);
+                    }
+                }
+                if !rendered {
+                    return Err("Pencere içeriği okunamadı".to_string());
+                }
+
+                if same_dims {
+                    if draw_cursor {
+                        draw_cursor_into_surface(src_surf, rect.left, rect.top, src_w, src_h);
+                    }
+                    let jpeg = src_surf.encode_jpeg(quality)?;
+                    return Ok((dst_w as u16, dst_h as u16, jpeg));
+                }
+
+                let dst_surf = self.dst_surface.as_ref().unwrap();
+                SetStretchBltMode(dst_surf.hdc, HALFTONE);
+                let ok = StretchBlt(
+                    dst_surf.hdc,
+                    0,
+                    0,
+                    dst_w as i32,
+                    dst_h as i32,
+                    src_surf.hdc,
+                    0,
+                    0,
+                    src_w as i32,
+                    src_h as i32,
+                    SRCCOPY,
+                );
+                if ok == 0 {
+                    return Err("Pencere ölçekleme başarısız".to_string());
+                }
+                if draw_cursor {
+                    draw_cursor_into_surface(dst_surf, rect.left, rect.top, src_w, src_h);
+                }
+                let jpeg = dst_surf.encode_jpeg(quality)?;
+                Ok((dst_w as u16, dst_h as u16, jpeg))
+            }
+        }
+    }
+
+    pub fn data_url_from_jpeg(jpeg: &[u8]) -> String {
+        format!("data:image/jpeg;base64,{}", encode_base64(jpeg))
+    }
+
+    #[implement(IActivateAudioInterfaceCompletionHandler)]
+    struct ActivationHandler {
+        signal: Arc<(Mutex<Option<WinResult<IAudioClient>>>, Condvar)>,
+    }
+
+    impl IActivateAudioInterfaceCompletionHandler_Impl for ActivationHandler_Impl {
+        fn ActivateCompleted(
+            &self,
+            activateoperation: Ref<'_, IActivateAudioInterfaceAsyncOperation>,
+        ) -> WinResult<()> {
+            let outcome = match activateoperation.as_ref() {
+                Some(op) => unsafe {
+                    let mut hr = windows_core::HRESULT(0);
+                    let mut unk = None;
+                    let call_res = op.GetActivateResult(&mut hr, &mut unk);
+                    match call_res {
+                        Ok(()) if hr.is_ok() => match unk {
+                            Some(obj) => obj.cast::<IAudioClient>(),
+                            None => Err(windows_core::Error::from_hresult(hr)),
+                        },
+                        Ok(()) => Err(windows_core::Error::from_hresult(hr)),
+                        Err(e) => Err(e),
+                    }
+                },
+                None => Err(windows_core::Error::from_hresult(windows_core::HRESULT(-1))),
+            };
+
+            let (lock, cvar) = &*self.signal;
+            if let Ok(mut guard) = lock.lock() {
+                *guard = Some(outcome);
+                cvar.notify_all();
+            }
+            Ok(())
+        }
+    }
+
+    fn activate_process_loopback_client(target_pid: u32, include_only: bool) -> WinResult<IAudioClient> {
+        let mut params = AUDIOCLIENT_ACTIVATION_PARAMS {
+            ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
+            Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
+                ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
+                    TargetProcessId: target_pid,
+                    ProcessLoopbackMode: if include_only {
+                        PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE
+                    } else {
+                        PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE
+                    },
+                },
+            },
+        };
+
+        let mut propvar: PROPVARIANT = unsafe { zeroed() };
+        propvar.Anonymous.Anonymous = ManuallyDrop::new(PROPVARIANT_0_0 {
+            vt: VT_BLOB,
+            wReserved1: 0,
+            wReserved2: 0,
+            wReserved3: 0,
+            Anonymous: PROPVARIANT_0_0_0 {
+                blob: BLOB {
+                    cbSize: size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>() as u32,
+                    pBlobData: &mut params as *mut AUDIOCLIENT_ACTIVATION_PARAMS as *mut u8,
+                },
+            },
+        });
+
+        let signal = Arc::new((Mutex::new(None), Condvar::new()));
+        let handler: IActivateAudioInterfaceCompletionHandler = ActivationHandler {
+            signal: Arc::clone(&signal),
+        }
+        .into();
+
+        let _op = unsafe {
+            ActivateAudioInterfaceAsync(
+                w!("VAD\\Process_Loopback"),
+                &IAudioClient::IID,
+                Some(&propvar),
+                &handler,
+            )?
+        };
+
+        let (lock, cvar) = &*signal;
+        let mut guard = lock.lock().map_err(|_| {
+            windows_core::Error::from_hresult(windows_core::HRESULT(-1))
+        })?;
+        while guard.is_none() {
+            let (next_guard, timeout) = cvar
+                .wait_timeout(guard, std::time::Duration::from_millis(1200))
+                .map_err(|_| windows_core::Error::from_hresult(windows_core::HRESULT(-1)))?;
+            guard = next_guard;
+            if timeout.timed_out() && guard.is_none() {
+                return Err(windows_core::Error::from_hresult(windows_core::HRESULT(-1)));
+            }
+        }
+        guard
+            .take()
+            .unwrap_or_else(|| Err(windows_core::Error::from_hresult(windows_core::HRESULT(-1))))
+    }
+
+    fn activate_default_loopback_client() -> WinResult<IAudioClient> {
+        unsafe {
+            let enumerator: IMMDeviceEnumerator =
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let device = enumerator.GetDefaultAudioEndpoint(eRender, eConsole)?;
+            device.Activate::<IAudioClient>(CLSCTX_ALL, None)
+        }
+    }
+
+    pub fn spawn_wasapi_loopback_thread(
+        source_type: String,
+        target_pid: u32,
+        app_audio_only: bool,
+        stop_flag: Arc<AtomicBool>,
+        audio_samples: Arc<Mutex<Vec<f32>>>,
+    ) -> bool {
+        let ready = Arc::new((Mutex::new(None::<bool>), Condvar::new()));
+        let ready_clone = Arc::clone(&ready);
+
+        std::thread::spawn(move || unsafe {
+            let com_hr = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let initialized_com = com_hr.is_ok();
+
+            let client_res = if source_type == "window" && app_audio_only && target_pid > 0 {
+                activate_process_loopback_client(target_pid, true)
+                    .or_else(|_| activate_default_loopback_client())
+            } else {
+                activate_process_loopback_client(std::process::id(), false)
+                    .or_else(|_| activate_default_loopback_client())
+            };
+
+            let client = match client_res {
+                Ok(c) => c,
+                Err(_) => {
+                    let (lk, cv) = &*ready_clone;
+                    if let Ok(mut g) = lk.lock() {
+                        *g = Some(false);
+                        cv.notify_all();
+                    }
+                    if initialized_com {
+                        CoUninitialize();
+                    }
+                    return;
+                }
+            };
+
+            let fmt = WAVEFORMATEX {
+                wFormatTag: WAVE_FORMAT_IEEE_FLOAT,
+                nChannels: 2,
+                nSamplesPerSec: 48_000,
+                nAvgBytesPerSec: 384_000,
+                nBlockAlign: 8,
+                wBitsPerSample: 32,
+                cbSize: 0,
+            };
+
+            let stream_flags = AUDCLNT_STREAMFLAGS_LOOPBACK
+                | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+                | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+
+            if client
+                .Initialize(AUDCLNT_SHAREMODE_SHARED, stream_flags, 400_000, 0, &fmt, None)
+                .is_err()
+            {
+                let (lk, cv) = &*ready_clone;
+                if let Ok(mut g) = lk.lock() {
+                    *g = Some(false);
+                    cv.notify_all();
+                }
+                if initialized_com {
+                    CoUninitialize();
+                }
+                return;
+            }
+
+            let capture_client: IAudioCaptureClient = match client.GetService() {
+                Ok(cc) => cc,
+                Err(_) => {
+                    let (lk, cv) = &*ready_clone;
+                    if let Ok(mut g) = lk.lock() {
+                        *g = Some(false);
+                        cv.notify_all();
+                    }
+                    if initialized_com {
+                        CoUninitialize();
+                    }
+                    return;
+                }
+            };
+
+            if client.Start().is_err() {
+                let (lk, cv) = &*ready_clone;
+                if let Ok(mut g) = lk.lock() {
+                    *g = Some(false);
+                    cv.notify_all();
+                }
+                if initialized_com {
+                    CoUninitialize();
+                }
+                return;
+            }
+
+            {
+                let (lk, cv) = &*ready_clone;
+                if let Ok(mut g) = lk.lock() {
+                    *g = Some(true);
+                    cv.notify_all();
+                }
+            }
+
+            while !stop_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                while let Ok(pkt_frames) = capture_client.GetNextPacketSize() {
+                    if pkt_frames == 0 {
+                        break;
+                    }
+                    let mut data_ptr: *mut u8 = std::ptr::null_mut();
+                    let mut num_frames: u32 = 0;
+                    let mut flags: u32 = 0;
+                    if capture_client
+                        .GetBuffer(&mut data_ptr, &mut num_frames, &mut flags, None, None)
+                        .is_err()
+                    {
+                        break;
+                    }
+
+                    let sample_count = (num_frames as usize) * 2;
+                    if sample_count > 0
+                        && let Ok(mut buf) = audio_samples.lock()
+                    {
+                        if (flags & (AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)) != 0 || data_ptr.is_null() {
+                            let new_len = buf.len() + sample_count;
+                            buf.resize(new_len, 0.0);
+                        } else {
+                            let slice = std::slice::from_raw_parts(
+                                data_ptr as *const f32,
+                                sample_count,
+                            );
+                            buf.extend_from_slice(slice);
+                        }
+                        if buf.len() > 96_000 {
+                            let excess = buf.len() - 96_000;
+                            buf.drain(..excess);
+                        }
+                    }
+
+                    let _ = capture_client.ReleaseBuffer(num_frames);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+
+            let _ = client.Stop();
+            if initialized_com {
+                CoUninitialize();
+            }
+        });
+
+        let (lk, cv) = &*ready;
+        if let Ok(mut guard) = lk.lock() {
+            while guard.is_none() {
+                if let Ok((next_g, to)) = cv.wait_timeout(guard, std::time::Duration::from_millis(1500))
+                {
+                    guard = next_g;
+                    if to.timed_out() && guard.is_none() {
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            }
+            guard.unwrap_or(false)
+        } else {
+            false
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn list_desktop_capture_sources() -> DesktopCaptureCatalog {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let monitors_raw = crate::remote_assist::get_display_monitors();
+            let windows_raw = crate::platform::list_capturable_windows();
+            let mut scratch = win_cap::ReusableCaptureScratch::new();
+
+            let monitors = monitors_raw
+                .into_iter()
+                .map(|m| {
+                    let thumb = scratch
+                        .capture_monitor(
+                            m.x,
+                            m.y,
+                            m.width.max(2) as u32,
+                            m.height.max(2) as u32,
+                            Some(320),
+                            Some(180),
+                            68,
+                            false,
+                        )
+                        .ok()
+                        .map(|(_, _, jpg)| win_cap::data_url_from_jpeg(&jpg));
+
+                    DesktopMonitorSource {
+                        index: m.index,
+                        name: m.name,
+                        width: m.width,
+                        height: m.height,
+                        is_primary: m.is_primary,
+                        thumbnail_data_url: thumb,
+                    }
+                })
+                .collect();
+
+            let windows = windows_raw
+                .into_iter()
+                .filter_map(|w| {
+                    if win_cap::is_window_cloaked(w.hwnd) {
+                        return None;
+                    }
+                    let rect = win_cap::get_window_dims(w.hwnd)?;
+                    let width = (rect.right - rect.left).max(0);
+                    let height = (rect.bottom - rect.top).max(0);
+                    if !w.is_minimized && (width < 48 || height < 48) {
+                        return None;
+                    }
+                    let thumb = if w.is_minimized {
+                        None
+                    } else {
+                        scratch
+                            .capture_window(w.hwnd, Some(320), Some(180), 68, false)
+                            .ok()
+                            .map(|(_, _, jpg)| win_cap::data_url_from_jpeg(&jpg))
+                    };
+                    Some(DesktopWindowSource {
+                        hwnd: w.hwnd,
+                        title: w.title,
+                        is_minimized: w.is_minimized,
+                        pid: w.pid,
+                        process_name: w.process_name,
+                        width,
+                        height,
+                        thumbnail_data_url: thumb,
+                    })
+                })
+                .collect();
+
+            DesktopCaptureCatalog {
+                supported: true,
+                monitors,
+                windows,
+            }
+        })
+        .await
+        .unwrap_or(DesktopCaptureCatalog {
+            supported: true,
+            monitors: Vec::new(),
+            windows: Vec::new(),
+        })
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        DesktopCaptureCatalog {
+            supported: false,
+            monitors: Vec::new(),
+            windows: Vec::new(),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn capture_desktop_source_still(target: CaptureSourceTarget) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let mut scratch = win_cap::ReusableCaptureScratch::new();
+            let (_, _, jpg) = if target.source_type == "window" {
+                let hwnd = target.hwnd.ok_or_else(|| "Pencere seçilmedi".to_string())?;
+                scratch.capture_window(hwnd, Some(1920), Some(1080), 90, true)?
+            } else {
+                let monitors = crate::remote_assist::get_display_monitors();
+                let idx = target.monitor_index.unwrap_or(0);
+                let mon = monitors
+                    .iter()
+                    .find(|m| m.index == idx)
+                    .or_else(|| monitors.first())
+                    .ok_or_else(|| "Ekran bulunamadı".to_string())?;
+                scratch.capture_monitor(
+                    mon.x,
+                    mon.y,
+                    mon.width.max(2) as u32,
+                    mon.height.max(2) as u32,
+                    Some(1920),
+                    Some(1080),
+                    90,
+                    true,
+                )?
+            };
+            Ok(win_cap::data_url_from_jpeg(&jpg))
+        })
+        .await
+        .map_err(|e| format!("Ekran yakalama görevi hatası: {}", e))?
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = target;
+        Err("Yerel masaüstü yakalama yalnızca Windows üzerinde desteklenir.".to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn start_native_capture(
+    target: CaptureSourceTarget,
+    max_width: Option<u32>,
+    max_height: Option<u32>,
+    fps: Option<u32>,
+    audio_enabled: Option<bool>,
+    app_audio_only: Option<bool>,
+) -> Result<NativeCaptureStartResult, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let source_type = target.source_type.clone();
+        let monitor_index = target.monitor_index.unwrap_or(0);
+        let hwnd = target.hwnd;
+        let initial_pid = target.pid.unwrap_or(0);
+        let init_fps = fps.unwrap_or(30).clamp(5, 60);
+        let init_max_w = max_width.unwrap_or(0);
+        let init_max_h = max_height.unwrap_or(0);
+        let want_audio = audio_enabled.unwrap_or(false);
+        let only_app_audio = app_audio_only.unwrap_or(true);
+
+        let (mon_x, mon_y, mon_w, mon_h, resolved_w, resolved_h) = if source_type == "window" {
+            let h = hwnd.ok_or_else(|| "Pencere ID eksik".to_string())?;
+            let rect = win_cap::get_window_dims(h).ok_or_else(|| "Seçili pencere artık açık değil.".to_string())?;
+            let rw = (rect.right - rect.left).max(2) as u32;
+            let rh = (rect.bottom - rect.top).max(2) as u32;
+            let (sw, sh) = compute_scaled_capture_dims(
+                rw,
+                rh,
+                (init_max_w > 0).then_some(init_max_w),
+                (init_max_h > 0).then_some(init_max_h),
+            );
+            (0, 0, rw, rh, sw, sh)
+        } else {
+            let monitors = crate::remote_assist::get_display_monitors();
+            let mon = monitors
+                .iter()
+                .find(|m| m.index == monitor_index)
+                .or_else(|| monitors.first())
+                .ok_or_else(|| "Monitör bulunamadı.".to_string())?;
+            let mw = mon.width.max(2) as u32;
+            let mh = mon.height.max(2) as u32;
+            let (sw, sh) = compute_scaled_capture_dims(
+                mw,
+                mh,
+                (init_max_w > 0).then_some(init_max_w),
+                (init_max_h > 0).then_some(init_max_h),
+            );
+            (mon.x, mon.y, mw, mh, sw, sh)
+        };
+
+        let seq_num = SESSION_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let session_id = format!("cap-{}", seq_num);
+
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let fps_atomic = Arc::new(AtomicU32::new(init_fps));
+        let max_w_atomic = Arc::new(AtomicU32::new(init_max_w));
+        let max_h_atomic = Arc::new(AtomicU32::new(init_max_h));
+        let frame_signal = Arc::new((
+            Mutex::new(LatestFrameState {
+                seq: 0,
+                width: resolved_w as u16,
+                height: resolved_h as u16,
+                jpeg: Vec::new(),
+                ended: false,
+            }),
+            Condvar::new(),
+        ));
+        let audio_samples = Arc::new(Mutex::new(Vec::<f32>::new()));
+
+        let audio_active = if want_audio {
+            win_cap::spawn_wasapi_loopback_thread(
+                source_type.clone(),
+                initial_pid,
+                only_app_audio,
+                Arc::clone(&stop_flag),
+                Arc::clone(&audio_samples),
+            )
+        } else {
+            false
+        };
+
+        let session = Arc::new(CaptureSession {
+            stop_flag: Arc::clone(&stop_flag),
+            fps: Arc::clone(&fps_atomic),
+            max_width: Arc::clone(&max_w_atomic),
+            max_height: Arc::clone(&max_h_atomic),
+            frame_signal: Arc::clone(&frame_signal),
+            audio_samples,
+        });
+
+        if let Ok(mut map) = capture_sessions().lock() {
+            map.insert(session_id.clone(), Arc::clone(&session));
+        }
+
+        std::thread::spawn(move || {
+            let mut scratch = win_cap::ReusableCaptureScratch::new();
+            let mut seq: u32 = 0;
+
+            while !stop_flag.load(Ordering::Relaxed) {
+                let tick_start = std::time::Instant::now();
+                let target_fps = fps_atomic.load(Ordering::Relaxed).clamp(5, 60);
+                let mw = max_w_atomic.load(Ordering::Relaxed);
+                let mh = max_h_atomic.load(Ordering::Relaxed);
+                let opt_w = (mw > 0).then_some(mw);
+                let opt_h = (mh > 0).then_some(mh);
+
+                let frame_res = if source_type == "window" {
+                    match hwnd {
+                        Some(h) => scratch.capture_window(h, opt_w, opt_h, 82, true),
+                        None => Err("WINDOW_CLOSED".to_string()),
+                    }
+                } else {
+                    scratch.capture_monitor(mon_x, mon_y, mon_w, mon_h, opt_w, opt_h, 82, true)
+                };
+
+                match frame_res {
+                    Ok((w, h, jpg)) => {
+                        seq = seq.wrapping_add(1);
+                        let (lk, cv) = &*frame_signal;
+                        if let Ok(mut st) = lk.lock() {
+                            st.seq = seq;
+                            st.width = w;
+                            st.height = h;
+                            st.jpeg = jpg;
+                            cv.notify_all();
+                        }
+                    }
+                    Err(ref code) if code == "WINDOW_CLOSED" => {
+                        let (lk, cv) = &*frame_signal;
+                        if let Ok(mut st) = lk.lock() {
+                            st.ended = true;
+                            cv.notify_all();
+                        }
+                        stop_flag.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                    Err(_) => {
+                        // Minimized or transient failure: hold last frame without closing stream
+                    }
+                }
+
+                let frame_budget = std::time::Duration::from_micros(1_000_000 / target_fps as u64);
+                let elapsed = tick_start.elapsed();
+                if elapsed < frame_budget {
+                    std::thread::sleep(frame_budget - elapsed);
+                }
+            }
+
+            let (lk, cv) = &*frame_signal;
+            if let Ok(mut st) = lk.lock() {
+                st.ended = true;
+                cv.notify_all();
+            }
+        });
+
+        Ok(NativeCaptureStartResult {
+            session_id,
+            width: resolved_w,
+            height: resolved_h,
+            audio_active,
+        })
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (target, max_width, max_height, fps, audio_enabled, app_audio_only);
+        Err("Yerel ekran yakalama yalnızca Windows'ta desteklenir.".to_string())
+    }
+}
+
+#[tauri::command]
+pub fn update_native_capture(
+    session_id: String,
+    max_width: Option<u32>,
+    max_height: Option<u32>,
+    fps: Option<u32>,
+) -> bool {
+    let session = capture_sessions()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&session_id).cloned());
+
+    if let Some(s) = session {
+        if let Some(f) = fps {
+            s.fps.store(f.clamp(5, 60), Ordering::Relaxed);
+        }
+        if let Some(w) = max_width {
+            s.max_width.store(w, Ordering::Relaxed);
+        }
+        if let Some(h) = max_height {
+            s.max_height.store(h, Ordering::Relaxed);
+        }
+        true
+    } else {
+        false
+    }
+}
+
+#[tauri::command]
+pub async fn poll_native_capture_frame(
+    session_id: String,
+    last_seq: u32,
+) -> Result<tauri::ipc::Response, String> {
+    let session = capture_sessions()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&session_id).cloned())
+        .ok_or_else(|| "CAPTURE_ENDED".to_string())?;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let (lk, cv) = &*session.frame_signal;
+        let mut guard = lk.lock().map_err(|_| "CAPTURE_ENDED".to_string())?;
+
+        if !guard.ended && guard.seq == last_seq {
+            let (next_guard, _to) = cv
+                .wait_timeout(guard, std::time::Duration::from_millis(35))
+                .map_err(|_| "CAPTURE_ENDED".to_string())?;
+            guard = next_guard;
+        }
+
+        if guard.ended && guard.seq == last_seq {
+            return Err("CAPTURE_ENDED".to_string());
+        }
+        if guard.seq == last_seq || guard.jpeg.is_empty() {
+            return Ok(tauri::ipc::Response::new(Vec::new()));
+        }
+
+        let packet = pack_video_frame_packet(guard.seq, guard.width, guard.height, &guard.jpeg);
+        Ok(tauri::ipc::Response::new(packet))
+    })
+    .await
+    .map_err(|e| format!("Frame poll hatası: {}", e))?
+}
+
+#[tauri::command]
+pub fn poll_native_capture_audio(session_id: String) -> tauri::ipc::Response {
+    let session = capture_sessions()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&session_id).cloned());
+
+    let Some(s) = session else {
+        return tauri::ipc::Response::new(Vec::new());
+    };
+
+    let Ok(mut samples) = s.audio_samples.lock() else {
+        return tauri::ipc::Response::new(Vec::new());
+    };
+    if samples.is_empty() {
+        return tauri::ipc::Response::new(Vec::new());
+    }
+
+    let mut bytes = Vec::with_capacity(samples.len() * 4);
+    for sample in samples.drain(..) {
+        bytes.extend_from_slice(&sample.to_le_bytes());
+    }
+    tauri::ipc::Response::new(bytes)
+}
+
+#[tauri::command]
+pub fn stop_native_capture(session_id: String) {
+    let removed = capture_sessions()
+        .lock()
+        .ok()
+        .and_then(|mut map| map.remove(&session_id));
+
+    if let Some(s) = removed {
+        s.stop_flag.store(true, Ordering::Relaxed);
+        let (lk, cv) = &*s.frame_signal;
+        if let Ok(mut st) = lk.lock() {
+            st.ended = true;
+            cv.notify_all();
+        }
+    }
+}
+
+#[cfg(test)]
+mod screen_capture_tests {
+    use super::{compute_scaled_capture_dims, encode_base64, pack_video_frame_packet};
+
+    #[test]
+    fn computes_aspect_preserving_even_capture_dimensions() {
+        assert_eq!(
+            compute_scaled_capture_dims(2560, 1440, Some(1920), Some(1080)),
+            (1920, 1080)
+        );
+        // Never upscales smaller source windows
+        assert_eq!(
+            compute_scaled_capture_dims(801, 601, Some(1920), Some(1080)),
+            (800, 600)
+        );
+        // Thumbnail scaling keeps aspect ratio with even bounds
+        assert_eq!(
+            compute_scaled_capture_dims(1920, 1080, Some(320), Some(180)),
+            (320, 180)
+        );
+    }
+
+    #[test]
+    fn encodes_standard_base64_accurately() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+        assert_eq!(encode_base64(b"foo"), "Zm9v");
+        assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn packs_video_frame_packet_header_and_payload() {
+        let pkt = pack_video_frame_packet(42, 1280, 720, &[0xFF, 0xD8, 0xFF, 0xE0]);
+        assert_eq!(pkt.len(), 12);
+        assert_eq!(u32::from_le_bytes([pkt[0], pkt[1], pkt[2], pkt[3]]), 42);
+        assert_eq!(u16::from_le_bytes([pkt[4], pkt[5]]), 1280);
+        assert_eq!(u16::from_le_bytes([pkt[6], pkt[7]]), 720);
+        assert_eq!(&pkt[8..], &[0xFF, 0xD8, 0xFF, 0xE0]);
+    }
+}

@@ -13,6 +13,7 @@ import { WindowTitleBar } from './components/WindowTitleBar';
 import { FloatingUserPod } from './components/FloatingUserPod';
 import { MobileBottomDock } from './components/MobileBottomDock';
 import { AppDialogHost } from './components/AppDialogHost';
+import { DesktopSourcePickerHost } from './components/DesktopSourcePickerModal';
 import { AppBannerStack } from './components/AppBannerStack';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { deriveServerAmbientRgb, shouldEnableSmartGpuSaver } from './utils/spatialGlass';
@@ -621,6 +622,7 @@ export function App() {
       </AppErrorBoundary>
       <AutoUpdater />
       <AppDialogHost />
+      <DesktopSourcePickerHost />
       {urlLegalDoc && (
         <Suspense fallback={null}>
           <LegalDocumentsModal

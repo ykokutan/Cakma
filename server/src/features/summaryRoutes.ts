@@ -159,7 +159,11 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
       uploadFilename?: unknown;
       audioBase64?: unknown;
       mimeType?: unknown;
+      language?: unknown;
     };
+
+    const rawLang = typeof body.language === 'string' ? body.language.trim().toLowerCase() : 'tr';
+    const safeLang = (['tr', 'en', 'de', 'ru', 'fr', 'auto'].includes(rawLang) ? rawLang : 'tr');
 
     let audioBuf: Buffer | null = null;
     let safeMime = typeof body.mimeType === 'string' && /^audio\/[a-z0-9.+-]+$/i.test(body.mimeType.trim())
@@ -212,16 +216,28 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
       return res.json({ ok: false, fallbackToLocal: true });
     }
 
-    const cacheKey = crypto.createHash('sha256').update(audioBuf).digest('hex');
+    const audioHash = crypto.createHash('sha256').update(audioBuf).digest('hex');
+    const cacheKey = `${audioHash}:${safeLang}`;
     const cached = serverTranscriptCache.get(cacheKey);
     if (cached) {
       return res.json({ ok: true, text: cached, provider: 'cache' });
     }
 
+    const langHintPromptMap: Record<string, string> = {
+      tr: 'Türkçe konuşmayı birebir Türkçe yazıya dök; İngilizceye çevirme veya ek yorum yazma. Konuşma yoksa boş yanıt ver.',
+      en: 'Transcribe the English speech verbatim without translation or extra commentary. Reply empty if there is no speech.',
+      de: 'Transkribiere die deutsche Sprache wortwörtlich ohne Übersetzung oder Zusatzkommentar. Bei Stille leer antworten.',
+      ru: 'Расшифруй русскую речь дословно без перевода и комментариев. Если речи нет, верни пустой ответ.',
+      fr: 'Transcris la parole française mot pour mot sans traduction ni commentaire. Réponds vide s’il n’y a pas de parole.',
+    };
+
     try {
       let text = '';
       if (provider === 'gemini') {
         const model = encodeURIComponent((cfg.aiSummaryModel || 'gemini-2.0-flash').trim());
+        const promptText =
+          langHintPromptMap[safeLang] ||
+          'Bu ses kaydındaki konuşmayı kendi dilinde, ek açıklama veya yorum eklemeden birebir yazıya dök. Konuşma yoksa boş yanıt ver.';
         const resp = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
@@ -232,7 +248,7 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
               contents: [
                 {
                   parts: [
-                    { text: 'Bu ses kaydındaki konuşmayı kendi dilinde, ek açıklama veya yorum eklemeden birebir yazıya dök. Konuşma yoksa boş yanıt ver.' },
+                    { text: promptText },
                     { inlineData: { mimeType: safeMime, data: audioBuf.toString('base64') } },
                   ],
                 },
@@ -249,6 +265,9 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
         const form = new FormData();
         form.append('file', new Blob([new Uint8Array(audioBuf)], { type: safeMime }), 'voice.webm');
         form.append('model', 'whisper-1');
+        if (safeLang !== 'auto') {
+          form.append('language', safeLang);
+        }
         const resp = await fetch('https://api.openai.com/v1/audio/transcriptions', {
           method: 'POST',
           headers: { Authorization: `Bearer ${apiKey}` },

@@ -45,6 +45,8 @@ import {
   triggerMobileHaptic,
 } from '../utils/mobileVoiceBridge';
 import { getDirectScreenShareConstraints, pruneExpiredAnnotations } from '../utils/remoteAssistHelpers';
+import { isWindowsTauriApp, startNativeDesktopStream } from '../utils/nativeDesktopCapture';
+import { pickDesktopCaptureSource } from '../components/DesktopSourcePickerModal';
 import { buildPersistentDmChannelId, parseDmChannelParticipants } from '../utils/dmChannel';
 import { uploadAttachmentFile, uploadDataUrlAttachment } from '../utils/uploadAttachment';
 import { captureVideoStreamThumbnailDataUrl } from '../utils/streamThumbnailCapture';
@@ -5175,13 +5177,39 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const startDirectScreenShare = useCallback(async (options?: Partial<DirectScreenShareOptions>) => {
     if (!socket || !directCallRef.current) return;
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+    const isWinTauri = isWindowsTauriApp();
+    if (!isWinTauri && (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia)) {
       pushDirectCallToast('Ekran paylaşımı için güvenli bağlantı (HTTPS veya masaüstü uygulaması) gereklidir.', 'error');
       return;
     }
     try {
       const cfg = getDirectScreenShareConstraints(options);
-      const stream = await navigator.mediaDevices.getDisplayMedia(cfg.displayMediaOptions);
+      let stream: MediaStream;
+      if (isWinTauri) {
+        const picked = await pickDesktopCaptureSource({
+          title: 'Aramada Ekran veya Pencere Paylaş',
+          subtitle: 'Uygulama içerisinden paylaşılacak ekranı ya da pencereyi seçin.',
+          confirmLabel: 'Paylaşımı Başlat',
+          allowAudio: true,
+          defaultAudioEnabled: Boolean(options?.shareAudio),
+        });
+        if (!picked) return;
+        const maxDims =
+          options?.preset === 'smooth-60'
+            ? { width: 1920, height: 1080, fps: 60 }
+            : options?.preset === 'sharp-text'
+            ? { width: 1920, height: 1080, fps: 15 }
+            : { width: 1280, height: 720, fps: 30 };
+        stream = await startNativeDesktopStream(picked.source, {
+          maxWidth: maxDims.width,
+          maxHeight: maxDims.height,
+          fps: maxDims.fps,
+          audioEnabled: picked.audioEnabled,
+          appAudioOnly: picked.appAudioOnly,
+        });
+      } else {
+        stream = await navigator.mediaDevices.getDisplayMedia(cfg.displayMediaOptions);
+      }
       directScreenStreamRef.current = stream;
       const videoTrack = stream.getVideoTracks()[0];
       const audioTrack = stream.getAudioTracks()[0];
@@ -6181,7 +6209,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const screenShareAudioCtxRef = useRef<AudioContext | null>(null);
 
   const startScreenShare = async (settings?: ScreenShareSettings, preCapturedStream?: MediaStream | null) => {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+    const isWinTauri = isWindowsTauriApp();
+    if (!preCapturedStream && !isWinTauri && (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia)) {
       appToast('Ekran paylaşımı için güvenli bağlantı (HTTPS veya localhost) gereklidir.', 'error');
       return;
     }
@@ -6195,19 +6224,41 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
 
       const fps = settings?.fps ?? 30;
+      const resolvedDims =
+        settings?.resolution && settings.resolution !== 'source' && resMap[settings.resolution]
+          ? resMap[settings.resolution]
+          : null;
       const videoConstraint: MediaTrackConstraints & { cursor?: string } = {
         cursor: 'always',
         frameRate: { ideal: fps, max: fps },
       };
-      if (settings?.resolution && settings.resolution !== 'source' && resMap[settings.resolution]) {
-        const dims = resMap[settings.resolution];
-        videoConstraint.width = { ideal: dims.width, max: dims.width };
-        videoConstraint.height = { ideal: dims.height, max: dims.height };
+      if (resolvedDims) {
+        videoConstraint.width = { ideal: resolvedDims.width, max: resolvedDims.width };
+        videoConstraint.height = { ideal: resolvedDims.height, max: resolvedDims.height };
       }
 
-      const rawStream =
-        preCapturedStream ||
-        (await navigator.mediaDevices.getDisplayMedia({
+      let rawStream: MediaStream;
+      if (preCapturedStream) {
+        rawStream = preCapturedStream;
+      } else if (isWinTauri) {
+        const picked = await pickDesktopCaptureSource({
+          title: 'Ekran veya Pencere Paylaş',
+          subtitle: 'Paylaşmak istediğiniz açık pencereyi ya da ekranı seçin.',
+          confirmLabel: 'Yayını Başlat',
+          allowAudio: true,
+          defaultAudioEnabled: settings?.audioEnabled ?? true,
+          defaultAppAudioOnly: settings?.appAudioOnly ?? true,
+        });
+        if (!picked) return;
+        rawStream = await startNativeDesktopStream(picked.source, {
+          maxWidth: resolvedDims?.width,
+          maxHeight: resolvedDims?.height,
+          fps,
+          audioEnabled: picked.audioEnabled,
+          appAudioOnly: picked.appAudioOnly,
+        });
+      } else {
+        rawStream = await navigator.mediaDevices.getDisplayMedia({
           video: videoConstraint,
           audio: settings?.audioEnabled
             ? ({
@@ -6223,7 +6274,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 selfBrowserSurface: 'exclude',
               }
             : {}),
-        } as any));
+        } as any);
+      }
 
       const videoTrack = rawStream.getVideoTracks()[0];
       if (videoTrack) {

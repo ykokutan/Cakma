@@ -1,6 +1,7 @@
 mod overlay;
 mod platform;
 mod remote_assist;
+mod screen_capture;
 mod window_state;
 
 #[cfg(desktop)]
@@ -91,6 +92,13 @@ pub fn run() {
                 platform::update_tray_state,
                 platform::list_capturable_windows,
                 platform::get_audio_capture_capabilities,
+                screen_capture::list_desktop_capture_sources,
+                screen_capture::capture_desktop_source_still,
+                screen_capture::start_native_capture,
+                screen_capture::update_native_capture,
+                screen_capture::poll_native_capture_frame,
+                screen_capture::poll_native_capture_audio,
+                screen_capture::stop_native_capture,
                 overlay::toggle_overlay_window,
                 overlay::set_overlay_window,
                 overlay::get_overlay_window_state,
