@@ -347,6 +347,9 @@ export function loadServers(defaultServers: Server[]): Server[] {
 
 export function saveServers(servers: Server[]) {
   scheduleWriteJson('servers.json', servers);
+  if (sqliteStore.isActive()) {
+    sqliteStore.syncServersRelational(servers);
+  }
 }
 
 // 3. MESSAGES (Kanal Mesajları — Parçalı Asenkron Depolama)

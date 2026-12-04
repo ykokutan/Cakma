@@ -50,6 +50,7 @@ import {
 import { generateVapidKeyPair, sendWebPush, type VapidKeys } from './utils/webPush.js';
 import { registerCloudSyncAndEvents } from './features/cloudSyncAndEvents.js';
 import { registerHealthAndPushRoutes, pruneGifCache, clearGifCache } from './features/healthAndPushRoutes.js';
+import { ServerHealthWatchdog } from './features/healthWatchdog.js';
 import { registerDedicatedAndMasterRoutes } from './features/dedicatedRoutes.js';
 import { registerTranslateRoute } from './features/translateRoute.js';
 import { registerSummaryRoutes } from './features/summaryRoutes.js';
@@ -1352,6 +1353,28 @@ const cpuSamplerTimer = setInterval(() => {
 }, 2500);
 cpuSamplerTimer.unref?.();
 
+const healthWatchdog = new ServerHealthWatchdog({
+  checkIntervalMs: 30_000,
+  walThresholdBytes: 32 * 1024 * 1024,
+  getWalBytes: () => sqliteStore.getWalBytes(),
+  runWalCheckpoint: () => sqliteStore.runWalPassiveCheckpoint(),
+  measureEventLoopLagMs: () => cachedEventLoopLagMs,
+  sweepGhostVoiceMembers: () => {
+    const liveSockets = io.sockets?.sockets;
+    if (!liveSockets) return 0;
+    let cleaned = 0;
+    for (const [sockId, u] of activeUsers.entries()) {
+      if (!liveSockets.has(sockId) && u.currentVoiceChannelId) {
+        u.currentVoiceChannelId = undefined;
+        u.isScreenSharing = false;
+        activeUsers.delete(sockId);
+        cleaned++;
+      }
+    }
+    return cleaned;
+  },
+});
+
 function buildRuntimeMetrics() {
   const mem = process.memoryUsage();
   const totalSysMb = Math.round(os.totalmem() / 1048576);
@@ -1387,6 +1410,8 @@ function buildRuntimeMetrics() {
     livekitEnabled: systemConfig.sfuEnabled !== false,
     pushSubscriptionCount: pushSubscriptions.length,
     redisClusterActive: Boolean(redisBus?.isConnected()),
+    relationalIndex: sqliteStore.getRelationalStats(),
+    watchdog: healthWatchdog.getSnapshot(),
   };
 }
 
@@ -4392,6 +4417,10 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
     void redisBus.start();
   }
   void initStorageEngine(messages, { accounts: registeredAccounts, auditLogs }).then(() => {
+    sqliteStore.syncServersRelational(servers);
+    if (process.env.NODE_ENV !== 'test') {
+      healthWatchdog.start();
+    }
     maintenanceService.startSchedulers();
     scheduledMessagesService.start();
   });
@@ -4400,6 +4429,7 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
 function handleGracefulShutdown(signal: string) {
   console.log(`🛑 [Shutdown] ${signal} alındı, bekleyen veriler diske yazılıyor...`);
   try {
+    healthWatchdog.stop();
     void redisBus?.stop();
     scheduledMessagesService.stop();
     maintenanceService.stopSchedulers();

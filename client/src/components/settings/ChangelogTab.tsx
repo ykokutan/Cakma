@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v1.9.2 - Latest */}
+        {/* v2.0.0 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v1.9.2 — Son Sürüm (Ekran Paylaşımı Kararlılık &amp; WASAPI Bellek Düzeltmesi)</span>
+            <span className="text-xs font-bold text-emerald-300">v2.0.0 — Büyük Mimari, GPU Yayın &amp; Yapay Zekâ Ses Güncellemesi</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Hibrit GPU Ekran Yakalama (WGC + D3D11):</span> Windows masaüstü yayınlarında <code className="text-emerald-200">Windows.Graphics.Capture</code> + Direct3D11 donanım hızlandırmalı yakalama, kare bütçesine göre adaptif JPEG kalite ve otomatik GDI yedeği (<code className="text-emerald-200">GPU WGC / GDI</code>) eklendi.</li>
+            <li><span className="text-white font-semibold">Gerçek Nöral RNNoise WASM Gürültü Engelleme:</span> <code className="text-emerald-200">@jitsi/rnnoise-wasm</code> tabanlı 48 kHz AudioWorklet (<code className="text-emerald-200">rnnoise_ai</code>) profiliyle gerçek zamanlı derin öğrenme tabanlı mikrofon gürültü temizleme eklendi.</li>
+            <li><span className="text-white font-semibold">Zengin Sohbet &amp; Medya Editörü:</span> Gönderim öncesi görsel çizim/ok/kutu/mozaik sansür ve 90° döndürme editörü, çoklu görsel <code className="text-emerald-200">MediaAlbumGrid</code> kolajı, <code className="text-emerald-200">1x / 1.5x / 2x</code> + PiP destekli video oynatıcı ve dokunmatik sağa kaydırarak yanıtlama (<code className="text-emerald-200">haptic</code>) eklendi.</li>
+            <li><span className="text-white font-semibold">İstemci Modülerizasyon &amp; İlişkisel SQLite Watchdog:</span> Ana paket boyutu code-splitting ile <code className="text-emerald-200">500 kB</code> altına düşürüldü, sunucu tarafında ilişkisel <code className="text-emerald-200">servers_index / channels_index / server_members_index</code> tabloları ve otomatik WAL checkpoint &amp; hayalet ses oturumu temizleyen <code className="text-emerald-200">ServerHealthWatchdog</code> devreye alındı.</li>
+          </ul>
+        </div>
+
+        {/* v1.9.2 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v1.9.2 — Ekran Paylaşımı Kararlılık &amp; WASAPI Bellek Düzeltmesi</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 font-medium">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">WASAPI Ses Yakalama Çökme Düzeltmesi:</span> Windows masaüstü uygulamasında ekran veya pencere paylaşımı başlatılırken <code className="text-emerald-200">PROPVARIANT / VT_BLOB</code> bellek yönetiminin yol açtığı ani kapanma (<code className="text-emerald-200">0xC0000374</code>) <code className="text-emerald-200">CoTaskMemAlloc</code> ve <code className="text-emerald-200">ManuallyDrop</code> ile kalıcı olarak giderildi.</li>

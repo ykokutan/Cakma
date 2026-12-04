@@ -187,6 +187,33 @@ export class SqliteStore {
           processed_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_payment_webhooks_processed ON payment_webhook_events(processed_at DESC);
+        CREATE TABLE IF NOT EXISTS servers_index (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          owner TEXT NOT NULL,
+          category TEXT,
+          is_discoverable INTEGER NOT NULL DEFAULT 0,
+          member_count INTEGER NOT NULL DEFAULT 0,
+          channel_count INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS channels_index (
+          id TEXT PRIMARY KEY,
+          server_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          type TEXT NOT NULL,
+          category_id TEXT,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_channels_index_server ON channels_index(server_id);
+        CREATE TABLE IF NOT EXISTS server_members_index (
+          server_id TEXT NOT NULL,
+          username TEXT NOT NULL,
+          role_ids_json TEXT,
+          joined_at TEXT,
+          PRIMARY KEY (server_id, username)
+        );
+        CREATE INDEX IF NOT EXISTS idx_server_members_user ON server_members_index(username);
       `);
       const seqRow = this.db.prepare('SELECT COALESCE(MAX(seq), 0) AS maxSeq FROM messages').get();
       this.nextSeq = Number(seqRow?.maxSeq || 0);
@@ -1120,6 +1147,172 @@ export class SqliteStore {
       return Array.isArray(rows) ? rows : [];
     } catch {
       return [];
+    }
+  }
+
+  getWalBytes(): number {
+    if (!this.dbPath || this.dbPath === ':memory:') return 0;
+    try {
+      const walPath = `${this.dbPath}-wal`;
+      if (!fs.existsSync(walPath)) return 0;
+      return fs.statSync(walPath).size || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  runWalPassiveCheckpoint(): {
+    busy: number;
+    log: number;
+    checkpointed: number;
+    walBytesAfter: number;
+  } {
+    if (!this.isActive() || !this.db) {
+      return { busy: 0, log: 0, checkpointed: 0, walBytesAfter: 0 };
+    }
+    try {
+      const row = this.db
+        .prepare('PRAGMA wal_checkpoint(PASSIVE)')
+        .get() as { busy?: number; log?: number; checkpointed?: number } | undefined;
+      return {
+        busy: Number(row?.busy || 0),
+        log: Number(row?.log || 0),
+        checkpointed: Number(row?.checkpointed || 0),
+        walBytesAfter: this.getWalBytes(),
+      };
+    } catch {
+      return { busy: 0, log: 0, checkpointed: 0, walBytesAfter: this.getWalBytes() };
+    }
+  }
+
+  syncServersRelational(
+    serversList: Array<{
+      id: string;
+      name: string;
+      owner?: string;
+      category?: string;
+      isDiscoverable?: boolean;
+      channels?: Array<{ id: string; name: string; type?: string; categoryId?: string | null }>;
+      members?: Array<{ username: string; roleIds?: string[]; joinedAt?: string }>;
+    }>
+  ): { servers: number; channels: number; members: number } {
+    if (!this.isActive() || !this.db) return { servers: 0, channels: 0, members: 0 };
+    const now = Date.now();
+    let totalChannels = 0;
+    let totalMembers = 0;
+    try {
+      this.db.exec('BEGIN IMMEDIATE');
+      this.db.exec('DELETE FROM server_members_index; DELETE FROM channels_index; DELETE FROM servers_index;');
+
+      const insertServer = this.db.prepare(
+        `INSERT INTO servers_index
+          (id, name, owner, category, is_discoverable, member_count, channel_count, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      const insertChannel = this.db.prepare(
+        `INSERT INTO channels_index
+          (id, server_id, name, type, category_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      );
+      const insertMember = this.db.prepare(
+        `INSERT OR REPLACE INTO server_members_index
+          (server_id, username, role_ids_json, joined_at)
+         VALUES (?, ?, ?, ?)`
+      );
+
+      for (const srv of serversList || []) {
+        if (!srv?.id) continue;
+        const channels = Array.isArray(srv.channels) ? srv.channels : [];
+        const members = Array.isArray(srv.members) ? srv.members : [];
+        insertServer.run(
+          srv.id,
+          srv.name || 'Sunucu',
+          srv.owner || '',
+          srv.category || null,
+          srv.isDiscoverable ? 1 : 0,
+          members.length,
+          channels.length,
+          now
+        );
+        for (const ch of channels) {
+          if (!ch?.id) continue;
+          insertChannel.run(
+            ch.id,
+            srv.id,
+            ch.name || 'genel',
+            ch.type || 'text',
+            ch.categoryId || null,
+            now
+          );
+          totalChannels++;
+        }
+        for (const mem of members) {
+          if (!mem?.username) continue;
+          insertMember.run(
+            srv.id,
+            mem.username,
+            JSON.stringify(Array.isArray(mem.roleIds) ? mem.roleIds : []),
+            mem.joinedAt || null
+          );
+          totalMembers++;
+        }
+      }
+      this.db.exec('COMMIT');
+      return { servers: (serversList || []).length, channels: totalChannels, members: totalMembers };
+    } catch {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {}
+      return { servers: 0, channels: 0, members: 0 };
+    }
+  }
+
+  getServersRelational(): {
+    servers: Array<Record<string, unknown>>;
+    channelsCount: number;
+    membersCount: number;
+  } {
+    if (!this.isActive() || !this.db) {
+      return { servers: [], channelsCount: 0, membersCount: 0 };
+    }
+    try {
+      const serverRows = this.db
+        .prepare(
+          'SELECT id, name, owner, category, is_discoverable AS isDiscoverable, member_count AS memberCount, channel_count AS channelCount, updated_at AS updatedAt FROM servers_index'
+        )
+        .all() as Array<Record<string, unknown>>;
+      const chCountRow = this.db
+        .prepare('SELECT COUNT(*) AS cnt FROM channels_index')
+        .get() as { cnt?: number } | undefined;
+      const memCountRow = this.db
+        .prepare('SELECT COUNT(*) AS cnt FROM server_members_index')
+        .get() as { cnt?: number } | undefined;
+      return {
+        servers: Array.isArray(serverRows) ? serverRows : [],
+        channelsCount: Number(chCountRow?.cnt || 0),
+        membersCount: Number(memCountRow?.cnt || 0),
+      };
+    } catch {
+      return { servers: [], channelsCount: 0, membersCount: 0 };
+    }
+  }
+
+  getRelationalStats(): { servers: number; channels: number; members: number; walBytes: number } {
+    if (!this.isActive() || !this.db) {
+      return { servers: 0, channels: 0, members: 0, walBytes: 0 };
+    }
+    try {
+      const s = this.db.prepare('SELECT COUNT(*) AS cnt FROM servers_index').get() as { cnt?: number } | undefined;
+      const c = this.db.prepare('SELECT COUNT(*) AS cnt FROM channels_index').get() as { cnt?: number } | undefined;
+      const m = this.db.prepare('SELECT COUNT(*) AS cnt FROM server_members_index').get() as { cnt?: number } | undefined;
+      return {
+        servers: Number(s?.cnt || 0),
+        channels: Number(c?.cnt || 0),
+        members: Number(m?.cnt || 0),
+        walBytes: this.getWalBytes(),
+      };
+    } catch {
+      return { servers: 0, channels: 0, members: 0, walBytes: this.getWalBytes() };
     }
   }
 
