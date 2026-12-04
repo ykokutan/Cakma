@@ -6,7 +6,8 @@
     "main",
     "overlay",
     "remote-assist-hud",
-    "remote-assist-overlay"
+    "remote-assist-overlay",
+    "tray-menu"
   ],
   "remote": {
     "urls": [

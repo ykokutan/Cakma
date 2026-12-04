@@ -923,46 +923,16 @@ pub fn update_tray_state(
             }
         }
 
-        if let Some(handles) = app.try_state::<crate::TrayMenuHandles>() {
-            let _ = handles.mute_item.set_text(if is_muted {
-                "Mikrofonu Aç"
-            } else {
-                "Mikrofonu Kapat"
-            });
-            let _ = handles.deafen_item.set_text(if is_deafened {
-                "Kulaklığı Aç"
-            } else {
-                "Kulaklığı Sağırlaştır"
-            });
-            let leave_label = match channel_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                Some(name) if in_voice => format!("Ses Odasından Ayrıl ({})", name),
-                _ => "Ses Odasından Ayrıl".to_string(),
-            };
-            let _ = handles.leave_voice_item.set_text(&leave_label);
-            let _ = handles.leave_voice_item.set_enabled(in_voice);
-
-            let normalized_status = status.trim().to_ascii_lowercase();
-            let _ = handles.status_online_item.set_text(if normalized_status == "online" {
-                "✓ Durum: Çevrimiçi"
-            } else {
-                "Durum: Çevrimiçi"
-            });
-            let _ = handles.status_idle_item.set_text(if normalized_status == "idle" {
-                "✓ Durum: Boşta"
-            } else {
-                "Durum: Boşta"
-            });
-            let _ = handles.status_dnd_item.set_text(if normalized_status == "dnd" {
-                "✓ Durum: Rahatsız Etme"
-            } else {
-                "Durum: Rahatsız Etme"
-            });
-            let _ = handles.status_offline_item.set_text(if normalized_status == "offline" {
-                "✓ Durum: Görünmez"
-            } else {
-                "Durum: Görünmez"
-            });
-        }
+        crate::tray_menu::sync_tray_popup_snapshot(
+            &app,
+            crate::tray_menu::TraySnapshot {
+                in_voice,
+                is_muted,
+                is_deafened,
+                status,
+                channel_name,
+            },
+        );
     }
 
     #[cfg(not(desktop))]

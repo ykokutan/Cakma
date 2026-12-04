@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Çakma Menü</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        color: #f4f6fb;
+        user-select: none;
+        -webkit-font-smoothing: antialiased;
+      }
+      .frame {
+        width: 100%;
+        height: 100%;
+        padding: 8px;
+        display: flex;
+      }
+      .panel {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px;
+        border-radius: 18px;
+        background: linear-gradient(165deg, rgba(20, 24, 37, 0.96) 0%, rgba(10, 12, 20, 0.98) 100%);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        box-shadow:
+          0 18px 36px -10px rgba(0, 0, 0, 0.78),
+          inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      }
+
+      /* Header */
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 4px 4px 6px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .brand img {
+        width: 22px;
+        height: 22px;
+        border-radius: 7px;
+        object-fit: cover;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+      }
+      .brand-title {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: #ffffff;
+      }
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 600;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: #e2e8f0;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        flex-shrink: 0;
+      }
+      .dot-online { background: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, 0.65); }
+      .dot-idle { background: #fbbf24; box-shadow: 0 0 8px rgba(251, 191, 36, 0.6); }
+      .dot-dnd { background: #f43f5e; box-shadow: 0 0 8px rgba(244, 63, 94, 0.65); }
+      .dot-offline { background: #94a3b8; }
+
+      /* Active voice card */
+      .voice-card {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0.06));
+        border: 1px solid rgba(52, 211, 153, 0.28);
+      }
+      .voice-card.visible {
+        display: flex;
+      }
+      .voice-meta {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+      .voice-pulse {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: #34d399;
+        box-shadow: 0 0 10px rgba(52, 211, 153, 0.8);
+        flex-shrink: 0;
+      }
+      .voice-texts {
+        min-width: 0;
+      }
+      .voice-kicker {
+        font-size: 9.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #6ee7b7;
+      }
+      .voice-name {
+        font-size: 12px;
+        font-weight: 600;
+        color: #ffffff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .btn-leave {
+        border: 1px solid rgba(244, 63, 94, 0.38);
+        background: rgba(244, 63, 94, 0.18);
+        color: #fda4af;
+        border-radius: 9px;
+        padding: 5px 9px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: all 0.14s ease;
+      }
+      .btn-leave:hover {
+        background: #e11d48;
+        border-color: #fb7185;
+        color: #ffffff;
+      }
+
+      /* Quick Audio Grid */
+      .audio-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .toggle-tile {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.045);
+        color: #e2e8f0;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.14s ease;
+      }
+      .toggle-tile:hover {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: rgba(255, 255, 255, 0.16);
+        color: #ffffff;
+      }
+      .toggle-tile.is-muted {
+        background: rgba(244, 63, 94, 0.16);
+        border-color: rgba(244, 63, 94, 0.4);
+        color: #fda4af;
+      }
+      .toggle-tile.is-deafened {
+        background: rgba(245, 158, 11, 0.16);
+        border-color: rgba(245, 158, 11, 0.4);
+        color: #fcd34d;
+      }
+
+      /* Section label */
+      .section-label {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: rgba(255, 255, 255, 0.42);
+        padding: 2px 4px 0;
+      }
+
+      /* Status 2x2 Grid */
+      .status-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+      }
+      .status-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 9px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        background: rgba(255, 255, 255, 0.03);
+        color: rgba(255, 255, 255, 0.78);
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.14s ease;
+      }
+      .status-btn:hover {
+        background: rgba(255, 255, 255, 0.09);
+        color: #ffffff;
+      }
+      .status-btn.active {
+        background: rgba(59, 130, 246, 0.16);
+        border-color: rgba(96, 165, 250, 0.45);
+        color: #ffffff;
+        font-weight: 600;
+      }
+
+      /* Menu list actions */
+      .menu-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .menu-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 7px 9px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #e2e8f0;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.13s ease;
+      }
+      .menu-item:hover {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.08);
+        color: #ffffff;
+      }
+      .menu-item svg {
+        width: 15px;
+        height: 15px;
+        opacity: 0.78;
+        flex-shrink: 0;
+      }
+      .divider {
+        height: 1px;
+        background: rgba(255, 255, 255, 0.08);
+        margin: 2px 2px;
+      }
+      .menu-item.danger {
+        color: #fda4af;
+      }
+      .menu-item.danger:hover {
+        background: rgba(244, 63, 94, 0.16);
+        border-color: rgba(244, 63, 94, 0.3);
+        color: #ffffff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="frame">
+      <div class="panel">
+        <div class="header">
+          <div class="brand">
+            <img src="/app-icon.png" alt="Çakma" />
+            <span class="brand-title">Çakma</span>
+          </div>
+          <div class="status-pill" id="headerStatusPill">
+            <span class="dot dot-online" id="headerStatusDot"></span>
+            <span id="headerStatusLabel">Çevrimiçi</span>
+          </div>
+        </div>
+
+        <div class="voice-card" id="voiceCard">
+          <div class="voice-meta">
+            <span class="voice-pulse"></span>
+            <div class="voice-texts">
+              <div class="voice-kicker">Ses Bağlı</div>
+              <div class="voice-name" id="voiceChannelName">Ses Odası</div>
+            </div>
+          </div>
+          <button type="button" class="btn-leave" data-action="leave_voice">Ayrıl</button>
+        </div>
+
+        <div class="audio-grid">
+          <button type="button" class="toggle-tile" id="muteTile" data-action="toggle_mute">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+            <span id="muteLabel">Mikrofon</span>
+          </button>
+          <button type="button" class="toggle-tile" id="deafenTile" data-action="toggle_deafen">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>
+            </svg>
+            <span id="deafenLabel">Kulaklık</span>
+          </button>
+        </div>
+
+        <div class="section-label">Durum</div>
+        <div class="status-grid">
+          <button type="button" class="status-btn" data-status="online" data-action="status_online">
+            <span class="dot dot-online"></span>
+            <span>Çevrimiçi</span>
+          </button>
+          <button type="button" class="status-btn" data-status="idle" data-action="status_idle">
+            <span class="dot dot-idle"></span>
+            <span>Boşta</span>
+          </button>
+          <button type="button" class="status-btn" data-status="dnd" data-action="status_dnd">
+            <span class="dot dot-dnd"></span>
+            <span>Rahatsız Etme</span>
+          </button>
+          <button type="button" class="status-btn" data-status="offline" data-action="status_offline">
+            <span class="dot dot-offline"></span>
+            <span>Görünmez</span>
+          </button>
+        </div>
+
+        <div class="menu-list">
+          <button type="button" class="menu-item" data-action="show">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="18" height="18" x="3" y="3" rx="3"/>
+              <path d="M9 15V9h6"/>
+            </svg>
+            <span>Çakma'yı Göster</span>
+          </button>
+          <button type="button" class="menu-item" data-action="toggle_overlay">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="14" height="14" x="8" y="8" rx="2"/>
+              <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+            </svg>
+            <span>Oyun İçi Overlay Aç / Kapat</span>
+          </button>
+          <button type="button" class="menu-item" data-action="open_settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span>Ayarları Aç</span>
+          </button>
+        </div>
+
+        <div class="divider"></div>
+
+        <button type="button" class="menu-item danger" data-action="quit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+            <line x1="12" x2="12" y1="2" y2="12"/>
+          </svg>
+          <span>Tamamen Kapat</span>
+        </button>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const STATUS_INFO = {
+          online: { label: 'Çevrimiçi', dotClass: 'dot dot-online' },
+          idle: { label: 'Boşta', dotClass: 'dot dot-idle' },
+          dnd: { label: 'Rahatsız Etme', dotClass: 'dot dot-dnd' },
+          offline: { label: 'Görünmez', dotClass: 'dot dot-offline' },
+        };
+
+        const headerDot = document.getElementById('headerStatusDot');
+        const headerLabel = document.getElementById('headerStatusLabel');
+        const voiceCard = document.getElementById('voiceCard');
+        const voiceNameEl = document.getElementById('voiceChannelName');
+        const muteTile = document.getElementById('muteTile');
+        const muteLabel = document.getElementById('muteLabel');
+        const deafenTile = document.getElementById('deafenTile');
+        const deafenLabel = document.getElementById('deafenLabel');
+        const statusBtns = Array.from(document.querySelectorAll('[data-status]'));
+
+        function renderState(s) {
+          if (!s) return;
+          const st = String(s.status || 'online').toLowerCase();
+          const info = STATUS_INFO[st] || STATUS_INFO.online;
+          if (headerDot) headerDot.className = info.dotClass;
+          if (headerLabel) headerLabel.textContent = info.label;
+
+          statusBtns.forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.status === st);
+          });
+
+          const inVoice = Boolean(s.inVoice);
+          if (voiceCard) {
+            voiceCard.classList.toggle('visible', inVoice);
+          }
+          if (voiceNameEl) {
+            voiceNameEl.textContent = s.channelName ? String(s.channelName) : 'Ses Odası';
+          }
+
+          const isMuted = Boolean(s.isMuted);
+          const isDeafened = Boolean(s.isDeafened);
+          if (muteTile) muteTile.classList.toggle('is-muted', isMuted);
+          if (muteLabel) muteLabel.textContent = isMuted ? 'Mikrofonu Aç' : 'Mikrofonu Kapat';
+          if (deafenTile) deafenTile.classList.toggle('is-deafened', isDeafened);
+          if (deafenLabel) deafenLabel.textContent = isDeafened ? 'Kulaklığı Aç' : 'Sağırlaştır';
+        }
+
+        function initTauri() {
+          const tauri = window.__TAURI__;
+          if (!tauri || !tauri.core || !tauri.event) {
+            setTimeout(initTauri, 50);
+            return;
+          }
+
+          tauri.core
+            .invoke('get_tray_popup_state')
+            .then((snap) => renderState(snap))
+            .catch(() => {});
+
+          tauri.event
+            .listen('tray-state-updated', (ev) => renderState(ev.payload))
+            .catch(() => {});
+
+          document.querySelectorAll('[data-action]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const action = btn.getAttribute('data-action');
+              if (action) {
+                tauri.core.invoke('tray_menu_action', { action }).catch(() => {});
+              }
+            });
+          });
+
+          window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+              tauri.core.invoke('hide_tray_menu_command').catch(() => {});
+            }
+          });
+        }
+
+        initTauri();
+      })();
+    </script>
+  </body>
+</html>
