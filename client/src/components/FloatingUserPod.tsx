@@ -55,7 +55,6 @@ export const FloatingUserPod: React.FC<FloatingUserPodProps> = ({
     updateUserActivity,
     connectedVoiceChannelId,
     leaveVoiceChannel,
-    openDiagnostics,
     servers,
     groupDms,
     selectServer,
@@ -305,12 +304,13 @@ export const FloatingUserPod: React.FC<FloatingUserPodProps> = ({
             if (connectedVoiceServer && connectedVoiceChannel) {
               selectServer(connectedVoiceServer.id);
               selectChannel(connectedVoiceChannel.id);
-            } else {
-              openDiagnostics();
+            } else if (connectedGroupVoice) {
+              selectServer('direct-messages');
+              selectChannel(connectedGroupVoice.id);
             }
           }}
           className="px-3 py-1.5 border-b border-white/[0.08] bg-emerald-500/10 hover:bg-emerald-500/15 rounded-t-[22px] flex items-center justify-between gap-2 cursor-pointer transition"
-          title="Ses odasına dön / Ağ teşhisi"
+          title="Ses odasına dön"
         >
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
@@ -320,17 +320,6 @@ export const FloatingUserPod: React.FC<FloatingUserPodProps> = ({
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                openDiagnostics();
-              }}
-              className="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-200 font-mono font-bold hover:bg-emerald-500/30 transition"
-              title="Ağ Teşhisini Aç"
-            >
-              {ping}ms
-            </button>
             <button
               type="button"
               onClick={(e) => {

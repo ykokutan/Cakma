@@ -50,6 +50,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
     notificationPrefs,
     setTargetNotificationPref,
     language,
+    connectedVoiceChannelId,
   } = useSocket();
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [serverMenu, setServerMenu] = useState<{ server: Server; x: number; y: number } | null>(null);
@@ -232,7 +233,11 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   };
 
   return (
-    <nav className="w-[74px] ios-glass-sidebar md:spatial-island md:rounded-[26px] md:pb-[92px] flex flex-col items-center py-3.5 shrink-0 select-none z-20">
+    <nav
+      className={`w-[74px] ios-glass-sidebar md:spatial-island md:rounded-[26px] pt-3.5 pb-3.5 ${
+        connectedVoiceChannelId ? 'md:pb-[140px]' : 'md:pb-[84px]'
+      } flex flex-col items-center shrink-0 select-none z-20`}
+    >
       {/* Direct Messages / Home */}
       <div className="relative group flex items-center justify-center w-full mb-2">
         <div

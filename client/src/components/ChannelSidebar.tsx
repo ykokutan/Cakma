@@ -887,7 +887,11 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   };
 
   return (
-    <aside className="w-72 ios-glass-sidebar md:spatial-island md:rounded-[26px] md:pb-[92px] flex flex-col shrink-0 select-none overflow-hidden">
+    <aside
+      className={`w-72 ios-glass-sidebar md:spatial-island md:rounded-[26px] ${
+        connectedVoiceChannelId ? 'md:pb-[124px]' : 'md:pb-[84px]'
+      } flex flex-col shrink-0 select-none overflow-hidden`}
+    >
       {/* iOS Server Header Card */}
       <header
         onClick={() => {
@@ -1646,7 +1650,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
       {(storeSettings?.isOpen ?? true) && (
         <button
           onClick={onOpenStore}
-          className="mx-3 mb-2 px-3 py-2 rounded-2xl ui-accent-soft border hover:brightness-110 text-white font-semibold text-xs flex items-center justify-between transition group cursor-pointer"
+          className="mx-3 mb-2 px-3 py-2 rounded-2xl shrink-0 ui-accent-soft border hover:brightness-110 text-white font-semibold text-xs flex items-center justify-between transition group cursor-pointer"
         >
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-4 h-4 opacity-90 group-hover:scale-110 transition" />
@@ -1662,7 +1666,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
       {currentUser?.role === 'admin' && (
         <button
           onClick={onOpenAdminDashboard}
-          className="mx-3 mb-2 px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-amber-500/15 border border-white/10 hover:border-amber-500/30 text-amber-300/90 font-semibold text-xs flex items-center justify-between transition group cursor-pointer"
+          className="mx-3 mb-2 px-3 py-2 rounded-2xl shrink-0 bg-white/[0.04] hover:bg-amber-500/15 border border-white/10 hover:border-amber-500/30 text-amber-300/90 font-semibold text-xs flex items-center justify-between transition group cursor-pointer"
         >
           <div className="flex items-center gap-2">
             <Shield className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition" />

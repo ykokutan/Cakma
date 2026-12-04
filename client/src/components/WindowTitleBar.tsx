@@ -20,14 +20,18 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
     voiceTransportMode,
     setIsDiagnosticsOpen,
     servers,
+    selectServer,
+    selectChannel,
   } = useSocket();
   const ping = useNetworkPing();
   const connectionState = useNetworkConnectionState();
   const [isMaximized, setIsMaximized] = useState(false);
 
-  const activeVoiceChannelName = connectedVoiceChannelId
-    ? servers.flatMap((s) => s.channels).find((c) => c.id === connectedVoiceChannelId)?.name
+  const activeVoiceServer = connectedVoiceChannelId
+    ? servers.find((s) => s.channels.some((c) => c.id === connectedVoiceChannelId))
     : undefined;
+  const activeVoiceChannel = activeVoiceServer?.channels.find((c) => c.id === connectedVoiceChannelId);
+  const activeVoiceChannelName = activeVoiceChannel?.name;
 
   const isTauri =
     typeof window !== 'undefined' &&
@@ -116,22 +120,29 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
             )}
           </div>
         )}
-        {isAuthenticated && connectedVoiceChannelId && (
-          <button
-            type="button"
-            onClick={() => setIsDiagnosticsOpen(true)}
-            title="Ses bağlantısı aktif — Ağ teşhisini aç"
-            aria-label="Ses bağlantısı aktif — Ağ teşhisini aç"
-            className="hidden lg:inline-flex items-center gap-1.5 text-[10px] text-emerald-300 bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-400/25 px-2.5 py-0.5 rounded-full max-w-[190px] transition cursor-pointer backdrop-blur-md"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-            <Volume2 className="w-2.5 h-2.5 shrink-0" />
-            <span className="truncate font-semibold">{activeVoiceChannelName || 'Ses Odası'}</span>
-            <span className="text-[9px] font-mono uppercase px-1 rounded bg-emerald-500/20 text-emerald-200 shrink-0">
-              {voiceTransportMode === 'sfu' ? 'SFU' : 'P2P'}
-            </span>
-          </button>
-        )}
+        {isAuthenticated &&
+          connectedVoiceChannelId &&
+          activeChannel?.id !== connectedVoiceChannelId &&
+          activeVoiceServer &&
+          activeVoiceChannel && (
+            <button
+              type="button"
+              onClick={() => {
+                selectServer(activeVoiceServer.id);
+                selectChannel(activeVoiceChannel.id);
+              }}
+              title="Aktif ses odasına dön"
+              aria-label="Aktif ses odasına dön"
+              className="hidden lg:inline-flex items-center gap-1.5 text-[10px] text-emerald-300 bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-400/25 px-2.5 py-0.5 rounded-full max-w-[190px] transition cursor-pointer backdrop-blur-md"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <Volume2 className="w-2.5 h-2.5 shrink-0" />
+              <span className="truncate font-semibold">{activeVoiceChannelName || 'Ses Odası'}</span>
+              <span className="text-[9px] font-mono uppercase px-1 rounded bg-emerald-500/20 text-emerald-200 shrink-0">
+                {voiceTransportMode === 'sfu' ? 'SFU' : 'P2P'}
+              </span>
+            </button>
+          )}
       </div>
 
       {/* Center: Spotlight Quick Switcher Capsule */}

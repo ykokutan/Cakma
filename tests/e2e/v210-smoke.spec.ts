@@ -21,6 +21,30 @@ test.describe('Çakma v2.1.0 Smoke & Release Verification', () => {
     await page.getByRole('button', { name: 'Oturum Aç' }).click();
 
     await expect(page.getByRole('heading', { name: '#genel' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('header h3', { hasText: 'genel' })).toBeVisible();
+
+    // Verify single desktop diagnostics entry point and non-overlapping Sistem Yönetimi button
+    await expect(page.locator('[title*="Ağ Teşhisi"]:visible')).toHaveCount(1);
+    const adminBtnBox = await page.getByRole('button', { name: /Sistem Yönetimi/ }).boundingBox();
+    const dockBox = await page.locator('.app-nav-shell button[aria-label="Ayarlar"]:visible').boundingBox();
+    expect(adminBtnBox).not.toBeNull();
+    expect(dockBox).not.toBeNull();
+    if (adminBtnBox && dockBox) {
+      expect(adminBtnBox.y + adminBtnBox.height).toBeLessThanOrEqual(dockBox.y);
+    }
+
+    // Join voice channel and verify Sistem Yönetimi stays above FloatingUserPod & single diagnostics button remains
+    await page.getByRole('button', { name: 'Ses Odası' }).click();
+    await expect(page.getByRole('button', { name: 'Ses Odasından Ayrıl' }).first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('[title*="Ağ Teşhisi"]:visible')).toHaveCount(1);
+    const adminBtnBoxInVoice = await page.getByRole('button', { name: /Sistem Yönetimi/ }).boundingBox();
+    const voiceStripBox = await page.locator('[title="Ses odasına dön"]:visible').boundingBox();
+    expect(adminBtnBoxInVoice).not.toBeNull();
+    expect(voiceStripBox).not.toBeNull();
+    if (adminBtnBoxInVoice && voiceStripBox) {
+      expect(adminBtnBoxInVoice.y + adminBtnBoxInVoice.height).toBeLessThanOrEqual(voiceStripBox.y);
+    }
+    await page.getByRole('button', { name: 'Ses Odasından Ayrıl' }).first().click();
 
     // 3. Authenticated /api/health telemetry & /api/admin/watchdog/checkpoint
     const adminApiResult = await page.evaluate(async () => {

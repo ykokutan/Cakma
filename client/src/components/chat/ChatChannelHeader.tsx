@@ -190,7 +190,7 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
 }) => {
   return (
     <header className="relative z-30 h-14 px-3 sm:px-5 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0 bg-white/[0.02] backdrop-blur-2xl select-none">
-      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+      <div className="flex items-center gap-2 sm:gap-2.5 min-w-[110px] flex-1">
         {onOpenMobileNav && (
           <button
             type="button"
@@ -265,7 +265,7 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
             </div>
           </div>
         ) : (
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <div className="w-7 h-7 rounded-full bg-white/5 flex items-center justify-center text-white/60 shrink-0">
               {activeChannel.type === 'announcement' ? (
                 <Megaphone className="w-4 h-4 text-amber-400" />
@@ -279,7 +279,7 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
                 <Hash className="w-4 h-4" />
               )}
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <h3 className="font-semibold text-white text-sm tracking-tight truncate">{activeChannel.name}</h3>
                 {activeChannel.type === 'announcement' && (
@@ -303,7 +303,7 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
                   </span>
                 )}
               </div>
-              <span className="text-[11px] text-white/40 hidden sm:inline">
+              <span className="text-[11px] text-white/40 hidden sm:block truncate">
                 {activeServer.name}
               </span>
             </div>
@@ -789,7 +789,7 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
               onChange={(e) => onChangeSearchQuery(e.target.value)}
               placeholder="Filtrele (has:image, is:pinned...)"
               aria-label="Kanal mesajlarında hızlı filtrele"
-              className="bg-white/5 border border-white/10 text-xs text-white rounded-full px-3 py-1.5 pl-8 pr-7 w-40 focus:w-52 transition-all duration-200 outline-none placeholder:text-white/30"
+              className="bg-white/5 border border-white/10 text-xs text-white rounded-full px-3 py-1.5 pl-8 pr-7 w-32 2xl:w-44 focus:w-48 transition-all duration-200 outline-none placeholder:text-white/30"
             />
             <Search className="w-3.5 h-3.5 text-white/40 absolute left-2.5 top-2" />
             {searchQuery && (
