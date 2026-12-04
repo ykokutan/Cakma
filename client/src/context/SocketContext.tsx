@@ -51,6 +51,12 @@ import {
   cacheChannelMessages,
   loadAllCachedChannels,
 } from '../utils/offlineCacheDb';
+import {
+  clearDraft,
+  getDraftsSnapshot,
+  mergeSyncedDrafts,
+  setDraft,
+} from '../utils/channelDrafts';
 import { getDirectScreenShareConstraints, pruneExpiredAnnotations } from '../utils/remoteAssistHelpers';
 import { isWindowsTauriApp, startNativeDesktopStream } from '../utils/nativeDesktopCapture';
 import { pickDesktopCaptureSource } from '../components/DesktopSourcePickerModal';
@@ -3263,6 +3269,15 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     newSocket.on('reminder_due', (payload: { id?: string; text?: string }) => {
       if (payload?.id && payload?.text) {
         fireReminderNotification(payload.id, payload.text);
+      }
+    });
+
+    newSocket.on('message_draft_synced', (payload: { channelId?: string; text?: string }) => {
+      if (!payload?.channelId) return;
+      if (typeof payload.text === 'string' && payload.text.trim()) {
+        setDraft(payload.channelId, payload.text, true);
+      } else {
+        clearDraft(payload.channelId, true);
       }
     });
 
@@ -7767,8 +7782,40 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setNotificationPrefsState(prefs.notificationPrefs);
           try { localStorage.setItem('dc_notification_prefs', JSON.stringify(prefs.notificationPrefs)); } catch {}
         }
+        if (prefs.drafts && typeof prefs.drafts === 'object') {
+          mergeSyncedDrafts(prefs.drafts);
+        }
       })
       .catch(() => {});
+  }, [currentUser?.username, isAuthenticated, currentServerHost]);
+
+  useEffect(() => {
+    const uname = currentUser?.username?.trim();
+    if (!uname || !isAuthenticated) return;
+    let timer: number | undefined;
+    const onDraftChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ channelId?: string; text?: string }>).detail;
+      if (!detail?.channelId) return;
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        socketRef.current?.emit('sync_message_draft', {
+          channelId: detail.channelId,
+          text: detail.text || '',
+        });
+        if (cloudSyncLoadedUserRef.current === uname && getStoredAuthToken()) {
+          authFetch(currentServerHost, `/api/user-prefs/${encodeURIComponent(uname)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ drafts: getDraftsSnapshot() }),
+          }).catch(() => {});
+        }
+      }, 1200);
+    };
+    window.addEventListener('cakma-draft-changed', onDraftChanged);
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      window.removeEventListener('cakma-draft-changed', onDraftChanged);
+    };
   }, [currentUser?.username, isAuthenticated, currentServerHost]);
 
   useEffect(() => {

@@ -53,11 +53,11 @@ export function getDraft(targetKey: string | null | undefined): string {
   return draftsSnapshot[targetKey] || '';
 }
 
-export function setDraft(targetKey: string | null | undefined, text: string): void {
+export function setDraft(targetKey: string | null | undefined, text: string, suppressEvent = false): void {
   if (!targetKey) return;
   const trimmedEmpty = !text || text.trim().length === 0;
   if (trimmedEmpty) {
-    clearDraft(targetKey);
+    clearDraft(targetKey, suppressEvent);
     return;
   }
   const capped = text.slice(0, 4000);
@@ -65,21 +65,57 @@ export function setDraft(targetKey: string | null | undefined, text: string): vo
   draftsSnapshot = { ...draftsSnapshot, [targetKey]: capped };
   persistDrafts(draftsSnapshot);
   emitChange();
+  if (!suppressEvent) {
+    try {
+      window.dispatchEvent(new CustomEvent('cakma-draft-changed', { detail: { channelId: targetKey, text: capped } }));
+    } catch {}
+  }
 }
 
-export function clearDraft(targetKey: string | null | undefined): void {
+export function clearDraft(targetKey: string | null | undefined, suppressEvent = false): void {
   if (!targetKey || !(targetKey in draftsSnapshot)) return;
   const next = { ...draftsSnapshot };
   delete next[targetKey];
   draftsSnapshot = next;
   persistDrafts(draftsSnapshot);
   emitChange();
+  if (!suppressEvent) {
+    try {
+      window.dispatchEvent(new CustomEvent('cakma-draft-changed', { detail: { channelId: targetKey, text: '' } }));
+    } catch {}
+  }
 }
 
 export function resetAllDrafts(): void {
   draftsSnapshot = {};
   persistDrafts(draftsSnapshot);
   emitChange();
+}
+
+export function getDraftsSnapshot(): DraftsMap {
+  return { ...draftsSnapshot };
+}
+
+export function mergeSyncedDrafts(remoteDrafts: Record<string, unknown> | null | undefined): number {
+  if (!remoteDrafts || typeof remoteDrafts !== 'object') return 0;
+  let mergedCount = 0;
+  const next = { ...draftsSnapshot };
+  for (const [k, v] of Object.entries(remoteDrafts)) {
+    if (!k || typeof v !== 'string' || !v.trim()) continue;
+    // Preserve non-empty active local draft; hydrate missing channels from remote
+    if (!next[k]) {
+      next[k] = v.slice(0, 2000);
+      mergedCount += 1;
+    }
+  }
+  if (mergedCount > 0) {
+    // Cap to 30 channels
+    const entries = Object.entries(next).slice(-30);
+    draftsSnapshot = Object.fromEntries(entries);
+    persistDrafts(draftsSnapshot);
+    emitChange();
+  }
+  return mergedCount;
 }
 
 export function useChannelDrafts(): DraftsMap {

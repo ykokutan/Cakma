@@ -37,7 +37,7 @@ import {
   getInstalledAppVersion,
   isCapacitorAndroid,
 } from '../utils/androidUpdater';
-import { isTauriRuntime } from '../utils/authFetch';
+import { authFetch, isTauriRuntime } from '../utils/authFetch';
 import {
   X,
   Download,
@@ -51,6 +51,7 @@ import {
   Bell,
   Smartphone,
   Lock,
+  QrCode,
   ShieldAlert,
   Palette,
   Video,
@@ -508,6 +509,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
   const [twoFaCodeInput, setTwoFaCodeInput] = useState('');
   const [twoFaDisablePassword, setTwoFaDisablePassword] = useState('');
   const [twoFaDisableCode, setTwoFaDisableCode] = useState('');
+
+  // QR Device Approval State
+  const [qrApproveCode, setQrApproveCode] = useState('');
+  const [qrApproveLoading, setQrApproveLoading] = useState(false);
+  const [qrApproveMsg, setQrApproveMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleApproveQrDevice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = qrApproveCode.trim();
+    if (!cleaned || qrApproveLoading) return;
+    setQrApproveLoading(true);
+    setQrApproveMsg(null);
+    try {
+      const res = await authFetch(currentServerHost, '/api/auth/qr/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: cleaned }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.ok) {
+        setQrApproveCode('');
+        setQrApproveMsg({ type: 'success', text: 'Yeni cihaz girişi başarıyla onaylandı!' });
+      } else {
+        setQrApproveMsg({ type: 'error', text: data?.error || 'Kod geçersiz veya süresi dolmuş.' });
+      }
+    } catch {
+      setQrApproveMsg({ type: 'error', text: 'Sunucuya ulaşılamadı.' });
+    } finally {
+      setQrApproveLoading(false);
+    }
+  };
   const [twoFaBackupCodes, setTwoFaBackupCodes] = useState<string[] | null>(null);
   const [twoFaStatusMsg, setTwoFaStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [twoFaLoading, setTwoFaLoading] = useState(false);
@@ -1661,6 +1693,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                   </div>
                 )}
               </div>
+
+              {/* QR Code / Pairing Code Device Approval */}
+              {isAuthenticated && (
+                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                    <QrCode className="w-4 h-4 text-sky-400" />
+                    <span>Cihaz Onayla (QR / Eşleştirme Kodu)</span>
+                  </div>
+                  <p className="text-xs text-white/55 leading-relaxed">
+                    Başka bir bilgisayarda veya telefonda açılan QR giriş kodunu buraya girerek şifresiz oturum açabilirsiniz.
+                  </p>
+                  {qrApproveMsg && (
+                    <div
+                      className={`text-xs px-3 py-2 rounded-xl border ${
+                        qrApproveMsg.type === 'success'
+                          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                          : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+                      }`}
+                    >
+                      {qrApproveMsg.text}
+                    </div>
+                  )}
+                  <form onSubmit={handleApproveQrDevice} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={qrApproveCode}
+                      onChange={(e) => setQrApproveCode(e.target.value)}
+                      placeholder="8 haneli kod veya cakma://qr-login..."
+                      className="flex-1 bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder:text-white/30 outline-none focus:ring-2 focus:ring-sky-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={qrApproveLoading || !qrApproveCode.trim()}
+                      className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold transition disabled:opacity-50 shrink-0"
+                    >
+                      {qrApproveLoading ? 'Onaylanıyor...' : 'Onayla'}
+                    </button>
+                  </form>
+                </div>
+              )}
 
               {/* Active Sessions Management */}
               <ActiveSessionsCard />

@@ -137,6 +137,7 @@ import { registerChatEnhancementsRoutes } from './features/chatEnhancementsRoute
 import { registerGroupDmSocketHandlers, getGroupDmsForUser } from './features/groupDmSocketHandlers.js';
 import { registerWebhooksAndTemplatesRoutes } from './features/webhooksAndTemplatesRoutes.js';
 import { registerPasskeyRoutes } from './features/passkeyRoutes.js';
+import { registerQrLoginRoutes } from './features/qrLoginRoutes.js';
 import { registerOAuthAndConnectionsRoutes } from './features/oauthAndConnectionsRoutes.js';
 import { registerVoiceMediaMetadataHandlers, VoiceStreamMetadataStore } from './features/voiceStreamThumbnails.js';
 import { ChannelBridgeService, registerChannelBridgeRoutes } from './features/channelBridgeService.js';
@@ -1918,6 +1919,13 @@ registerPasskeyRoutes(app, {
   recordFailedLogin,
   clearLoginRateLimit,
   getClientIp,
+});
+registerQrLoginRoutes(app, {
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  registeredAccounts,
+  generateSessionToken,
+  generateMediaToken,
+  addAuditLog,
 });
 
 registerOAuthAndConnectionsRoutes(app, {
@@ -4221,6 +4229,20 @@ io.on('connection', (socket: Socket) => {
     saveAccounts,
     saveLicenses,
     addAuditLog,
+  });
+
+  socket.on('sync_message_draft', (payload: { channelId?: unknown; text?: unknown }) => {
+    const user = activeUsers.get(socket.id);
+    if (!user || typeof payload?.channelId !== 'string') return;
+    const channelId = payload.channelId.trim().slice(0, 128);
+    if (!channelId) return;
+    const text = typeof payload.text === 'string' ? payload.text.slice(0, 2000) : '';
+    const unameLower = user.username.toLowerCase();
+    for (const [sId, peer] of activeUsers.entries()) {
+      if (sId !== socket.id && peer.username.toLowerCase() === unameLower) {
+        io.to(sId).emit('message_draft_synced', { channelId, text });
+      }
+    }
   });
 
   // Disconnect

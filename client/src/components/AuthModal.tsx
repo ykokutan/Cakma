@@ -17,6 +17,7 @@ import {
   MailCheck,
   Monitor,
   Moon,
+  QrCode,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -40,6 +41,7 @@ import {
 import { OtpCodeInput } from './auth/OtpCodeInput';
 import { TwoFactorForm } from './auth/TwoFactorForm';
 import { ForgotPasswordForm } from './auth/ForgotPasswordForm';
+import { QrLoginPanel } from './auth/QrLoginPanel';
 import { isWebAuthnSupported, loginWithPasskey } from '../utils/webauthn';
 import {
   fetchOAuthProviders,
@@ -123,6 +125,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
   const [twoFaMode, setTwoFaMode] = useState<'totp' | 'backup'>('totp');
   const [totpCode, setTotpCode] = useState('');
   const [forgotMode, setForgotMode] = useState(false);
+  const [qrLoginMode, setQrLoginMode] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetCode, setResetCode] = useState('');
   const [resetNewPassword, setResetNewPassword] = useState('');
@@ -207,6 +210,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
 
   const openForgotMode = () => {
     setForgotMode(true);
+    setQrLoginMode(false);
     setIsRegister(false);
     setErrorMessage('');
     setPending2faToken(null);
@@ -340,6 +344,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
   const switchAuthMode = (registerMode: boolean) => {
     setIsRegister(registerMode);
     setForgotMode(false);
+    setQrLoginMode(false);
     setErrorMessage('');
     setResetFeedback(null);
     setResetSuccessNotice('');
@@ -829,7 +834,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
               )}
 
               {/* Segmented Switcher */}
-              {!pending2faToken && !forgotMode && (
+              {!pending2faToken && !forgotMode && !qrLoginMode && (
                 <div className="flex bg-white/5 p-1 rounded-2xl mt-4 border border-white/10">
                   <button
                     type="button"
@@ -918,6 +923,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
                     loading={loading}
                     isConnected={isConnected}
                     onExit={exitForgotMode}
+                  />
+                ) : qrLoginMode ? (
+                  <QrLoginPanel
+                    serverHost={currentServerHost}
+                    onApproved={(token, mediaToken, approvedUsername) => {
+                      if (approvedUsername) persistRememberedUser(approvedUsername);
+                      loginWithSessionToken(token, mediaToken);
+                      onClose();
+                    }}
+                    onCancel={() => setQrLoginMode(false)}
                   />
                 ) : (
                   <>
@@ -1405,6 +1420,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
                         <span>
                           {passkeyLoading ? 'Passkey doğrulanıyor...' : t(language, 'loginWithPasskey')}
                         </span>
+                      </button>
+                    )}
+
+                    {!isRegister && (
+                      <button
+                        type="button"
+                        data-testid="qr-login-btn"
+                        onClick={() => {
+                          setErrorMessage('');
+                          setQrLoginMode(true);
+                        }}
+                        disabled={loading || !isConnected}
+                        className="w-full py-2.5 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/30 text-sky-200 font-semibold text-xs rounded-xl transition flex items-center justify-center gap-2 disabled:opacity-50"
+                      >
+                        <QrCode className="w-3.5 h-3.5 text-sky-400" />
+                        <span>QR Kod / Eşleştirme Kodu ile Giriş</span>
                       </button>
                     )}
 
