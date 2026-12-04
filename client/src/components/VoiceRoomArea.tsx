@@ -10,6 +10,9 @@ import { WatchTogetherModal } from './WatchTogetherModal';
 import { SpatialAudioModal } from './SpatialAudioModal';
 import { MiniGamesModal } from './MiniGamesModal';
 const GoLiveModal = lazy(() => import('./GoLiveModal').then((m) => ({ default: m.GoLiveModal })));
+const InstantReplayModal = lazy(() =>
+  import('./voice/InstantReplayModal').then((m) => ({ default: m.InstantReplayModal }))
+);
 import { WhisperListsModal } from './WhisperListsModal';
 import { VoiceUserContextMenu } from './VoiceUserContextMenu';
 import { AvatarView } from './AvatarView';
@@ -73,6 +76,7 @@ import {
   Scissors,
   Download,
   Crown,
+  RotateCcw,
 } from 'lucide-react';
 
 // Video component for displaying live WebRTC screen share stream
@@ -796,6 +800,16 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
   };
 
   const [pendingClipTrimBlob, setPendingClipTrimBlob] = useState<Blob | null>(null);
+  const [instantReplayState, setInstantReplayState] = useState<{ blob: Blob; seconds: 15 | 30 } | null>(null);
+
+  const handleOpenInstantReplay = (seconds: 15 | 30) => {
+    const blob = clipRecorderRef.current?.captureRecentBlob(seconds);
+    if (!blob) {
+      appToast('Henüz anlık tekrar oynatılacak tampon oluşmadı.', 'info');
+      return;
+    }
+    setInstantReplayState({ blob, seconds });
+  };
 
   const handleUploadAndShareTrimmedClip = async (finalBlob: Blob, caption: string) => {
     setIsSharingClip(true);
@@ -1326,11 +1340,18 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
       {showRadioBot && (
         <div className="p-4 px-6 border-b border-white/10 bg-slate-950/60 animate-fade-in max-h-[65vh] overflow-y-auto shrink-0">
           <VoiceRadioWidget
+            channelId={activeChannel.id}
             channelName={activeChannel.name}
             initialState={radioBotState}
             onSyncState={(state) => syncRadioState(state)}
             ducked={audioDuckingEnabled && usersInRoom.some((u) => u.isSpeaking)}
             duckFactor={duckingLevelPercent / 100}
+            socket={socket}
+            roomMemberCount={usersInRoom.length}
+            currentUsername={currentUser?.username || ''}
+            isAdminOrOwner={Boolean(
+              currentUser?.role === 'admin' || isUserServerOwner(currentUser, activeServer)
+            )}
           />
         </div>
       )}
@@ -1500,6 +1521,16 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                     <Send className="w-3 h-3" />
                     <span>{isSharingClip ? 'Gönderiliyor...' : 'Kırp & Paylaş'}</span>
                   </button>
+                  <button
+                    type="button"
+                    disabled={!clipBufferEnabled || clipBufferedSeconds <= 0}
+                    onClick={() => handleOpenInstantReplay(15)}
+                    className="px-2.5 py-1 rounded-lg font-semibold border border-indigo-400/40 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1.5"
+                    title="Canlı yayını durdurmadan son 15 / 30 saniyeyi 0.5x/1x hızda anlık geri sar"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Anlık Tekrar</span>
+                  </button>
                 </div>
               </div>
             )}
@@ -1551,64 +1582,98 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
               </div>
             )}
 
-            {/* Live Video Player (Single Focus or Multi-Stream Grid) */}
+            {/* Live Video Player (Single Focus or Multi-Stream 2x2 Grid) */}
             {isMultiStreamGrid && totalActiveStreams > 1 ? (
-              <div className="flex-1 w-full min-h-[260px] grid grid-cols-1 lg:grid-cols-2 gap-3 overflow-y-auto">
-                {isScreenSharing && screenStream && (
-                  <div className="min-h-[220px] rounded-2xl overflow-hidden border border-white/10 bg-black/50">
-                    <VideoStreamPlayer
-                      stream={screenStream}
-                      title={`${currentUser?.username || 'Sen'} (Ekran Yayını)`}
-                      channelId={activeChannel.id}
-                      presenterId={currentUser?.id}
-                      isLocalStream
-                      viewerNames={usersInRoom.filter((u) => u.id !== currentUser?.id).map((u) => u.username)}
-                      getStreamStats={getScreenShareStats}
-                      laserPoints={laserPoints.filter((pt) => pt.presenterId === currentUser?.id)}
-                      onSendLaser={currentUser?.id ? (x, y) => sendScreenShareLaser(currentUser.id, x, y) : undefined}
-                      annotateLabel={t(language, 'annotateScreen')}
-                      clearAnnotateLabel={t(language, 'clearAnnotations')}
-                    />
+              <div className="flex-1 w-full min-h-[260px] flex flex-col gap-2 overflow-y-auto">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1">
+                  {(() => {
+                    const maxRemoteSlots =
+                      4 - (isScreenSharing && screenStream ? 1 : 0) - (localCamActive && webcamStream ? 1 : 0);
+                    return (
+                      <>
+                        {isScreenSharing && screenStream && (
+                          <div className="relative min-h-[220px] rounded-2xl overflow-hidden border border-white/10 bg-black/50 group">
+                            <VideoStreamPlayer
+                              stream={screenStream}
+                              title={`${currentUser?.username || 'Sen'} (Ekran Yayını)`}
+                              channelId={activeChannel.id}
+                              presenterId={currentUser?.id}
+                              isLocalStream
+                              viewerNames={usersInRoom.filter((u) => u.id !== currentUser?.id).map((u) => u.username)}
+                              getStreamStats={getScreenShareStats}
+                              laserPoints={laserPoints.filter((pt) => pt.presenterId === currentUser?.id)}
+                              onSendLaser={currentUser?.id ? (x, y) => sendScreenShareLaser(currentUser.id, x, y) : undefined}
+                              annotateLabel={t(language, 'annotateScreen')}
+                              clearAnnotateLabel={t(language, 'clearAnnotations')}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setIsMultiStreamGrid(false)}
+                              className="absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-lg bg-black/70 hover:bg-indigo-600/80 border border-white/15 text-[11px] font-semibold text-white flex items-center gap-1 opacity-85 group-hover:opacity-100 transition"
+                            >
+                              <Focus className="w-3 h-3" />
+                              <span>Odakla</span>
+                            </button>
+                          </div>
+                        )}
+                        {localCamActive && webcamStream && (
+                          <div className="relative min-h-[220px] rounded-2xl overflow-hidden border border-white/10 bg-black/50 group">
+                            <VideoStreamPlayer
+                              stream={webcamStream}
+                              title={`${currentUser?.username || 'Sen'} (Kamera)`}
+                              isLocalStream
+                              viewerNames={usersInRoom.filter((u) => u.id !== currentUser?.id).map((u) => u.username)}
+                            />
+                          </div>
+                        )}
+                        {remoteEntries.slice(0, Math.max(0, maxRemoteSlots)).map(([uid, stream]) => {
+                          const presenter = onlineUsers.find((u) => u.id === uid);
+                          return (
+                            <div key={uid} className="relative min-h-[220px] rounded-2xl overflow-hidden border border-white/10 bg-black/50 group">
+                              <VideoStreamPlayer
+                                stream={stream}
+                                title={`${presenter?.username || 'Kullanıcı'} (Ekran Yayını)`}
+                                channelId={activeChannel.id}
+                                presenterId={uid}
+                                viewerNames={usersInRoom.filter((u) => u.id !== uid).map((u) => u.username)}
+                                canSelectQuality
+                                selectedQuality={
+                                  viewerQualityByPresenter[uid] ||
+                                  ((typeof window !== 'undefined' && (localStorage.getItem('cakma_default_viewer_quality') as ViewerStreamQuality)) || 'auto')
+                                }
+                                onSelectQuality={(q) => {
+                                  setViewerQualityByPresenter((prev) => ({ ...prev, [uid]: q }));
+                                  requestScreenShareQuality(uid, q);
+                                }}
+                                getStreamStats={getScreenShareStats}
+                                laserPoints={laserPoints.filter((pt) => pt.presenterId === uid)}
+                                onSendLaser={(x, y) => sendScreenShareLaser(uid, x, y)}
+                                annotateLabel={t(language, 'annotateScreen')}
+                                clearAnnotateLabel={t(language, 'clearAnnotations')}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedScreenPresenterId(uid);
+                                  setIsMultiStreamGrid(false);
+                                }}
+                                className="absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-lg bg-black/70 hover:bg-indigo-600/80 border border-white/15 text-[11px] font-semibold text-white flex items-center gap-1 opacity-85 group-hover:opacity-100 transition"
+                              >
+                                <Focus className="w-3 h-3" />
+                                <span>Odakla</span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </>
+                    );
+                  })()}
+                </div>
+                {totalActiveStreams > 4 && (
+                  <div className="text-[11px] text-white/55 text-center shrink-0">
+                    2×2 ızgara ilk 4 yayını gösterir ({totalActiveStreams - 4} diğer yayın için tek odak seçebilirsiniz).
                   </div>
                 )}
-                {localCamActive && webcamStream && (
-                  <div className="min-h-[220px] rounded-2xl overflow-hidden border border-white/10 bg-black/50">
-                    <VideoStreamPlayer
-                      stream={webcamStream}
-                      title={`${currentUser?.username || 'Sen'} (Kamera)`}
-                      isLocalStream
-                      viewerNames={usersInRoom.filter((u) => u.id !== currentUser?.id).map((u) => u.username)}
-                    />
-                  </div>
-                )}
-                {remoteEntries.map(([uid, stream]) => {
-                  const presenter = onlineUsers.find((u) => u.id === uid);
-                  return (
-                    <div key={uid} className="min-h-[220px] rounded-2xl overflow-hidden border border-white/10 bg-black/50">
-                      <VideoStreamPlayer
-                        stream={stream}
-                        title={`${presenter?.username || 'Kullanıcı'} (Ekran Yayını)`}
-                        channelId={activeChannel.id}
-                        presenterId={uid}
-                        viewerNames={usersInRoom.filter((u) => u.id !== uid).map((u) => u.username)}
-                        canSelectQuality
-                        selectedQuality={
-                          viewerQualityByPresenter[uid] ||
-                          ((typeof window !== 'undefined' && (localStorage.getItem('cakma_default_viewer_quality') as ViewerStreamQuality)) || 'auto')
-                        }
-                        onSelectQuality={(q) => {
-                          setViewerQualityByPresenter((prev) => ({ ...prev, [uid]: q }));
-                          requestScreenShareQuality(uid, q);
-                        }}
-                        getStreamStats={getScreenShareStats}
-                        laserPoints={laserPoints.filter((pt) => pt.presenterId === uid)}
-                        onSendLaser={(x, y) => sendScreenShareLaser(uid, x, y)}
-                        annotateLabel={t(language, 'annotateScreen')}
-                        clearAnnotateLabel={t(language, 'clearAnnotations')}
-                      />
-                    </div>
-                  );
-                })}
               </div>
             ) : (
             <div className="flex-1 w-full min-h-[260px] rounded-2xl overflow-hidden border border-white/10 bg-black/50 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.8)]">
@@ -2499,6 +2564,20 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
           onClose={() => setPendingClipTrimBlob(null)}
           onShareToRoom={handleUploadAndShareTrimmedClip}
         />
+      )}
+      {instantReplayState && (
+        <Suspense fallback={null}>
+          <InstantReplayModal
+            blob={instantReplayState.blob}
+            windowSeconds={instantReplayState.seconds}
+            onChangeWindow={(sec) => handleOpenInstantReplay(sec)}
+            onOpenTrim={(blob) => {
+              setInstantReplayState(null);
+              setPendingClipTrimBlob(blob);
+            }}
+            onClose={() => setInstantReplayState(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

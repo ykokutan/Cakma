@@ -1,7 +1,25 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Radio, Play, Pause, Volume2, VolumeX, Disc3, Youtube, Tv, ExternalLink } from 'lucide-react';
+import { Radio, Play, Pause, Volume2, VolumeX, Disc3, Youtube, Tv, ExternalLink, ListMusic, ThumbsUp, SkipForward, Plus, Trash2 } from 'lucide-react';
 import { RadioBotState } from '../context/SocketContext';
 import { appToast } from '../utils/appDialogs';
+
+export interface DjQueueTrack {
+  id: string;
+  mode: 'youtube' | 'radio';
+  stationId?: string;
+  youtubeId?: string;
+  title: string;
+  addedBy: string;
+  upvotes: string[];
+  createdAt: number;
+}
+
+export interface DjQueueState {
+  channelId: string;
+  current: DjQueueTrack | null;
+  queue: DjQueueTrack[];
+  skipVotes: string[];
+}
 
 declare global {
   interface Window {
@@ -103,21 +121,36 @@ export function extractYouTubeId(input: string): string | null {
 }
 
 interface VoiceRadioWidgetProps {
+  channelId?: string;
   channelName: string;
   onSyncState?: (state: Partial<RadioBotState>) => void;
   initialState?: RadioBotState;
   ducked?: boolean;
   duckFactor?: number;
+  socket?: {
+    emit: (event: string, payload?: unknown) => void;
+    on: (event: string, cb: (...args: any[]) => void) => void;
+    off: (event: string, cb: (...args: any[]) => void) => void;
+  } | null;
+  roomMemberCount?: number;
+  currentUsername?: string;
+  isAdminOrOwner?: boolean;
 }
 
 export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
+  channelId,
   channelName,
   onSyncState,
   initialState,
   ducked = false,
   duckFactor = 0.3,
+  socket,
+  roomMemberCount = 1,
+  currentUsername = '',
+  isAdminOrOwner = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'youtube' | 'radio'>(initialState?.mode || 'youtube');
+  const [playbackMode, setPlaybackMode] = useState<'youtube' | 'radio'>(initialState?.mode || 'youtube');
+  const [activeTab, setActiveTab] = useState<'youtube' | 'radio' | 'queue'>(initialState?.mode || 'youtube');
   const [isPlaying, setIsPlaying] = useState(initialState?.isPlaying ?? false);
   const [selectedStationId, setSelectedStationId] = useState(initialState?.stationId || 'lofi');
   const [youtubeId, setYoutubeId] = useState(initialState?.youtubeId || 'jfKfPfyJRdk');
@@ -128,6 +161,15 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
   const [isMuted, setIsMuted] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [ytApiFailed, setYtApiFailed] = useState(false);
+  const [djQueueState, setDjQueueState] = useState<DjQueueState>({
+    channelId: channelId || '',
+    current: null,
+    queue: [],
+    skipVotes: [],
+  });
+  const [djInput, setDjInput] = useState('');
+  const [djTitleInput, setDjTitleInput] = useState('');
+  const lastAppliedDjIdRef = useRef<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
@@ -182,16 +224,47 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
   useEffect(() => {
     if (initialState) {
       if (initialState.isPlaying !== undefined) setIsPlaying(initialState.isPlaying);
-      if (initialState.mode) setActiveTab(initialState.mode);
+      if (initialState.mode) setPlaybackMode(initialState.mode);
       if (initialState.stationId) setSelectedStationId(initialState.stationId);
       if (initialState.youtubeId) setYoutubeId(initialState.youtubeId);
       if (initialState.youtubeTitle) setYoutubeTitle(initialState.youtubeTitle);
     }
   }, [initialState]);
 
+  // Collaborative DJ Queue socket listener
+  useEffect(() => {
+    if (!socket || !channelId) return;
+    const onQueueState = (nextState: DjQueueState) => {
+      if (!nextState || nextState.channelId !== channelId) return;
+      setDjQueueState(nextState);
+      if (nextState.current && nextState.current.id !== lastAppliedDjIdRef.current) {
+        lastAppliedDjIdRef.current = nextState.current.id;
+        setHasError(false);
+        setPlaybackMode(nextState.current.mode);
+        if (nextState.current.mode === 'radio' && nextState.current.stationId) {
+          setSelectedStationId(nextState.current.stationId);
+        } else if (nextState.current.youtubeId) {
+          setYoutubeId(nextState.current.youtubeId);
+          setYoutubeTitle(nextState.current.title);
+        }
+        setIsPlaying(true);
+      }
+    };
+    const onQueueError = (payload: { error?: string }) => {
+      if (payload?.error) appToast(payload.error, 'warning');
+    };
+    socket.on('dj_queue_state', onQueueState);
+    socket.on('dj_queue_error', onQueueError);
+    socket.emit('dj_queue_get', { channelId });
+    return () => {
+      socket.off('dj_queue_state', onQueueState);
+      socket.off('dj_queue_error', onQueueError);
+    };
+  }, [socket, channelId]);
+
   // Initialize / update official YouTube IFrame Player API
   useEffect(() => {
-    if (activeTab !== 'youtube' || !youtubeId) {
+    if (playbackMode !== 'youtube' || !youtubeId) {
       if (ytPlayerRef.current) {
         try {
           ytPlayerRef.current.pauseVideo();
@@ -262,7 +335,7 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeTab, youtubeId, applyYouTubeAudioState]);
+  }, [playbackMode, youtubeId, applyYouTubeAudioState]);
 
   // Cleanup YT player on unmount
   useEffect(() => {
@@ -285,7 +358,7 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
     if (audioRef.current) {
       audioRef.current.volume = effectiveVolume;
     }
-    if (activeTab === 'youtube' && youtubeId) {
+    if (playbackMode === 'youtube' && youtubeId) {
       const volPercent = Math.round(effectiveVolume * 100);
       if (ytPlayerRef.current && ytReadyRef.current) {
         try {
@@ -303,11 +376,11 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
         sendFallbackCommand(isMuted || volume === 0 ? 'mute' : 'unMute');
       }
     }
-  }, [volume, isMuted, ducked, duckFactor, activeTab, youtubeId, sendFallbackCommand]);
+  }, [volume, isMuted, ducked, duckFactor, playbackMode, youtubeId, sendFallbackCommand]);
 
   // Apply play/pause changes to YouTube player
   useEffect(() => {
-    if (activeTab === 'youtube' && youtubeId) {
+    if (playbackMode === 'youtube' && youtubeId) {
       if (ytPlayerRef.current && ytReadyRef.current) {
         try {
           if (isPlaying) {
@@ -322,11 +395,11 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
         sendFallbackCommand(isPlaying ? 'playVideo' : 'pauseVideo');
       }
     }
-  }, [isPlaying, activeTab, youtubeId, sendFallbackCommand]);
+  }, [isPlaying, playbackMode, youtubeId, sendFallbackCommand]);
 
   // Normal radio audio element controller
   useEffect(() => {
-    if (activeTab === 'radio') {
+    if (playbackMode === 'radio') {
       if (!audioRef.current) {
         audioRef.current = new Audio();
         audioRef.current.preload = 'none';
@@ -358,10 +431,12 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
     return () => {
       audioRef.current?.pause();
     };
-  }, [isPlaying, currentStation, activeTab]);
+  }, [isPlaying, currentStation, playbackMode]);
 
-  const handleTabSwitch = (tab: 'youtube' | 'radio') => {
+  const handleTabSwitch = (tab: 'youtube' | 'radio' | 'queue') => {
     setActiveTab(tab);
+    if (tab === 'queue') return;
+    setPlaybackMode(tab);
     setHasError(false);
     onSyncState?.({
       mode: tab,
@@ -378,7 +453,7 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
     setIsPlaying(nextPlay);
     onSyncState?.({
       isPlaying: nextPlay,
-      mode: activeTab,
+      mode: playbackMode,
       stationId: selectedStationId,
       youtubeId,
       youtubeTitle,
@@ -388,6 +463,7 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
   const handleStationChange = (stationId: string) => {
     setSelectedStationId(stationId);
     setHasError(false);
+    setPlaybackMode('radio');
     setActiveTab('radio');
     setIsPlaying(true);
     onSyncState?.({
@@ -401,6 +477,7 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
     setYoutubeId(preset.id);
     setYoutubeTitle(preset.name);
     setHasError(false);
+    setPlaybackMode('youtube');
     setActiveTab('youtube');
     setIsPlaying(true);
     onSyncState?.({
@@ -424,6 +501,7 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
     setYoutubeTitle(title);
     setYoutubeInput('');
     setHasError(false);
+    setPlaybackMode('youtube');
     setActiveTab('youtube');
     setIsPlaying(true);
     onSyncState?.({
@@ -434,20 +512,49 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
     });
   };
 
+  const handleEnqueueDjYouTube = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!socket || !channelId) return;
+    const id = extractYouTubeId(djInput);
+    if (!id) {
+      appToast('Geçerli bir YouTube linki veya 11 haneli video ID girin.', 'warning');
+      return;
+    }
+    socket.emit('dj_queue_add', {
+      channelId,
+      mode: 'youtube',
+      youtubeInput: id,
+      title: djTitleInput.trim() || `YouTube (${id})`,
+    });
+    setDjInput('');
+    setDjTitleInput('');
+  };
+
+  const handleEnqueueDjPreset = (mode: 'youtube' | 'radio', targetId: string, title: string) => {
+    if (!socket || !channelId) return;
+    socket.emit('dj_queue_add', {
+      channelId,
+      mode,
+      youtubeInput: mode === 'youtube' ? targetId : undefined,
+      stationId: mode === 'radio' ? targetId : undefined,
+      title,
+    });
+  };
+
   return (
     <div className="bg-slate-900/90 border border-indigo-500/30 rounded-2xl p-4 shadow-2xl backdrop-blur-md animate-fade-in">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-3 border-b border-white/10">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-lg shrink-0 ${isPlaying ? 'bg-gradient-to-tr from-red-500 to-indigo-600 animate-pulse' : 'bg-slate-800'}`}>
-            {activeTab === 'youtube' ? <Youtube className="w-5 h-5" /> : <Radio className="w-5 h-5" />}
+            {playbackMode === 'youtube' ? <Youtube className="w-5 h-5" /> : <Radio className="w-5 h-5" />}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-white flex items-center gap-1.5">
                 Müzik & YouTube Botu
-                <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold uppercase ${activeTab === 'youtube' ? 'bg-red-500/20 text-red-300 border border-red-500/30' : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'}`}>
-                  {activeTab === 'youtube' ? 'YOUTUBE' : 'RADYO'}
+                <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold uppercase ${playbackMode === 'youtube' ? 'bg-red-500/20 text-red-300 border border-red-500/30' : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'}`}>
+                  {playbackMode === 'youtube' ? 'YOUTUBE' : 'RADYO'}
                 </span>
               </span>
             </div>
@@ -483,6 +590,23 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
             >
               <Radio className="w-3.5 h-3.5" />
               <span>Radyo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabSwitch('queue')}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold transition-all ${
+                activeTab === 'queue'
+                  ? 'bg-emerald-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <ListMusic className="w-3.5 h-3.5" />
+              <span>DJ Kuyruğu</span>
+              {djQueueState.queue.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-black/30 text-[10px] font-mono">
+                  {djQueueState.queue.length}
+                </span>
+              )}
             </button>
           </div>
 
@@ -675,6 +799,151 @@ export const VoiceRadioWidget: React.FC<VoiceRadioWidgetProps> = ({
             </span>
             {hasError && <span className="text-[10px] text-amber-400 font-semibold">(Bağlantı hatası)</span>}
           </div>
+        </div>
+      )}
+
+      {/* TAB 3: COLLABORATIVE DJ QUEUE */}
+      {activeTab === 'queue' && (
+        <div className="space-y-3">
+          {djQueueState.current ? (
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] uppercase tracking-wider font-bold text-emerald-300">
+                  Şimdi Kuyrukta Çalıyor · {djQueueState.current.addedBy}
+                </div>
+                <div className="text-xs font-semibold text-white truncate">
+                  {djQueueState.current.title}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => socket && channelId && socket.emit('dj_queue_vote_skip', { channelId })}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition flex items-center gap-1 ${
+                    djQueueState.skipVotes.includes(currentUsername)
+                      ? 'bg-amber-500/25 border-amber-400/50 text-amber-200'
+                      : 'bg-white/10 border-white/15 text-white/85 hover:bg-white/20'
+                  }`}
+                >
+                  <SkipForward className="w-3.5 h-3.5" />
+                  <span>
+                    Vote-Skip ({djQueueState.skipVotes.length}/{Math.max(1, Math.ceil(Math.max(1, roomMemberCount) / 2))})
+                  </span>
+                </button>
+                {(isAdminOrOwner || djQueueState.current.addedBy === currentUsername) && (
+                  <button
+                    type="button"
+                    onClick={() => socket && channelId && socket.emit('dj_queue_vote_skip', { channelId, force: true })}
+                    className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/35 text-rose-200"
+                    title="Parçayı hemen atla"
+                  >
+                    Atla
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] text-white/60">
+              Ortak DJ kuyruğu boş. Aşağıdan YouTube linki veya hazır istasyon ekleyin.
+            </div>
+          )}
+
+          <form onSubmit={handleEnqueueDjYouTube} className="grid grid-cols-1 sm:grid-cols-[1fr_160px_auto] gap-2">
+            <input
+              type="text"
+              value={djInput}
+              onChange={(e) => setDjInput(e.target.value)}
+              placeholder="YouTube linki veya 11 haneli video ID..."
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white placeholder-white/40 outline-none focus:border-emerald-400/50"
+            />
+            <input
+              type="text"
+              value={djTitleInput}
+              onChange={(e) => setDjTitleInput(e.target.value)}
+              placeholder="Parça başlığı (opsiyonel)"
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white placeholder-white/40 outline-none focus:border-emerald-400/50"
+            />
+            <button
+              type="submit"
+              disabled={!djInput.trim()}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center justify-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Kuyruğa Ekle</span>
+            </button>
+          </form>
+
+          <div className="flex flex-wrap gap-1.5">
+            {YOUTUBE_PRESETS.slice(0, 3).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => handleEnqueueDjPreset('youtube', p.id, p.name)}
+                className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-white/80 flex items-center gap-1"
+              >
+                <span>{p.icon}</span>
+                <span className="truncate max-w-[140px]">{p.name}</span>
+              </button>
+            ))}
+            {RADIO_STATIONS.slice(0, 2).map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => handleEnqueueDjPreset('radio', s.id, s.name)}
+                className="px-2 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/25 text-[11px] text-indigo-200 flex items-center gap-1"
+              >
+                <span>{s.icon}</span>
+                <span>{s.name}</span>
+              </button>
+            ))}
+          </div>
+
+          {djQueueState.queue.length > 0 && (
+            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+              {djQueueState.queue.map((item, idx) => {
+                const upvoted = item.upvotes.includes(currentUsername);
+                const canDelete = isAdminOrOwner || item.addedBy === currentUsername;
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs"
+                  >
+                    <div className="min-w-0 flex-1 flex items-center gap-2">
+                      <span className="text-[10px] font-mono text-white/40 w-4">#{idx + 1}</span>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-white truncate">{item.title}</div>
+                        <div className="text-[10px] text-white/45">Ekleyen: {item.addedBy}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => socket && channelId && socket.emit('dj_queue_upvote', { channelId, itemId: item.id })}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition ${
+                          upvoted
+                            ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200'
+                            : 'bg-white/5 border-white/10 text-white/75 hover:bg-white/10'
+                        }`}
+                      >
+                        <ThumbsUp className="w-3 h-3" />
+                        <span>{item.upvotes.length}</span>
+                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => socket && channelId && socket.emit('dj_queue_remove', { channelId, itemId: item.id })}
+                          className="p-1.5 rounded-lg text-white/45 hover:text-rose-300 hover:bg-rose-500/15 transition"
+                          title="Kuyruktan çıkar"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

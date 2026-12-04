@@ -123,6 +123,7 @@ import { shouldMoveUserToAfk } from './utils/afkVoiceHelper.js';
 import { computeServerBoostSummary } from './utils/serverBoosts.js';
 import { AntiRaidTracker } from './utils/antiRaidShield.js';
 import { registerWatchTogetherAndGamesHandlers } from './features/watchTogetherAndGamesHandlers.js';
+import { registerDjQueueSocketHandlers } from './features/djQueueHandlers.js';
 import {
   createAccountSecurityManager,
   registerAccountSecuritySocketHandlers,
@@ -3787,6 +3788,8 @@ io.on('connection', (socket: Socket) => {
       }
     },
   });
+
+  registerDjQueueSocketHandlers(socket, { io, activeUsers });
 
   // 3. TeamSpeak Whisper (Fısıltı) Relay
   socket.on('whisper_send', ({ targetUserId, active }: { targetUserId: string; active: boolean }) => {

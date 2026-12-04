@@ -23,6 +23,7 @@ export function pickSupportedClipMimeType(): string | undefined {
 export interface StreamClipRecorderHandle {
   start: () => boolean;
   captureBlob: () => Blob | null;
+  captureRecentBlob: (seconds?: number) => Blob | null;
   getBufferedSeconds: () => number;
   stop: () => void;
 }
@@ -70,10 +71,15 @@ export function createStreamClipRecorder(
     return (initChunk ? 1 : 0) + rollingChunks.length;
   };
 
-  const captureBlob = (): Blob | null => {
-    const parts = trimRollingClipChunks(initChunk, rollingChunks, safeMax);
+  const captureRecentBlob = (seconds = safeMax): Blob | null => {
+    const target = Math.max(5, Math.min(safeMax, Math.floor(seconds || 15)));
+    const parts = trimRollingClipChunks(initChunk, rollingChunks, target);
     if (parts.length === 0) return null;
     return new Blob(parts, { type: chosenMime || 'video/webm' });
+  };
+
+  const captureBlob = (): Blob | null => {
+    return captureRecentBlob(safeMax);
   };
 
   const stop = (): void => {
@@ -88,7 +94,7 @@ export function createStreamClipRecorder(
     onBufferTick?.(0);
   };
 
-  return { start, captureBlob, getBufferedSeconds, stop };
+  return { start, captureBlob, captureRecentBlob, getBufferedSeconds, stop };
 }
 
 export function downloadClipBlob(blob: Blob, prefix = 'cakma-clip'): void {
