@@ -15,16 +15,25 @@ interface VoiceNotePlayerProps {
   url: string;
   durationSeconds?: number;
   authorName?: string;
+  initialTranscript?: string;
+  onTranscriptSaved?: (text: string) => void;
 }
 
-export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({ url, durationSeconds, authorName }) => {
+export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({
+  url,
+  durationSeconds,
+  authorName,
+  initialTranscript,
+  onTranscriptSaved,
+}) => {
   const { language } = useSocket();
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(durationSeconds && Number.isFinite(durationSeconds) ? durationSeconds : 0);
   const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
   const [waveformHeights, setWaveformHeights] = useState<number[]>(DEFAULT_WAVEFORM);
-  const [transcript, setTranscript] = useState<string>('');
+  const [transcript, setTranscript] = useState<string>(initialTranscript || '');
+  const [transcriptDismissed, setTranscriptDismissed] = useState(false);
   const [translatedTranscript, setTranslatedTranscript] = useState<string>('');
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
@@ -214,9 +223,16 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({ url, durationS
     ? Math.min(100, Math.max(0, (currentTime / duration) * 100))
     : 0;
 
+  useEffect(() => {
+    if (initialTranscript && !transcript && !transcriptDismissed) {
+      setTranscript(initialTranscript);
+    }
+  }, [initialTranscript, transcript, transcriptDismissed]);
+
   const runTranscribe = async (langOverride?: 'tr' | 'en' | 'de' | 'ru' | 'fr' | 'auto', forceRefresh = false) => {
     const activeLang = langOverride || sttLang;
     setIsTranscribing(true);
+    setTranscriptDismissed(false);
     setTranscriptError('');
     setTranslatedTranscript('');
     setModelProgress(null);
@@ -232,6 +248,7 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({ url, durationS
         setTranscriptError('Konuşma metni çıkarılamadı (sessiz kayıt olabilir).');
       } else {
         setTranscript(result);
+        onTranscriptSaved?.(result);
       }
     } catch (err) {
       setTranscriptError(err instanceof Error ? err.message : 'Ses çözümlenemedi.');
@@ -246,8 +263,14 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({ url, durationS
     if (isTranscribing) return;
     if (transcript) {
       setTranscript('');
+      setTranscriptDismissed(true);
       setTranslatedTranscript('');
       setTranscriptError('');
+      return;
+    }
+    if (initialTranscript) {
+      setTranscriptDismissed(false);
+      setTranscript(initialTranscript);
       return;
     }
     await runTranscribe();

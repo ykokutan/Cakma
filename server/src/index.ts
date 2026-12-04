@@ -130,7 +130,8 @@ import {
 } from './features/accountSecurityHandlers.js';
 import { registerFriendsSocketHandlers } from './features/friendsSocketHandlers.js';
 import { registerDirectCallSocketHandlers } from './features/directCallSocketHandlers.js';
-import { registerChatMessageHandlers, registerQuickReplyRoute } from './features/chatMessageHandlers.js';
+import { registerChatMessageHandlers, registerQuickReplyRoute, registerVoiceTranscriptRoute } from './features/chatMessageHandlers.js';
+import { registerRemindersRoutes } from './features/remindersService.js';
 import { registerServerAdminSocketHandlers } from './features/serverAdminSocketHandlers.js';
 import { registerChatEnhancementsRoutes } from './features/chatEnhancementsRoutes.js';
 import { registerGroupDmSocketHandlers, getGroupDmsForUser } from './features/groupDmSocketHandlers.js';
@@ -1847,6 +1848,23 @@ registerQuickReplyRoute(app, {
   saveChannelMessageUpsert,
   emitToChannelAudience,
   onMessageCreated: () => maintenanceService.incrementMessageCount(),
+});
+registerVoiceTranscriptRoute(app, {
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  activeUsers,
+  registeredAccounts,
+  servers,
+  messages,
+  groupDms,
+  sanitizeText,
+  saveChannelMessageUpsert,
+  emitToChannelAudience,
+});
+registerRemindersRoutes(app, {
+  dataDir: getPersistentDir(),
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  io,
+  activeUsers,
 });
 
 const maintenanceService = new MaintenanceService({

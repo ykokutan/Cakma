@@ -538,23 +538,57 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   };
 
+  const notifiedReminderIdsRef = useRef<Set<string>>(new Set());
+
+  const fireReminderNotification = useCallback((id: string, text: string) => {
+    if (notifiedReminderIdsRef.current.has(id)) return;
+    notifiedReminderIdsRef.current.add(id);
+    setReminders(prev => prev.filter(r => r.id !== id));
+    appToast(`⏰ Hatırlatıcı: ${text}`, 'info');
+    if (currentUserRef.current?.status !== 'dnd') {
+      sendDesktopNotification('Hatırlatıcı ⏰', text);
+      if (tsSoundEffectsRef.current) {
+        playTeamSpeakChime('levelup');
+      }
+    }
+  }, []);
+
   const removeReminder = (id: string) => {
     setReminders(prev => prev.filter(r => r.id !== id));
+    if (getStoredAuthToken()) {
+      authFetch(currentServerHostRef.current, `/api/reminders/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    }
   };
 
   const addReminder = (text: string, delayMs: number) => {
-    const id = `rem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const tempId = `rem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const triggerAt = Date.now() + delayMs;
-    setReminders(prev => [...prev, { id, text, triggerAt }]);
-    window.setTimeout(() => {
-      setReminders(prev => prev.filter(r => r.id !== id));
-      if (currentUserRef.current?.status !== 'dnd') {
-        sendDesktopNotification('Hatırlatıcı ⏰', text);
-        if (tsSoundEffectsRef.current) {
-          playTeamSpeakChime('levelup');
-        }
-      }
-    }, delayMs);
+    setReminders(prev => [...prev, { id: tempId, text, triggerAt }]);
+    let activeId = tempId;
+    if (delayMs <= 2_147_483_647) {
+      window.setTimeout(() => {
+        fireReminderNotification(activeId, text);
+      }, delayMs);
+    }
+    if (getStoredAuthToken()) {
+      authFetch(currentServerHostRef.current, '/api/reminders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, delayMs }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { ok?: boolean; reminder?: { id: string; text: string; triggerAt: number } } | null) => {
+          if (data?.ok && data.reminder?.id) {
+            activeId = data.reminder.id;
+            setReminders(prev =>
+              prev.map(r => (r.id === tempId ? { id: data.reminder!.id, text: data.reminder!.text, triggerAt: data.reminder!.triggerAt } : r))
+            );
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const setChatFontSize = (size: 'sm' | 'base' | 'lg') => {
@@ -615,6 +649,21 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     currentServerHostRef.current = currentServerHost;
   }, [currentServerHost]);
+
+  useEffect(() => {
+    if (!currentUser || !getStoredAuthToken()) return;
+    let cancelled = false;
+    authFetch(currentServerHost, '/api/reminders')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; reminders?: Array<{ id: string; text: string; triggerAt: number }> } | null) => {
+        if (cancelled || !data?.ok || !Array.isArray(data.reminders)) return;
+        setReminders(data.reminders.map((r) => ({ id: r.id, text: r.text, triggerAt: r.triggerAt })));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, currentServerHost]);
 
   // Admin Dashboard State
   const [adminData, setAdminData] = useState<{
@@ -2913,6 +2962,17 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
     });
 
+    newSocket.on('message_transcript_updated', ({ channelId, messageId, transcript }: { channelId: string; messageId: string; transcript: string }) => {
+      setMessagesMap(prev => {
+        const channelList = prev[channelId];
+        if (!channelList) return prev;
+        return {
+          ...prev,
+          [channelId]: channelList.map(m => m.id === messageId ? { ...m, transcript } : m)
+        };
+      });
+    });
+
     newSocket.on('message_deleted', ({ channelId, messageId }: { channelId: string; messageId: string }) => {
       setMessagesMap(prev => {
         const channelList = prev[channelId];
@@ -3197,6 +3257,12 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       appToast(`📅 Etkinlik Hatırlatıcısı: ${eventTitle} (${serverLabel}) ~10 dk içinde başlıyor!`, 'info');
       if (currentUserRef.current?.status !== 'dnd') {
         sendDesktopNotification(`Etkinlik Hatırlatıcısı (${serverLabel})`, `"${eventTitle}" ~10 dakika içinde başlıyor.`);
+      }
+    });
+
+    newSocket.on('reminder_due', (payload: { id?: string; text?: string }) => {
+      if (payload?.id && payload?.text) {
+        fireReminderNotification(payload.id, payload.text);
       }
     });
 

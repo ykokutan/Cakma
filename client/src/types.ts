@@ -894,6 +894,7 @@ export interface Message {
   expiresAt?: string;
   editHistory?: Array<{ content: string; editedAt: string }>;
   poll?: PollData;
+  transcript?: string;
   replyTo?: { id: string; username: string; content: string };
   forwardedFrom?: ForwardedFromMeta;
   forumPost?: ForumPostMeta;

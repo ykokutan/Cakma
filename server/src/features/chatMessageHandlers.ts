@@ -1537,3 +1537,86 @@ export function registerQuickReplyRoute(app: Express, deps: QuickReplyRouteDeps)
     }
   );
 }
+
+export interface VoiceTranscriptRouteDeps {
+  requireAuth: express.RequestHandler;
+  activeUsers: Map<string, User>;
+  registeredAccounts: Map<string, RegisteredAccount>;
+  servers: Server[];
+  messages: Record<string, Message[]>;
+  groupDms?: GroupDmRoom[];
+  sanitizeText: (input: string) => string;
+  saveChannelMessageUpsert: (channelId: string, channelList: Message[], upsertedMessage: Message) => void;
+  emitToChannelAudience: (channelId: string, serverId: string, event: string, payload: unknown) => void;
+}
+
+export function registerVoiceTranscriptRoute(app: Express, deps: VoiceTranscriptRouteDeps): void {
+  const {
+    requireAuth,
+    activeUsers,
+    registeredAccounts,
+    servers,
+    messages,
+    groupDms,
+    sanitizeText,
+    saveChannelMessageUpsert,
+    emitToChannelAudience,
+  } = deps;
+
+  app.post(
+    '/api/messages/:channelId/:messageId/transcript',
+    requireAuth,
+    express.json({ limit: '32kb' }),
+    (req: Request, res: Response) => {
+      const authUser = (req as AuthenticatedRequest).authUser;
+      if (!authUser) {
+        return res.status(401).json({ ok: false, error: 'Oturum gerekli.' });
+      }
+      const channelId = String(req.params.channelId || '').trim();
+      const messageId = String(req.params.messageId || '').trim();
+      const rawTranscript = sanitizeText(String(req.body?.transcript || '')).replace(/\s+/g, ' ').trim().slice(0, 4000);
+      if (!channelId || !messageId || !rawTranscript) {
+        return res.status(400).json({ ok: false, error: 'Geçerli kanal, mesaj ve transkript metni gerekli.' });
+      }
+
+      const acc = registeredAccounts.get(authUser.username.toLowerCase());
+      const activeUser = Array.from(activeUsers.values()).find(
+        (u) => u.username.toLowerCase() === authUser.username.toLowerCase()
+      );
+      const requester: User = activeUser || {
+        id: acc?.id || `rest-${authUser.username.toLowerCase()}`,
+        accountId: acc?.id,
+        username: acc?.username || authUser.username,
+        avatar: acc?.avatar || '',
+        status: 'online',
+        isMuted: false,
+        isDeafened: false,
+        isSpeaking: false,
+        role: acc?.role || authUser.role,
+      };
+
+      if (!canUserAccessChannel(requester, channelId, servers, undefined, messages[channelId], groupDms)) {
+        return res.status(403).json({ ok: false, error: 'Bu kanala erişim yetkiniz yok.' });
+      }
+
+      const list = messages[channelId];
+      if (!Array.isArray(list)) {
+        return res.status(404).json({ ok: false, error: 'Kanal mesajları bulunamadı.' });
+      }
+      const targetMsg = list.find((m) => m.id === messageId);
+      if (!targetMsg) {
+        return res.status(404).json({ ok: false, error: 'Mesaj bulunamadı.' });
+      }
+
+      targetMsg.transcript = rawTranscript;
+      saveChannelMessageUpsert(channelId, list, targetMsg);
+      emitToChannelAudience(channelId, targetMsg.serverId || 'direct-messages', 'message_transcript_updated', {
+        channelId,
+        messageId: targetMsg.id,
+        transcript: rawTranscript,
+      });
+
+      return res.json({ ok: true, transcript: rawTranscript });
+    }
+  );
+}

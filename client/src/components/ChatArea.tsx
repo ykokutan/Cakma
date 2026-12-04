@@ -9,6 +9,12 @@ import { CodeBlock } from './CodeBlock';
 import { AvatarView } from './AvatarView';
 import { InlineMarkdown, SLASH_COMMANDS } from './chat/MessageTextRenderer';
 import { findEmojiAutocompleteMatches, applyEmojiAutocomplete } from '../utils/customEmojiHelper';
+import {
+  applyBuiltInEmojiAutocomplete,
+  executeDiceRollCommand,
+  findBuiltInEmojiMatches,
+  parseReminderDurationMs,
+} from '../utils/builtInSlashCommands';
 import { LinkPreviewCard } from './chat/LinkPreviewCard';
 import { MediaAlbumGrid } from './chat/MediaAlbumGrid';
 import { EnhancedVideoPlayer } from './chat/EnhancedVideoPlayer';
@@ -1170,12 +1176,11 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       const [rawCmd, ...args] = finalMessage.split(/\s+/);
       const cmd = rawCmd.toLowerCase();
       if (cmd === '/zar') {
-        const roll = Math.floor(Math.random() * 6) + 1;
-        sendMessage(`🎲 **Zar Attı:** ${roll} geldi!`);
+        sendMessage(executeDiceRollCommand(args[0]));
         setInputText('');
         return;
       }
-      if (cmd === '/yazitura') {
+      if (cmd === '/yazitura' || cmd === '/yazi-tura') {
         const coin = Math.random() < 0.5 ? 'Yazı' : 'Tura';
         sendMessage(`🪙 **Yazı-Tura:** **${coin}** geldi!`);
         setInputText('');
@@ -1208,30 +1213,23 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       if (cmd === '/hatirlat') {
         const timeToken = (args[0] || '').toLowerCase();
         const text = args.slice(1).join(' ').trim();
-        const match = timeToken.match(/^(\d+)(sn|s|dk|d|m|sa|h)$/);
-        if (!match || !text) {
-          appToast('Kullanım: /hatirlat <süre> <mesaj> (Örn: /hatirlat 10dk Toplantı var)', 'warning');
+        const delayMs = parseReminderDurationMs(timeToken);
+        if (!delayMs || !text) {
+          appToast('Kullanım: /hatirlat <süre> <mesaj> (Örn: /hatirlat 10dk Toplantı var · sn/dk/sa/g)', 'warning');
           return;
         }
-        const amount = parseInt(match[1], 10);
-        const unit = match[2];
-        const multiplier =
-          unit === 'sn' || unit === 's'
-            ? 1000
-            : unit === 'sa' || unit === 'h'
-            ? 3600 * 1000
-            : 60 * 1000;
-        addReminder(text, amount * multiplier);
+        addReminder(text, delayMs);
+        appToast(`⏰ Hatırlatıcı kuruldu: "${text}"`, 'success');
         setInputText('');
         return;
       }
       if (cmd === '/yardim') {
-        sendMessage('⚡ **Slash Komutları:** `/zar`, `/yazitura`, `/anket`, `/lfg`, `/hatirlat <süre> <mesaj>`, `/temizle [sayı]`, `/davet`, `/yardim`');
+        sendMessage('⚡ **Slash Komutları:** `/zar [NdM]`, `/yazitura`, `/anket`, `/lfg`, `/hatirlat <süre> <mesaj>`, `/temizle [sayı]`, `/davet`, `/yardim`');
         setInputText('');
         return;
       }
       if (!isDirectSpace && activeServer && activeChannel && /^\/[a-zA-Z0-9_-]+/.test(cmd)) {
-        const builtin = ['/zar', '/yazitura', '/anket', '/lfg', '/hatirlat', '/temizle', '/davet', '/yardim'];
+        const builtin = ['/zar', '/yazitura', '/yazi-tura', '/anket', '/lfg', '/hatirlat', '/temizle', '/davet', '/yardim'];
         if (!builtin.includes(cmd)) {
           executeCustomCommand(
             activeServer.id,
@@ -2602,6 +2600,19 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                               {bookmarkedMessages.some((b) => b.id === msg.id) ? 'Yer İminden Kaldır' : 'Yer İmlerine Ekle'}
                             </span>
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const snippet = (msg.content || msg.transcript || 'Mesaj').replace(/\s+/g, ' ').trim().slice(0, 80);
+                              addReminder(`${msg.author.username}: ${snippet}`, 15 * 60 * 1000);
+                              appToast('⏰ 15 dakika sonra hatırlatılacak.', 'success');
+                              setOpenActionMsgId(null);
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-left text-sky-200"
+                          >
+                            <Clock className="w-3.5 h-3.5 text-sky-400" />
+                            <span>15 dk Sonra Hatırlat</span>
+                          </button>
                           {isMe && msg.content && (
                             <button
                               type="button"
@@ -2899,6 +2910,19 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                     url={resolvedUrl}
                                     durationSeconds={parseDurationHintSeconds(att.name)}
                                     authorName={msg.author.username}
+                                    initialTranscript={msg.transcript}
+                                    onTranscriptSaved={(savedText) => {
+                                      if (!activeChannel?.id || !msg.id) return;
+                                      authFetch(
+                                        currentServerHost,
+                                        `/api/messages/${encodeURIComponent(activeChannel.id)}/${encodeURIComponent(msg.id)}/transcript`,
+                                        {
+                                          method: 'POST',
+                                          headers: { 'Content-Type': 'application/json' },
+                                          body: JSON.stringify({ transcript: savedText }),
+                                        }
+                                      ).catch(() => {});
+                                    }}
                                   />
                                 </div>
                               );
@@ -3636,31 +3660,58 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 activeServer?.customEmojis || [],
                 8
               );
-              if (emojiCandidates.length === 0) return null;
+              const builtInCandidates = findBuiltInEmojiMatches(inputText, 8);
+              if (emojiCandidates.length === 0 && builtInCandidates.length === 0) return null;
               return (
-                <div className="mb-2 rounded-2xl bg-[#131620]/95 border border-white/15 p-2 shadow-2xl backdrop-blur-xl space-y-0.5">
-                  <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/40">
-                    Özel Sunucu Emojileri
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
-                    {emojiCandidates.map((ce) => (
-                      <button
-                        key={ce.id}
-                        type="button"
-                        onClick={() => setInputText(applyEmojiAutocomplete(inputText, ce.name))}
-                        className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-left transition"
-                      >
-                        <img
-                          src={ce.url}
-                          alt={ce.name}
-                          className="w-5 h-5 object-contain rounded shrink-0"
-                        />
-                        <span className="text-xs font-mono text-amber-200 truncate">
-                          :{ce.name}:
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                <div className="mb-2 rounded-2xl bg-[#131620]/95 border border-white/15 p-2 shadow-2xl backdrop-blur-xl space-y-1.5">
+                  {emojiCandidates.length > 0 && (
+                    <div>
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/40">
+                        Özel Sunucu Emojileri
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                        {emojiCandidates.map((ce) => (
+                          <button
+                            key={ce.id}
+                            type="button"
+                            onClick={() => setInputText(applyEmojiAutocomplete(inputText, ce.name))}
+                            className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-left transition"
+                          >
+                            <img
+                              src={ce.url}
+                              alt={ce.name}
+                              className="w-5 h-5 object-contain rounded shrink-0"
+                            />
+                            <span className="text-xs font-mono text-amber-200 truncate">
+                              :{ce.name}:
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {builtInCandidates.length > 0 && (
+                    <div>
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/40">
+                        Hızlı Emojiler (:)
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                        {builtInCandidates.map((bi) => (
+                          <button
+                            key={bi.name}
+                            type="button"
+                            onClick={() => setInputText(applyBuiltInEmojiAutocomplete(inputText, bi.emoji))}
+                            className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-left transition"
+                          >
+                            <span className="text-base leading-none shrink-0">{bi.emoji}</span>
+                            <span className="text-xs font-mono text-sky-200 truncate">
+                              :{bi.name}:
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })()}

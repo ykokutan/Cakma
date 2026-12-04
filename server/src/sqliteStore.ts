@@ -30,12 +30,15 @@ const CODE_LANG_ALIASES: Record<string, string[]> = {
  * media flags (has_video / has_audio / has_image), LFG/forum metadata, and fenced code languages.
  */
 export function buildMessageFtsDocument(
-  msg: Partial<Pick<Message, 'content' | 'attachments' | 'forumPost' | 'lfg'>>
+  msg: Partial<Pick<Message, 'content' | 'attachments' | 'forumPost' | 'lfg' | 'transcript'>>
 ): string {
   const parts: string[] = [];
   const rawContent = String(msg.content || '');
   if (rawContent.trim()) {
     parts.push(rawContent);
+  }
+  if (typeof msg.transcript === 'string' && msg.transcript.trim()) {
+    parts.push(msg.transcript.trim());
   }
 
   // Fenced code blocks: ```ts ... ```

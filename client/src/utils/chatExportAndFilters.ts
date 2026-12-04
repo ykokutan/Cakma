@@ -166,7 +166,8 @@ export function matchesSmartSearch(
   if (parsed.text) {
     const attNames = attachments.map((a) => a.e2ee?.origName || a.name || '').join(' ');
     const lfgText = msg.lfg ? `${msg.lfg.game} ${msg.lfg.title}` : '';
-    const hay = `${msg.author?.username || ''} ${content} ${attNames} ${msg.forumPost?.title || ''} ${lfgText}`.toLowerCase();
+    const transcriptText = typeof msg.transcript === 'string' ? msg.transcript : '';
+    const hay = `${msg.author?.username || ''} ${content} ${transcriptText} ${attNames} ${msg.forumPost?.title || ''} ${lfgText}`.toLowerCase();
     if (!hay.includes(parsed.text)) return false;
   }
 
