@@ -112,6 +112,7 @@ export interface ChatChannelHeaderProps {
   onCloseToolsMenu: () => void;
   onOpenMediaModal: () => void;
   onOpenBookmarksModal: () => void;
+  onOpenCollabPad?: () => void;
   onOpenChatMiniGames: () => void;
   onOpenLeaderboard: () => void;
   onOpenEventsModal: () => void;
@@ -180,6 +181,7 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
   onCloseToolsMenu,
   onOpenMediaModal,
   onOpenBookmarksModal,
+  onOpenCollabPad,
   onOpenChatMiniGames,
   onOpenLeaderboard,
   onOpenEventsModal,
@@ -726,6 +728,19 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
                 <Gamepad2 className="w-4 h-4 text-purple-400 shrink-0" />
                 <span>Aktiviteler &amp; Mini Oyunlar</span>
               </button>
+              {onOpenCollabPad && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenCollabPad();
+                    onCloseToolsMenu();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+                >
+                  <FileText className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span>Ortak Kod &amp; Not Defteri</span>
+                </button>
+              )}
               {activeServer && !isDirectSpace && (
                 <>
                   <button

@@ -139,6 +139,7 @@ import {
   registerGiveawaySocketHandlers,
   startGiveawayPoller,
 } from './features/giveawayAndTeamHandlers.js';
+import { registerCollabPadSocketHandlers } from './features/collabPadHandlers.js';
 import { registerServerAdminSocketHandlers } from './features/serverAdminSocketHandlers.js';
 import { registerChatEnhancementsRoutes } from './features/chatEnhancementsRoutes.js';
 import { registerGroupDmSocketHandlers, getGroupDmsForUser } from './features/groupDmSocketHandlers.js';
@@ -3833,6 +3834,12 @@ io.on('connection', (socket: Socket) => {
     appendChannelMessage: appendGiveawayChannelMessage,
     updateStoredGiveawayMessage,
     findServerByChannelId: (chId) => findServerByChannelId(servers, chId),
+    canUserAccessChannel: (u, chId) =>
+      canUserAccessChannel(u, chId, servers, undefined, messages[chId], groupDms),
+  });
+  registerCollabPadSocketHandlers(socket, {
+    io,
+    activeUsers,
     canUserAccessChannel: (u, chId) =>
       canUserAccessChannel(u, chId, servers, undefined, messages[chId], groupDms),
   });

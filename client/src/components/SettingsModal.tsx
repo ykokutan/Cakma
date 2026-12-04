@@ -167,6 +167,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
     setPttReleaseDelayMs,
     autoGameDnd,
     setAutoGameDnd,
+    keywordAlerts,
+    setKeywordAlerts,
   } = useSocket();
   const {
     globalMuteShortcut,
@@ -391,6 +393,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
     }
   };
   const [appVersion, setAppVersion] = useState<string>('2.2.0');
+  const [keywordInput, setKeywordInput] = useState('');
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocumentId | null>(null);
   const [updateProgress, setUpdateProgress] = useState<{
     percent: number;
@@ -3456,6 +3459,68 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Anahtar Kelime Bildirim Alarmları */}
+              <div className="rounded-2xl border border-white/10 bg-black/25 p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-semibold text-white">
+                      Anahtar Kelime Alarmları ({keywordAlerts.length}/30)
+                    </div>
+                    <div className="text-xs text-white/50">
+                      Başkalarının mesajlarında bu kelimeler geçtiğinde anında uyarı ve sarı vurgu alın.
+                    </div>
+                  </div>
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const parts = keywordInput
+                      .split(',')
+                      .map((p) => p.trim())
+                      .filter((p) => p.length >= 2);
+                    if (parts.length === 0) return;
+                    setKeywordAlerts([...keywordAlerts, ...parts]);
+                    setKeywordInput('');
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    type="text"
+                    value={keywordInput}
+                    onChange={(e) => setKeywordInput(e.target.value)}
+                    placeholder="Kelime ekle (örn: acil, turnuva, buluşma)..."
+                    className="flex-1 px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white placeholder:text-white/35 outline-none focus:border-amber-400/60"
+                  />
+                  <button
+                    type="submit"
+                    disabled={keywordInput.trim().length < 2}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-black text-xs font-bold"
+                  >
+                    Ekle
+                  </button>
+                </form>
+                {keywordAlerts.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {keywordAlerts.map((kw) => (
+                      <span
+                        key={kw}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-xs text-amber-200 font-medium"
+                      >
+                        <span>{kw}</span>
+                        <button
+                          type="button"
+                          onClick={() => setKeywordAlerts(keywordAlerts.filter((k) => k !== kw))}
+                          className="text-amber-300/70 hover:text-white"
+                          title="Kaldır"
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Aktif Hatırlatıcılar */}

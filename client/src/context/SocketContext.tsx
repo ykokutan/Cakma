@@ -69,6 +69,8 @@ import {
   type VoiceFxPreset,
 } from '../utils/voiceFxChain';
 import { appToast } from '../utils/appDialogs';
+import { findMatchedKeywords } from '../utils/keywordAlerts';
+import { upsertSavedAccount } from '../utils/accountSwitcherStore';
 import type { MessageContextResponse, MessageSearchHit } from '../sharedContracts';
 import { useOfflineMessageQueue } from './hooks/useOfflineMessageQueue';
 import { useAudioDspPipeline } from './hooks/useAudioDspPipeline';
@@ -2930,13 +2932,22 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         msg.content &&
         msg.content.toLowerCase().includes('@' + currentUserRef.current.username.toLowerCase())
       );
+      const isFromOther = msg.author?.username !== currentUserRef.current?.username;
+      const matchedKws = isFromOther ? findMatchedKeywords(msg.content, keywordAlertsRef.current) : [];
       const isDM = msg.channelId.startsWith('dm-');
       const notifLevel = getTargetNotificationPref(notificationPrefsRef.current, msg.channelId, msg.serverId);
 
+      if (matchedKws.length > 0 && currentUserRef.current?.status !== 'dnd') {
+        appToast(`🔔 Anahtar kelime (${matchedKws[0]}): ${msg.author?.username || 'Üye'}`, 'info');
+        if (tsSoundEffectsRef.current) {
+          playTeamSpeakChime('levelup');
+        }
+      }
+
       if (
         msg.channelId !== activeChannelIdRef.current &&
-        msg.author?.username !== currentUserRef.current?.username &&
-        shouldShowUnreadForChannel({ level: notifLevel, isMention })
+        isFromOther &&
+        shouldShowUnreadForChannel({ level: notifLevel, isMention: isMention || matchedKws.length > 0 })
       ) {
         setUnreadCounts(prev => ({
           ...prev,
@@ -7876,6 +7887,28 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       unlisteners.forEach((u) => u());
     };
   }, [setOverlayEnabled]);
+
+  useEffect(() => {
+    const uname = currentUser?.username?.trim();
+    if (!uname || !isAuthenticated) return;
+    try {
+      const raw = localStorage.getItem('dc_clone_auth');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { token?: string; mediaToken?: string };
+        if (parsed?.token && parsed.token !== '__cookie__') {
+          upsertSavedAccount({
+            id: currentUser?.id || uname.toLowerCase(),
+            username: uname,
+            avatar: currentUser?.avatar || '🎮',
+            serverHost: currentServerHost,
+            token: parsed.token,
+            mediaToken: parsed.mediaToken,
+            role: currentUser?.role,
+          });
+        }
+      }
+    } catch {}
+  }, [currentUser?.id, currentUser?.username, currentUser?.avatar, currentUser?.role, isAuthenticated, currentServerHost]);
 
   useEffect(() => {
     const uname = currentUser?.username?.trim();

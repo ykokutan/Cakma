@@ -21,6 +21,12 @@ import {
   STATUS_EXPIRY_KEY,
   computeStatusExpiryTimestamp,
 } from '../utils/statusExpiry';
+import {
+  loadSavedAccounts,
+  removeSavedAccount,
+  activateSavedAccountSession,
+  type SavedAccountSession,
+} from '../utils/accountSwitcherStore';
 
 interface FloatingUserPodProps {
   onOpenSettings: () => void;
@@ -65,7 +71,14 @@ export const FloatingUserPod: React.FC<FloatingUserPodProps> = ({
   const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
   const [isActivityModalOpen, setIsActivityModalOpen] = useState(false);
   const [customStatusInput, setCustomStatusInput] = useState('');
+  const [savedAccounts, setSavedAccounts] = useState<SavedAccountSession[]>(() => loadSavedAccounts());
   const podRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isStatusMenuOpen) {
+      setSavedAccounts(loadSavedAccounts());
+    }
+  }, [isStatusMenuOpen, currentUser?.username]);
 
   useEffect(() => {
     setCustomStatusInput(currentUser?.statusMessage || '');
@@ -294,6 +307,70 @@ export const FloatingUserPod: React.FC<FloatingUserPodProps> = ({
               </button>
             </div>
           </form>
+
+          {/* Multi-Account Token Switcher */}
+          <div className="pt-2 border-t border-white/10 space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-white/45">
+              <span>Kayıtlı Hesaplar ({savedAccounts.length}/5)</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsStatusMenuOpen(false);
+                  logout();
+                  onOpenAuth();
+                }}
+                className="text-sky-300 hover:text-sky-200 font-semibold"
+              >
+                + Hesap Ekle
+              </button>
+            </div>
+            {savedAccounts.length > 0 && (
+              <div className="space-y-1 max-h-28 overflow-y-auto pr-0.5">
+                {savedAccounts.map((acc) => {
+                  const isCurrent = acc.username.toLowerCase() === (currentUser?.username || '').toLowerCase();
+                  return (
+                    <div
+                      key={`${acc.username}-${acc.serverHost}`}
+                      className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-xl border text-[11px] ${
+                        isCurrent
+                          ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-100'
+                          : 'bg-white/[0.04] border-white/[0.06] text-white/80 hover:bg-white/10'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        disabled={isCurrent}
+                        onClick={() => {
+                          activateSavedAccountSession(acc);
+                          window.location.reload();
+                        }}
+                        className="flex-1 min-w-0 flex items-center gap-1.5 text-left"
+                      >
+                        <span className="truncate font-semibold">{acc.username}</span>
+                        {isCurrent && (
+                          <span className="text-[9px] px-1 rounded bg-emerald-500/25 text-emerald-200 shrink-0">
+                            Aktif
+                          </span>
+                        )}
+                      </button>
+                      {!isCurrent && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSavedAccounts(removeSavedAccount(acc.username, acc.serverHost))
+                          }
+                          className="text-[10px] text-white/40 hover:text-rose-300 px-1"
+                          title="Kayıttan kaldır"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

@@ -16,6 +16,9 @@ const InstantReplayModal = lazy(() =>
 const TeamSplitterModal = lazy(() =>
   import('./voice/TeamSplitterModal').then((m) => ({ default: m.TeamSplitterModal }))
 );
+const CollaborativePadModal = lazy(() =>
+  import('./chat/CollaborativePadModal').then((m) => ({ default: m.CollaborativePadModal }))
+);
 import { WhisperListsModal } from './WhisperListsModal';
 import { VoiceUserContextMenu } from './VoiceUserContextMenu';
 import { AvatarView } from './AvatarView';
@@ -638,6 +641,7 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
   const [isGoLiveOpen, setIsGoLiveOpen] = useState(false);
   const [isMiniGamesOpen, setIsMiniGamesOpen] = useState(false);
   const [isTeamSplitterOpen, setIsTeamSplitterOpen] = useState(false);
+  const [isCollabPadOpen, setIsCollabPadOpen] = useState(false);
   const [isActivitiesMenuOpen, setIsActivitiesMenuOpen] = useState(false);
   const activitiesMenuRef = useRef<HTMLDivElement | null>(null);
   const [isScreenFocused, setIsScreenFocused] = useState(false);
@@ -2234,6 +2238,18 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                       <span className="truncate">Takımlara Böl</span>
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCollabPadOpen(true);
+                        setIsActivitiesMenuOpen(false);
+                      }}
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-semibold transition text-left"
+                    >
+                      <PenTool className="w-4 h-4 text-sky-300 shrink-0" />
+                      <span className="truncate">Ortak Kod &amp; Not Defteri</span>
+                    </button>
+
                     <div className="col-span-2 flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border bg-white/[0.04] border-white/[0.08] text-xs">
                       <span className="flex items-center gap-1.5 text-white/80 font-semibold shrink-0">
                         <Droplet className="w-3.5 h-3.5 text-white/65" />
@@ -2601,6 +2617,17 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
             participantNames={usersInRoom.map((u) => u.username)}
             onSendToChat={(md) => sendMessage(md)}
             onClose={() => setIsTeamSplitterOpen(false)}
+          />
+        </Suspense>
+      )}
+      {isCollabPadOpen && (
+        <Suspense fallback={null}>
+          <CollaborativePadModal
+            channelId={activeChannel.id}
+            channelName={activeChannel.name}
+            socket={socket}
+            onShareToChat={(text) => sendMessage(text)}
+            onClose={() => setIsCollabPadOpen(false)}
           />
         </Suspense>
       )}

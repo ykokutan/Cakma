@@ -85,6 +85,9 @@ const WikiChannelView = lazy(() => import('./chat/WikiChannelView').then((m) => 
 const KanbanChannelView = lazy(() => import('./chat/KanbanChannelView').then((m) => ({ default: m.KanbanChannelView })));
 const ForwardMessageModal = lazy(() => import('./chat/ForwardMessageModal').then((m) => ({ default: m.ForwardMessageModal })));
 const VideoNoteRecorderModal = lazy(() => import('./chat/VideoNoteRecorderModal').then((m) => ({ default: m.VideoNoteRecorderModal })));
+const CollaborativePadModal = lazy(() =>
+  import('./chat/CollaborativePadModal').then((m) => ({ default: m.CollaborativePadModal }))
+);
 import { LfgCardView } from './chat/LfgCardView';
 import { CreateLfgModal } from './chat/CreateLfgModal';
 import { PollMessageCard } from './chat/PollMessageCard';
@@ -93,6 +96,7 @@ import { MemberScreeningGateBar } from './chat/MemberScreeningGateBar';
 import { DisappearingTimerMenu } from './chat/DisappearingTimerMenu';
 import { EditHistoryPopover } from './chat/EditHistoryPopover';
 import { splitIntoBalancedTeams, formatTeamSplitMarkdown } from '../utils/teamSplitter';
+import { findMatchedKeywords } from '../utils/keywordAlerts';
 import {
   DirectScreenShareOptions,
   Message,
@@ -177,6 +181,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   onOpenCreateServer,
 }) => {
   const {
+    socket,
     activeServer,
     activeChannel,
     messages,
@@ -230,6 +235,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     createGiveaway,
     toggleGiveawayEntry,
     rerollGiveaway,
+    keywordAlerts,
     joinVoiceChannel,
     detectedGame,
     updateChannelNotice,
@@ -289,6 +295,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   const [decryptedDmMap, setDecryptedDmMap] = useState<Record<string, string>>({});
   const [showSmartFilters, setShowSmartFilters] = useState(false);
   const [isVideoNoteModalOpen, setIsVideoNoteModalOpen] = useState(false);
+  const [isCollabPadOpen, setIsCollabPadOpen] = useState(false);
   const [isComposerPlusOpen, setIsComposerPlusOpen] = useState(false);
   const composerPlusRef = useRef<HTMLDivElement | null>(null);
   const exportMdRef = useRef<() => void>(() => {});
@@ -1584,6 +1591,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         onCloseToolsMenu={() => setIsToolsMenuOpen(false)}
         onOpenMediaModal={() => setIsMediaModalOpen(true)}
         onOpenBookmarksModal={() => setIsBookmarksModalOpen(true)}
+        onOpenCollabPad={() => setIsCollabPadOpen(true)}
         onOpenChatMiniGames={() => setIsChatMiniGamesOpen(true)}
         onOpenLeaderboard={() => setIsLeaderboardOpen(true)}
         onOpenEventsModal={() => setIsEventsModalOpen(true)}
@@ -2701,8 +2709,17 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                   </div>
                 );
 
+                const matchedKeywords = !isMe
+                  ? findMatchedKeywords(msg.content, keywordAlerts)
+                  : [];
+
                 const bodyInnerNode = (
-                  <>
+                  <div className={matchedKeywords.length > 0 ? 'rounded-xl ring-1 ring-amber-400/50 bg-amber-500/[0.06] px-2 py-1 -mx-2 -my-1' : undefined}>
+                    {matchedKeywords.length > 0 && (
+                      <div className="mb-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-[10px] font-bold text-amber-200 select-none">
+                        <span>🔔 Anahtar Kelime: {matchedKeywords.join(', ')}</span>
+                      </div>
+                    )}
                     {msg.forwardedFrom && (
                       <div className="mb-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-400/25 text-[10px] font-semibold text-indigo-200 select-none">
                         <Forward className="w-3 h-3 shrink-0" />
@@ -3032,7 +3049,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                         </div>
                       );
                     })()}
-                  </>
+                  </div>
                 );
 
                 const reactionsAndThreadsNode = (
@@ -4133,6 +4150,16 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
           pinnedMessages={messages.filter((m) => m.isPinned)}
           onUnpin={(mId) => togglePinMessage(mId)}
         />
+
+        {isCollabPadOpen && (
+          <CollaborativePadModal
+            channelId={activeChannel.id}
+            channelName={activeChannel.name}
+            socket={socket}
+            onShareToChat={(text) => sendMessage(text)}
+            onClose={() => setIsCollabPadOpen(false)}
+          />
+        )}
       </Suspense>
 
       {summaryModal && (
