@@ -88,9 +88,11 @@ const VideoNoteRecorderModal = lazy(() => import('./chat/VideoNoteRecorderModal'
 import { LfgCardView } from './chat/LfgCardView';
 import { CreateLfgModal } from './chat/CreateLfgModal';
 import { PollMessageCard } from './chat/PollMessageCard';
+import { GiveawayMessageCard } from './chat/GiveawayMessageCard';
 import { MemberScreeningGateBar } from './chat/MemberScreeningGateBar';
 import { DisappearingTimerMenu } from './chat/DisappearingTimerMenu';
 import { EditHistoryPopover } from './chat/EditHistoryPopover';
+import { splitIntoBalancedTeams, formatTeamSplitMarkdown } from '../utils/teamSplitter';
 import {
   DirectScreenShareOptions,
   Message,
@@ -225,6 +227,9 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     createLfgPost,
     toggleLfgSlot,
     closeLfgPost,
+    createGiveaway,
+    toggleGiveawayEntry,
+    rerollGiveaway,
     joinVoiceChannel,
     detectedGame,
     updateChannelNotice,
@@ -1223,13 +1228,39 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         setInputText('');
         return;
       }
+      if (cmd === '/cekilis' && activeServer && activeChannel && !isDirectSpace) {
+        const timeToken = (args[0] || '').toLowerCase();
+        const prize = args.slice(1).join(' ').trim();
+        const delayMs = parseReminderDurationMs(timeToken);
+        if (!delayMs || !prize) {
+          appToast('Kullanım: /cekilis <süre> <ödül> (Örn: /cekilis 5dk Steam Anahtarı)', 'warning');
+          return;
+        }
+        createGiveaway(prize, delayMs, 1);
+        appToast(`🎁 Çekiliş başlatıldı: "${prize}"`, 'success');
+        setInputText('');
+        return;
+      }
+      if (cmd === '/takim') {
+        const teamCount = Math.max(2, Math.min(4, parseInt(args[0] || '2', 10) || 2));
+        const participants = activeChannel?.type === 'voice'
+          ? onlineUsers.filter((u) => u.currentVoiceChannelId === activeChannel.id).map((u) => u.username)
+          : onlineUsers.filter((u) => u.status !== 'offline').map((u) => u.username);
+        const names = participants.length >= 2
+          ? participants
+          : (currentUser?.username ? [currentUser.username, ...(args.slice(1).filter(Boolean))] : []);
+        const teams = splitIntoBalancedTeams(names, teamCount);
+        sendMessage(formatTeamSplitMarkdown(teams));
+        setInputText('');
+        return;
+      }
       if (cmd === '/yardim') {
-        sendMessage('⚡ **Slash Komutları:** `/zar [NdM]`, `/yazitura`, `/anket`, `/lfg`, `/hatirlat <süre> <mesaj>`, `/temizle [sayı]`, `/davet`, `/yardim`');
+        sendMessage('⚡ **Slash Komutları:** `/zar [NdM]`, `/yazitura`, `/anket`, `/lfg`, `/cekilis <süre> <ödül>`, `/takim [2|3|4]`, `/hatirlat <süre> <mesaj>`, `/temizle [sayı]`, `/davet`, `/yardim`');
         setInputText('');
         return;
       }
       if (!isDirectSpace && activeServer && activeChannel && /^\/[a-zA-Z0-9_-]+/.test(cmd)) {
-        const builtin = ['/zar', '/yazitura', '/yazi-tura', '/anket', '/lfg', '/hatirlat', '/temizle', '/davet', '/yardim'];
+        const builtin = ['/zar', '/yazitura', '/yazi-tura', '/anket', '/lfg', '/cekilis', '/takim', '/hatirlat', '/temizle', '/davet', '/yardim'];
         if (!builtin.includes(cmd)) {
           executeCustomCommand(
             activeServer.id,
@@ -2844,6 +2875,17 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                         poll={msg.poll}
                         currentUsername={currentUser?.username}
                         onVote={votePoll}
+                      />
+                    )}
+
+                    {/* Interactive Timed Giveaway Card */}
+                    {msg.giveaway && (
+                      <GiveawayMessageCard
+                        giveaway={msg.giveaway}
+                        currentUsername={currentUser?.username}
+                        isAdmin={currentUser?.role === 'admin'}
+                        onToggleEntry={toggleGiveawayEntry}
+                        onReroll={rerollGiveaway}
                       />
                     )}
 

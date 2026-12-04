@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { User, AvatarFrameId, NameGradientId, Server, ServerCategory, DiscoverableServerSummary, ServerInvite, Channel, GroupDmRoom, ForumPostMeta, LfgPostData, Message, ThreadMessage, AuditLog, SystemStats, DedicatedServerInfo, IssuedLicense, StoreSettings, MessageAttachment, FriendRequest, FriendUser, ServerRole, ServerMember, ServerPermission, UserActivity, PollData, UserConnectionRecord, WatchTogetherState, MiniGameState, MemberLevelData, ServerAnalyticsData, ScreenShareSettings, ViewerStreamQuality, ScreenShareStats, ScreenShareLaserPoint, RemoteAssistPermissions, RemoteMonitorInfo, RemoteAssistAnnotationStroke, DirectScreenShareOptions, DirectCallQualityStats } from '../types';
+import { User, AvatarFrameId, NameGradientId, Server, ServerCategory, DiscoverableServerSummary, ServerInvite, Channel, GroupDmRoom, ForumPostMeta, LfgPostData, GiveawayData, Message, ThreadMessage, AuditLog, SystemStats, DedicatedServerInfo, IssuedLicense, StoreSettings, MessageAttachment, FriendRequest, FriendUser, ServerRole, ServerMember, ServerPermission, UserActivity, PollData, UserConnectionRecord, WatchTogetherState, MiniGameState, MemberLevelData, ServerAnalyticsData, ScreenShareSettings, ViewerStreamQuality, ScreenShareStats, ScreenShareLaserPoint, RemoteAssistPermissions, RemoteMonitorInfo, RemoteAssistAnnotationStroke, DirectScreenShareOptions, DirectCallQualityStats } from '../types';
 import { playSynthesizedSound } from '../utils/soundEffects';
 import { playTeamSpeakChime, sendDesktopNotification, requestDesktopNotificationPermission, SoundPackType } from '../utils/tsSoundEffects';
 import { getOrCreateE2eeKeyPair, isE2eeCiphertext } from '../utils/e2ee';
@@ -466,6 +466,43 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return [];
     }
   });
+  const [showcaseBadges, setShowcaseBadgesState] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('dc_showcase_badges');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.slice(0, 3) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [bookmarkMeta, setBookmarkMetaState] = useState<Record<string, { note?: string; tag?: string }>>(() => {
+    try {
+      const raw = localStorage.getItem('dc_bookmark_meta');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [personalNotes, setPersonalNotesState] = useState<Array<{ id: string; text: string; pinned: boolean; createdAt: string }>>(() => {
+    try {
+      const raw = localStorage.getItem('dc_personal_notes');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [keywordAlerts, setKeywordAlertsState] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('dc_keyword_alerts');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const keywordAlertsRef = useRef<string[]>(keywordAlerts);
+  keywordAlertsRef.current = keywordAlerts;
   const [reminders, setReminders] = useState<Array<{ id: string; text: string; triggerAt: number }>>([]);
 
   const setOverlayCorner = (v: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right') => {
@@ -543,6 +580,67 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return next;
     });
   };
+
+  const setShowcaseBadges = useCallback((badgeIds: string[]) => {
+    const clean = Array.from(new Set(badgeIds.map((b) => String(b).trim()).filter(Boolean))).slice(0, 3);
+    setShowcaseBadgesState(clean);
+    try { localStorage.setItem('dc_showcase_badges', JSON.stringify(clean)); } catch {}
+  }, []);
+
+  const setBookmarkMeta = useCallback((messageId: string, meta: { note?: string; tag?: string }) => {
+    if (!messageId) return;
+    setBookmarkMetaState(prev => {
+      const next = {
+        ...prev,
+        [messageId]: {
+          note: String(meta.note || '').slice(0, 240),
+          tag: String(meta.tag || '').slice(0, 32),
+        },
+      };
+      if (!next[messageId].note && !next[messageId].tag) {
+        delete next[messageId];
+      }
+      try { localStorage.setItem('dc_bookmark_meta', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
+  const addPersonalNote = useCallback((text: string) => {
+    const clean = String(text || '').trim().slice(0, 1000);
+    if (!clean) return;
+    setPersonalNotesState(prev => {
+      const next = [
+        { id: `pnote-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: clean, pinned: false, createdAt: new Date().toISOString() },
+        ...prev,
+      ].slice(0, 100);
+      try { localStorage.setItem('dc_personal_notes', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
+  const togglePinPersonalNote = useCallback((id: string) => {
+    setPersonalNotesState(prev => {
+      const next = prev.map(n => n.id === id ? { ...n, pinned: !n.pinned } : n);
+      try { localStorage.setItem('dc_personal_notes', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
+  const deletePersonalNote = useCallback((id: string) => {
+    setPersonalNotesState(prev => {
+      const next = prev.filter(n => n.id !== id);
+      try { localStorage.setItem('dc_personal_notes', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
+  const setKeywordAlerts = useCallback((keywords: string[]) => {
+    const clean = Array.from(
+      new Set(keywords.map(k => String(k || '').trim().slice(0, 48)).filter(k => k.length >= 2))
+    ).slice(0, 30);
+    setKeywordAlertsState(clean);
+    try { localStorage.setItem('dc_keyword_alerts', JSON.stringify(clean)); } catch {}
+  }, []);
 
   const notifiedReminderIdsRef = useRef<Set<string>>(new Set());
 
@@ -2975,6 +3073,18 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return {
           ...prev,
           [channelId]: channelList.map(m => m.id === messageId ? { ...m, transcript } : m)
+        };
+      });
+    });
+
+    newSocket.on('giveaway_updated', (gw: GiveawayData) => {
+      if (!gw || !gw.channelId || !gw.messageId) return;
+      setMessagesMap(prev => {
+        const channelList = prev[gw.channelId];
+        if (!channelList) return prev;
+        return {
+          ...prev,
+          [gw.channelId]: channelList.map(m => m.id === gw.messageId ? { ...m, giveaway: gw } : m),
         };
       });
     });
@@ -6094,6 +6204,26 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     socket.emit('toggle_lfg_slot', { channelId: activeChannel.id, messageId });
   }, [socket, activeChannel]);
 
+  const createGiveaway = useCallback((prize: string, durationMs: number, winnerCount = 1) => {
+    if (!socket || !activeChannel) return;
+    socket.emit('giveaway_create', {
+      channelId: activeChannel.id,
+      prize,
+      durationMs,
+      winnerCount,
+    });
+  }, [socket, activeChannel]);
+
+  const toggleGiveawayEntry = useCallback((giveawayId: string) => {
+    if (!socket) return;
+    socket.emit('giveaway_toggle_entry', { giveawayId });
+  }, [socket]);
+
+  const rerollGiveaway = useCallback((giveawayId: string) => {
+    if (!socket) return;
+    socket.emit('giveaway_reroll', { giveawayId });
+  }, [socket]);
+
   const closeLfgPost = useCallback((messageId: string) => {
     if (!socket || !activeChannel) return;
     socket.emit('close_lfg_post', { channelId: activeChannel.id, messageId });
@@ -7785,6 +7915,23 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (prefs.drafts && typeof prefs.drafts === 'object') {
           mergeSyncedDrafts(prefs.drafts);
         }
+        if (Array.isArray(prefs.showcaseBadges)) {
+          const clean = prefs.showcaseBadges.slice(0, 3);
+          setShowcaseBadgesState(clean);
+          try { localStorage.setItem('dc_showcase_badges', JSON.stringify(clean)); } catch {}
+        }
+        if (prefs.bookmarkMeta && typeof prefs.bookmarkMeta === 'object') {
+          setBookmarkMetaState(prefs.bookmarkMeta);
+          try { localStorage.setItem('dc_bookmark_meta', JSON.stringify(prefs.bookmarkMeta)); } catch {}
+        }
+        if (Array.isArray(prefs.personalNotes)) {
+          setPersonalNotesState(prefs.personalNotes);
+          try { localStorage.setItem('dc_personal_notes', JSON.stringify(prefs.personalNotes)); } catch {}
+        }
+        if (Array.isArray(prefs.keywordAlerts)) {
+          setKeywordAlertsState(prefs.keywordAlerts);
+          try { localStorage.setItem('dc_keyword_alerts', JSON.stringify(prefs.keywordAlerts)); } catch {}
+        }
       })
       .catch(() => {});
   }, [currentUser?.username, isAuthenticated, currentServerHost]);
@@ -7833,6 +7980,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           showLinkPreviews,
           userNotes,
           bookmarkedMessages,
+          showcaseBadges,
+          bookmarkMeta,
+          personalNotes,
+          keywordAlerts,
           userVolumes,
           userAudioEq,
           notificationPrefs,
@@ -7851,6 +8002,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     showLinkPreviews,
     userNotes,
     bookmarkedMessages,
+    showcaseBadges,
+    bookmarkMeta,
+    personalNotes,
+    keywordAlerts,
     userVolumes,
     userAudioEq,
     notificationPrefs,
@@ -8310,6 +8465,19 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setUserNote,
       bookmarkedMessages,
       toggleBookmarkMessage,
+      showcaseBadges,
+      setShowcaseBadges,
+      bookmarkMeta,
+      setBookmarkMeta,
+      personalNotes,
+      addPersonalNote,
+      togglePinPersonalNote,
+      deletePersonalNote,
+      keywordAlerts,
+      setKeywordAlerts,
+      createGiveaway,
+      toggleGiveawayEntry,
+      rerollGiveaway,
       reminders,
       addReminder,
       removeReminder,
@@ -8454,6 +8622,19 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       customSoundboard,
       userNotes,
       bookmarkedMessages,
+      showcaseBadges,
+      setShowcaseBadges,
+      bookmarkMeta,
+      setBookmarkMeta,
+      personalNotes,
+      addPersonalNote,
+      togglePinPersonalNote,
+      deletePersonalNote,
+      keywordAlerts,
+      setKeywordAlerts,
+      createGiveaway,
+      toggleGiveawayEntry,
+      rerollGiveaway,
       reminders,
       connectionState,
       voiceTransportMode,

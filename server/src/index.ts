@@ -19,7 +19,7 @@ import {
 } from './utils/mailDelivery.js';
 import fs from 'fs';
 import { initialServers, initialMessages, getDefaultRoles } from './mockData.js';
-import { User, Message, Server, ServerCategory, Channel, AuditLog, SystemStats, DedicatedServerInfo, IssuedLicense, StoreSettings, UserBadge, MessageAttachment, FriendRequest, FriendUser, ServerRole, ServerMember, ServerPermission, RegisteredAccount, UserActivity, UserConnectionRecord, MemberLevelData, WatchTogetherState, MiniGameState, ServerAnalyticsData, GroupDmRoom, ServerWebhook, ChannelBridge, ServerAuditEntry, ServerModerationCase, ScheduledMessage, ServerBot, ServerAutomationRule, ContentReport } from './types.js';
+import { User, Message, Server, ServerCategory, Channel, AuditLog, SystemStats, DedicatedServerInfo, IssuedLicense, StoreSettings, UserBadge, MessageAttachment, FriendRequest, FriendUser, ServerRole, ServerMember, ServerPermission, RegisteredAccount, UserActivity, UserConnectionRecord, MemberLevelData, WatchTogetherState, MiniGameState, ServerAnalyticsData, GroupDmRoom, ServerWebhook, ChannelBridge, ServerAuditEntry, ServerModerationCase, ScheduledMessage, ServerBot, ServerAutomationRule, ContentReport, GiveawayData } from './types.js';
 import { isUserMemberOfServer, filterServersForUser, buildDiscoverableServerSummaries } from './utils/serverDiscovery.js';
 import {
   buildPersistentDmChannelId,
@@ -133,6 +133,12 @@ import { registerFriendsSocketHandlers } from './features/friendsSocketHandlers.
 import { registerDirectCallSocketHandlers } from './features/directCallSocketHandlers.js';
 import { registerChatMessageHandlers, registerQuickReplyRoute, registerVoiceTranscriptRoute } from './features/chatMessageHandlers.js';
 import { registerRemindersRoutes } from './features/remindersService.js';
+import {
+  GiveawayStore,
+  registerGiveawayRoutes,
+  registerGiveawaySocketHandlers,
+  startGiveawayPoller,
+} from './features/giveawayAndTeamHandlers.js';
 import { registerServerAdminSocketHandlers } from './features/serverAdminSocketHandlers.js';
 import { registerChatEnhancementsRoutes } from './features/chatEnhancementsRoutes.js';
 import { registerGroupDmSocketHandlers, getGroupDmsForUser } from './features/groupDmSocketHandlers.js';
@@ -1867,6 +1873,36 @@ registerRemindersRoutes(app, {
   requireAuth: apiAuthMiddlewares.requireAuth,
   io,
   activeUsers,
+});
+
+const giveawayStore = new GiveawayStore(path.join(getPersistentDir(), 'giveaways.json'));
+const appendGiveawayChannelMessage = (serverId: string, channelId: string, msg: Message) => {
+  if (!messages[channelId]) messages[channelId] = [];
+  messages[channelId].push(msg);
+  saveChannelMessageUpsert(channelId, messages[channelId], msg);
+  indexChannelMessage(channelId, msg);
+  emitToChannelAudience(channelId, serverId, 'new_message', msg);
+};
+const updateStoredGiveawayMessage = (channelId: string, messageId: string, giveaway: GiveawayData) => {
+  const list = messages[channelId];
+  if (!Array.isArray(list)) return;
+  const target = list.find((m) => m.id === messageId);
+  if (target) {
+    target.giveaway = giveaway;
+    saveChannelMessageUpsert(channelId, list, target);
+  }
+};
+registerGiveawayRoutes(app, {
+  store: giveawayStore,
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  canUserAccessChannel: (u, chId) =>
+    canUserAccessChannel(u, chId, servers, undefined, messages[chId], groupDms),
+});
+startGiveawayPoller({
+  io,
+  store: giveawayStore,
+  appendChannelMessage: appendGiveawayChannelMessage,
+  updateStoredGiveawayMessage,
 });
 
 const maintenanceService = new MaintenanceService({
@@ -3790,6 +3826,16 @@ io.on('connection', (socket: Socket) => {
   });
 
   registerDjQueueSocketHandlers(socket, { io, activeUsers });
+  registerGiveawaySocketHandlers(socket, {
+    io,
+    activeUsers,
+    store: giveawayStore,
+    appendChannelMessage: appendGiveawayChannelMessage,
+    updateStoredGiveawayMessage,
+    findServerByChannelId: (chId) => findServerByChannelId(servers, chId),
+    canUserAccessChannel: (u, chId) =>
+      canUserAccessChannel(u, chId, servers, undefined, messages[chId], groupDms),
+  });
 
   // 3. TeamSpeak Whisper (Fısıltı) Relay
   socket.on('whisper_send', ({ targetUserId, active }: { targetUserId: string; active: boolean }) => {

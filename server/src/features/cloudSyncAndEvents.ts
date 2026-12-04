@@ -359,6 +359,62 @@ export function registerCloudSyncAndEvents(
   }
 
   // 1. Cloud User Preferences Sync (authenticated self or admin only)
+  const sanitizeUserPrefsPatch = (raw: Record<string, any>): Record<string, any> => {
+    const out: Record<string, any> = { ...raw };
+    if (raw.userNotes && typeof raw.userNotes === 'object' && !Array.isArray(raw.userNotes)) {
+      const notes: Record<string, string> = {};
+      for (const [k, v] of Object.entries(raw.userNotes).slice(0, 200)) {
+        const cleanKey = String(k || '').trim().toLowerCase().slice(0, 64);
+        const cleanVal = String(v ?? '').trim().slice(0, 280);
+        if (cleanKey && cleanVal) notes[cleanKey] = cleanVal;
+      }
+      out.userNotes = notes;
+    }
+    if (Array.isArray(raw.showcaseBadges)) {
+      out.showcaseBadges = raw.showcaseBadges
+        .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+        .map((x) => x.trim().slice(0, 64))
+        .slice(0, 3);
+    }
+    if (raw.bookmarkMeta && typeof raw.bookmarkMeta === 'object' && !Array.isArray(raw.bookmarkMeta)) {
+      const meta: Record<string, { note?: string; tag?: string }> = {};
+      for (const [id, entry] of Object.entries(raw.bookmarkMeta).slice(0, 300)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const cleanId = String(id || '').trim().slice(0, 80);
+        if (!cleanId) continue;
+        const eObj = entry as Record<string, unknown>;
+        meta[cleanId] = {
+          note: typeof eObj.note === 'string' ? eObj.note.trim().slice(0, 240) : '',
+          tag: typeof eObj.tag === 'string' ? eObj.tag.trim().slice(0, 32) : '',
+        };
+      }
+      out.bookmarkMeta = meta;
+    }
+    if (Array.isArray(raw.personalNotes)) {
+      out.personalNotes = raw.personalNotes
+        .filter((n): n is Record<string, unknown> => Boolean(n && typeof n === 'object'))
+        .slice(0, 100)
+        .map((n) => ({
+          id: String(n.id || '').slice(0, 64),
+          text: String(n.text || '').trim().slice(0, 1000),
+          pinned: Boolean(n.pinned),
+          createdAt: typeof n.createdAt === 'string' ? n.createdAt : new Date().toISOString(),
+        }))
+        .filter((n) => n.id && n.text);
+    }
+    if (Array.isArray(raw.keywordAlerts)) {
+      out.keywordAlerts = Array.from(
+        new Set(
+          raw.keywordAlerts
+            .filter((k): k is string => typeof k === 'string')
+            .map((k) => k.trim().slice(0, 48))
+            .filter((k) => k.length >= 2)
+        )
+      ).slice(0, 30);
+    }
+    return out;
+  };
+
   app.get('/api/user-prefs/:username', requireSelfOrAdmin('username'), (req, res) => {
     const uname = String(req.params.username || '').trim().toLowerCase();
     if (!uname) return res.status(400).json({ error: 'Username required' });
@@ -370,9 +426,12 @@ export function registerCloudSyncAndEvents(
     const uname = String(req.params.username || '').trim().toLowerCase();
     if (!uname) return res.status(400).json({ error: 'Username required' });
     const all = readJson<Record<string, any>>(PREFS_FILE, {});
+    const safePatch = sanitizeUserPrefsPatch(
+      req.body && typeof req.body === 'object' ? (req.body as Record<string, any>) : {}
+    );
     all[uname] = {
       ...(all[uname] || {}),
-      ...(req.body || {}),
+      ...safePatch,
       updatedAt: new Date().toISOString(),
     };
     writeJson(PREFS_FILE, all);

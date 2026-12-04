@@ -13,6 +13,9 @@ const GoLiveModal = lazy(() => import('./GoLiveModal').then((m) => ({ default: m
 const InstantReplayModal = lazy(() =>
   import('./voice/InstantReplayModal').then((m) => ({ default: m.InstantReplayModal }))
 );
+const TeamSplitterModal = lazy(() =>
+  import('./voice/TeamSplitterModal').then((m) => ({ default: m.TeamSplitterModal }))
+);
 import { WhisperListsModal } from './WhisperListsModal';
 import { VoiceUserContextMenu } from './VoiceUserContextMenu';
 import { AvatarView } from './AvatarView';
@@ -634,6 +637,7 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
   const [isVoiceFxOpen, setIsVoiceFxOpen] = useState(false);
   const [isGoLiveOpen, setIsGoLiveOpen] = useState(false);
   const [isMiniGamesOpen, setIsMiniGamesOpen] = useState(false);
+  const [isTeamSplitterOpen, setIsTeamSplitterOpen] = useState(false);
   const [isActivitiesMenuOpen, setIsActivitiesMenuOpen] = useState(false);
   const activitiesMenuRef = useRef<HTMLDivElement | null>(null);
   const [isScreenFocused, setIsScreenFocused] = useState(false);
@@ -2218,6 +2222,18 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                       <span className="truncate">Fısıltı Listeleri</span>
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsTeamSplitterOpen(true);
+                        setIsActivitiesMenuOpen(false);
+                      }}
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-semibold transition text-left"
+                    >
+                      <Crown className="w-4 h-4 text-emerald-300 shrink-0" />
+                      <span className="truncate">Takımlara Böl</span>
+                    </button>
+
                     <div className="col-span-2 flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border bg-white/[0.04] border-white/[0.08] text-xs">
                       <span className="flex items-center gap-1.5 text-white/80 font-semibold shrink-0">
                         <Droplet className="w-3.5 h-3.5 text-white/65" />
@@ -2576,6 +2592,15 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
               setPendingClipTrimBlob(blob);
             }}
             onClose={() => setInstantReplayState(null)}
+          />
+        </Suspense>
+      )}
+      {isTeamSplitterOpen && (
+        <Suspense fallback={null}>
+          <TeamSplitterModal
+            participantNames={usersInRoom.map((u) => u.username)}
+            onSendToChat={(md) => sendMessage(md)}
+            onClose={() => setIsTeamSplitterOpen(false)}
           />
         </Suspense>
       )}

@@ -28,6 +28,7 @@ import {
   getNameGradientClass,
   isClientCosmeticUnlocked,
 } from '../utils/cosmeticsCatalog';
+import { computeUserAchievements } from '../utils/achievementsCatalog';
 import { ActivitySelectorModal } from './ActivitySelectorModal';
 import { ReportContentModal } from './ReportContentModal';
 import {
@@ -68,6 +69,7 @@ import {
   RefreshCw,
   Eye,
   EyeOff,
+  Award,
 } from 'lucide-react';
 
 interface UserProfileModalProps {
@@ -143,6 +145,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
     timeoutMember,
     userNotes,
     setUserNote: setGlobalUserNote,
+    showcaseBadges,
+    setShowcaseBadges,
     updateUserActivity,
     transferWalletBalance,
     currentServerHost,
@@ -931,6 +935,67 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
                       </button>
                     </div>
                   )}
+                </div>
+              );
+            })()}
+
+            {/* Achievements & 3-Slot Badge Showcase Catalog */}
+            {(() => {
+              const allAchievements = computeUserAchievements({
+                level: user.level || 1,
+                ownedServerCount: isMe ? servers.filter((s) => isUserServerOwner(user, s)).length : 0,
+                hasE2eeKey: Boolean(user.e2eePublicKey),
+                existingBadges: user.badges || [],
+              });
+              const unlockedCount = allAchievements.filter((a) => a.unlocked).length;
+              return (
+                <div className="space-y-2 p-3 rounded-2xl bg-white/[0.025] border border-white/10">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-semibold text-white/70 uppercase tracking-wider flex items-center gap-1.5">
+                      <Award className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Başarımlar &amp; Rozet Vitrini ({unlockedCount}/{allAchievements.length})</span>
+                    </div>
+                    {isMe && (
+                      <span className="text-[10px] text-white/45">
+                        Vitrine en fazla 3 açık rozet sabitle ({showcaseBadges.length}/3)
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                    {allAchievements.map((ach) => {
+                      const inShowcase = showcaseBadges.includes(ach.id);
+                      const canToggle = Boolean(isMe && ach.unlocked);
+                      return (
+                        <button
+                          key={ach.id}
+                          type="button"
+                          disabled={!canToggle}
+                          onClick={() => {
+                            if (!canToggle) return;
+                            if (inShowcase) {
+                              setShowcaseBadges(showcaseBadges.filter((id) => id !== ach.id));
+                            } else {
+                              setShowcaseBadges([...showcaseBadges.slice(-2), ach.id]);
+                            }
+                          }}
+                          title={`${ach.name} — ${ach.description} (${ach.requirementText})`}
+                          className={`p-2 rounded-xl border text-left transition flex flex-col gap-0.5 ${
+                            ach.unlocked
+                              ? inShowcase && isMe
+                                ? 'bg-amber-500/20 border-amber-400/60 text-white'
+                                : 'bg-white/[0.06] border-white/15 text-white/90 hover:bg-white/10'
+                              : 'bg-black/30 border-white/5 text-white/35 opacity-60 cursor-not-allowed'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-xs">
+                            <span>{ach.icon}</span>
+                            {inShowcase && isMe && <Star className="w-2.5 h-2.5 text-amber-300 fill-amber-300" />}
+                          </div>
+                          <span className="text-[10px] font-bold truncate">{ach.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               );
             })()}

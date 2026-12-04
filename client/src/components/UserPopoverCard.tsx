@@ -23,6 +23,7 @@ import { StatusIndicator } from './StatusIndicator';
 import { formatElapsedPlaytime } from '../utils/gameDetectionRules';
 import { getNameGradientClass } from '../utils/cosmeticsCatalog';
 import { formatConnectionSummary, getProviderDisplayMeta } from '../utils/oauthClient';
+import { ACHIEVEMENTS_CATALOG } from '../utils/achievementsCatalog';
 
 interface UserPopoverCardProps {
   user: User;
@@ -55,8 +56,16 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
     userVolumes,
     setUserVolume,
     socket,
+    userNotes,
+    setUserNote,
+    showcaseBadges,
   } = useSocket();
   const [quickDmText, setQuickDmText] = useState('');
+  const noteKey = user.username.toLowerCase();
+  const [noteDraft, setNoteDraft] = useState(() => userNotes?.[noteKey] || '');
+  useEffect(() => {
+    setNoteDraft(userNotes?.[noteKey] || '');
+  }, [noteKey, userNotes]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -262,6 +271,55 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
                   </span>
                 );
               })}
+          </div>
+        )}
+
+        {/* Badge Showcase Strip */}
+        {(() => {
+          const displayedBadges = isMe && showcaseBadges.length > 0
+            ? showcaseBadges
+                .map((bid) => user.badges?.find((b) => b.id === bid) || ACHIEVEMENTS_CATALOG.find((a) => a.id === bid))
+                .filter(Boolean)
+            : (user.badges || []).slice(0, 3);
+          if (!displayedBadges || displayedBadges.length === 0) return null;
+          return (
+            <div className="flex flex-wrap gap-1">
+              {displayedBadges.map((b: any) => (
+                <span
+                  key={b.id}
+                  title={b.description || b.name}
+                  className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-semibold text-white/90 inline-flex items-center gap-1"
+                >
+                  <span>{b.icon}</span>
+                  <span>{b.name}</span>
+                </span>
+              ))}
+            </div>
+          );
+        })()}
+
+        {/* Private Personal Friend Note (Synced per account) */}
+        {!isMe && (
+          <div className="p-2 rounded-xl bg-black/25 border border-white/10 space-y-1">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">
+              Kişisel Not (Sadece sen görürsün)
+            </div>
+            <input
+              type="text"
+              value={noteDraft}
+              maxLength={280}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              onBlur={() => setUserNote(user.username, noteDraft)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  setUserNote(user.username, noteDraft);
+                  (e.currentTarget as HTMLInputElement).blur();
+                }
+              }}
+              placeholder="Bu kişi hakkında özel not ekle..."
+              className="w-full px-2 py-1 rounded-lg bg-black/40 border border-white/10 text-[11px] text-white placeholder:text-white/30 outline-none focus:border-sky-400"
+            />
           </div>
         )}
 

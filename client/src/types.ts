@@ -899,7 +899,23 @@ export interface Message {
   forwardedFrom?: ForwardedFromMeta;
   forumPost?: ForumPostMeta;
   lfg?: LfgPostData;
+  giveaway?: GiveawayData;
   threadMessages?: ThreadMessage[];
+}
+
+export interface GiveawayData {
+  id: string;
+  serverId: string;
+  channelId: string;
+  messageId: string;
+  prize: string;
+  hostUsername: string;
+  winnerCount: number;
+  entries: string[];
+  endsAt: number;
+  ended: boolean;
+  winners: string[];
+  createdAt: number;
 }
 
 export interface ThreadMessage {
