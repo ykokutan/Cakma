@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, memo } from 'react';
 import { createPortal } from 'react-dom';
 import { useSocket } from '../context/SocketContext';
 import { t } from '../utils/i18n';
@@ -10,6 +10,164 @@ import { formatElapsedPlaytime } from '../utils/gameDetectionRules';
 import { getNameGradientClass } from '../utils/cosmeticsCatalog';
 import { StatusIndicator } from './StatusIndicator';
 import { UserPopoverCard } from './UserPopoverCard';
+
+const MEMBER_PAGE_SIZE = 80;
+
+interface MemberRowProps {
+  user: User;
+  isMe: boolean;
+  userRole: ServerRole | null;
+  isOwner: boolean;
+  nickname?: string;
+  voiceChannelName?: string;
+  onSelect: (e: React.MouseEvent<HTMLDivElement>, payload: {
+    user: User;
+    role: ServerRole | null;
+    isOwner: boolean;
+    nickname?: string;
+    voiceChannelName?: string;
+  }) => void;
+  onContext: (e: React.MouseEvent<HTMLDivElement>, user: User) => void;
+}
+
+const MemberRow = memo<MemberRowProps>(function MemberRow({
+  user,
+  isMe,
+  userRole,
+  isOwner,
+  nickname,
+  voiceChannelName,
+  onSelect,
+  onContext,
+}) {
+  const displayName = nickname || user.username;
+  const isOffline = user.status === 'offline';
+
+  return (
+    <div
+      onClick={(e) => onSelect(e, { user, role: userRole, isOwner, nickname, voiceChannelName })}
+      onContextMenu={(e) => onContext(e, user)}
+      className={`flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-white/[0.06] cursor-pointer transition group ${
+        isOffline ? 'opacity-55 hover:opacity-100' : ''
+      }`}
+      title={
+        nickname
+          ? `${nickname} (@${user.username}) profilini görüntüle (Sağ tık: işlemler)`
+          : `${user.username} profilini görüntüle (Sağ tık: işlemler)`
+      }
+    >
+      <div className="relative shrink-0">
+        <div
+          className={`w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-sm transition-all overflow-hidden ${
+            user.isSpeaking ? 'ios-halo-subtle' : ''
+          }`}
+        >
+          <AvatarView avatar={user.avatar} alt={user.username} fallback="🎮" />
+        </div>
+        <StatusIndicator
+          status={user.status}
+          size="sm"
+          className="absolute -bottom-0.5 -right-0.5 ring-2 ring-[#0b0d14]"
+        />
+      </div>
+
+      <div className="truncate flex-1">
+        <div className="flex items-center gap-1.5">
+          {userRole?.icon && (
+            <span className="text-xs shrink-0" title={userRole.name}>
+              {userRole.icon}
+            </span>
+          )}
+          <span
+            style={
+              user.nameGradient && user.nameGradient !== 'none'
+                ? undefined
+                : userRole?.color
+                ? { color: userRole.color }
+                : undefined
+            }
+            className={`text-xs font-bold truncate ${
+              user.nameGradient && user.nameGradient !== 'none'
+                ? getNameGradientClass(user.nameGradient)
+                : !userRole?.color
+                ? isMe
+                  ? 'text-blue-400'
+                  : 'text-white'
+                : ''
+            }`}
+          >
+            {displayName}
+          </span>
+          {isOwner && (
+            <span title="Sunucu Sahibi">
+              <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            </span>
+          )}
+          {!isOwner && user.role === 'admin' && (
+            <span title="Sistem Admini">
+              <Shield className="w-3 h-3 text-red-400 shrink-0" />
+            </span>
+          )}
+          {userRole?.permissions?.includes('priority_speaker') && (
+            <span title="Öncelikli Konuşmacı (TeamSpeak)">
+              <Radio className="w-3 h-3 text-amber-300 shrink-0" />
+            </span>
+          )}
+        </div>
+
+        {user.isScreenSharing ? (
+          <div className="text-[10px] text-blue-400 flex items-center gap-1 truncate font-medium">
+            <Tv className="w-3 h-3 shrink-0 animate-pulse" />
+            <span>Ekran Paylaşıyor</span>
+          </div>
+        ) : user.activity ? (
+          <div
+            className={`text-[10px] flex items-center gap-1 truncate font-medium ${
+              user.activity.type === 'listening'
+                ? 'text-emerald-300'
+                : user.activity.type === 'streaming'
+                ? 'text-rose-300'
+                : user.activity.type === 'custom'
+                ? 'text-sky-300'
+                : 'text-purple-300'
+            }`}
+          >
+            {user.activity.emoji ? (
+              <span className="shrink-0 text-[11px] leading-none">{user.activity.emoji}</span>
+            ) : user.activity.type === 'listening' ? (
+              <Headphones className="w-3 h-3 shrink-0 text-emerald-400" />
+            ) : user.activity.type === 'streaming' ? (
+              <Radio className="w-3 h-3 shrink-0 text-rose-400" />
+            ) : user.activity.type === 'custom' ? (
+              <Sparkles className="w-3 h-3 shrink-0 text-sky-400" />
+            ) : (
+              <Gamepad2 className="w-3 h-3 shrink-0 text-purple-400" />
+            )}
+            <span className="truncate">{user.activity.name}</span>
+            {user.activity.startedAt && (
+              <span className="shrink-0 text-[9px] text-white/50 font-mono">
+                · {formatElapsedPlaytime(user.activity.startedAt)}
+              </span>
+            )}
+          </div>
+        ) : voiceChannelName ? (
+          <div className="text-[10px] text-emerald-400 flex items-center gap-1 truncate">
+            <Volume2 className="w-3 h-3 shrink-0" />
+            <span className="truncate">{voiceChannelName}</span>
+          </div>
+        ) : user.statusMessage ? (
+          <div className="text-[10px] text-white/50 truncate font-medium">
+            {user.statusMessage}
+          </div>
+        ) : (
+          <div className="text-[10px] text-white/40 truncate">
+            {isOffline ? 'Çevrimdışı' : 'Çevrimiçi'}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
 
 interface MemberListProps {
   onOpenProfile: (user: User) => void;
@@ -38,6 +196,11 @@ export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile }) => {
     voiceChannelName?: string;
   } | null>(null);
   const [memberSearch, setMemberSearch] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState(MEMBER_PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleLimit(MEMBER_PAGE_SIZE);
+  }, [activeServer?.id, memberSearch]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -54,7 +217,7 @@ export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile }) => {
   }, [contextMenu]);
 
   // Helper to find member's highest role & server nickname
-  const getUserRoleInfo = (user: User): { role: ServerRole | null; isOwner: boolean; nickname?: string } => {
+  const getUserRoleInfo = useCallback((user: User): { role: ServerRole | null; isOwner: boolean; nickname?: string } => {
     if (!activeServer) return { role: null, isOwner: false };
     const isOwner = isUserServerOwner(user, activeServer);
 
@@ -87,140 +250,216 @@ export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile }) => {
       isOwner: false,
       nickname: member.nickname,
     };
-  };
+  }, [activeServer]);
 
-  // Group online users by highest role
-  const roles = (activeServer?.roles || []).filter((r) => !r.isDefault).sort((a, b) => a.position - b.position);
+  // Group online users by highest role (memoized for large servers)
+  const { activeOnlineUsers, offlineMembers, filteredRoleGroups, totalFilteredCount } = useMemo(() => {
+    const roles = (activeServer?.roles || []).filter((r) => !r.isDefault).sort((a, b) => a.position - b.position);
+    const isRealServer = Boolean(activeServer && activeServer.id !== 'direct-messages');
+    const uniqueOnlineMap = new Map<string, User>();
 
-  // Deduplicate online users across multiple devices/sessions (by lowercase username),
-  // and filter to members of the active server when inside a real server
-  const isRealServer = Boolean(activeServer && activeServer.id !== 'direct-messages');
-  const uniqueOnlineMap = new Map<string, User>();
-  onlineUsers.forEach((u) => {
-    if (u.status === 'offline') return;
-    if (isRealServer && activeServer) {
-      const uLower = u.username.toLowerCase();
-      const isMember =
-        activeServer.ownerId === u.id ||
-        activeServer.ownerId?.toLowerCase() === uLower ||
-        (activeServer.members || []).some((m) => m.userId === u.id || m.username.toLowerCase() === uLower);
-      if (!isMember) return;
-    }
-    const key = u.username.toLowerCase();
-    const existing = uniqueOnlineMap.get(key);
-    if (!existing) {
-      uniqueOnlineMap.set(key, u);
-      return;
-    }
-    const uScore =
-      (u.isScreenSharing ? 8 : 0) +
-      (u.currentVoiceChannelId ? 4 : 0) +
-      (u.isSpeaking ? 2 : 0) +
-      (u.id === currentUser?.id ? 1 : 0);
-    const existingScore =
-      (existing.isScreenSharing ? 8 : 0) +
-      (existing.currentVoiceChannelId ? 4 : 0) +
-      (existing.isSpeaking ? 2 : 0) +
-      (existing.id === currentUser?.id ? 1 : 0);
-    if (uScore > existingScore) {
-      uniqueOnlineMap.set(key, {
-        ...u,
-        activity: u.activity || existing.activity,
-        statusMessage: u.statusMessage || existing.statusMessage,
-      });
-    } else {
-      uniqueOnlineMap.set(key, {
-        ...existing,
-        activity: existing.activity || u.activity,
-        statusMessage: existing.statusMessage || u.statusMessage,
-      });
-    }
-  });
-  const activeOnlineUsers = Array.from(uniqueOnlineMap.values());
-  const onlineIdSet = new Set(activeOnlineUsers.map((u) => u.id));
-  const onlineNameSet = new Set(activeOnlineUsers.map((u) => u.username.toLowerCase()));
-
-  const seenOfflineNames = new Set<string>();
-  const offlineMembers: User[] = (activeServer?.members || [])
-    .filter((m) => {
-      const nameKey = m.username.toLowerCase();
-      if (onlineIdSet.has(m.userId) || onlineNameSet.has(nameKey) || seenOfflineNames.has(nameKey)) {
-        return false;
+    onlineUsers.forEach((u) => {
+      if (u.status === 'offline') return;
+      if (isRealServer && activeServer) {
+        const uLower = u.username.toLowerCase();
+        const isMember =
+          activeServer.ownerId === u.id ||
+          activeServer.ownerId?.toLowerCase() === uLower ||
+          (activeServer.members || []).some((m) => m.userId === u.id || m.username.toLowerCase() === uLower);
+        if (!isMember) return;
       }
-      seenOfflineNames.add(nameKey);
-      return true;
-    })
-    .map((m) => ({
-      id: m.userId,
-      username: m.username,
-      avatar: m.avatar || '🎮',
-      status: 'offline' as const,
-      role: 'user' as const,
-      joinedAt: m.joinedAt,
-      isMuted: false,
-      isDeafened: false,
-      isScreenSharing: false,
-      isSpeaking: false,
-      currentVoiceChannelId: undefined,
-    }));
-
-  // Group mapping
-  const roleGroups: { roleName: string; roleColor: string; users: User[] }[] = [];
-  const processedUserIds = new Set<string>();
-
-  roles.forEach((role) => {
-    const usersInRole: User[] = [];
-    activeOnlineUsers.forEach((user) => {
-      if (processedUserIds.has(user.id)) return;
-      const { role: userRole } = getUserRoleInfo(user);
-      if (userRole?.id === role.id) {
-        usersInRole.push(user);
-        processedUserIds.add(user.id);
+      const key = u.username.toLowerCase();
+      const existing = uniqueOnlineMap.get(key);
+      if (!existing) {
+        uniqueOnlineMap.set(key, u);
+        return;
+      }
+      const uScore =
+        (u.isScreenSharing ? 8 : 0) +
+        (u.currentVoiceChannelId ? 4 : 0) +
+        (u.isSpeaking ? 2 : 0) +
+        (u.id === currentUser?.id ? 1 : 0);
+      const existingScore =
+        (existing.isScreenSharing ? 8 : 0) +
+        (existing.currentVoiceChannelId ? 4 : 0) +
+        (existing.isSpeaking ? 2 : 0) +
+        (existing.id === currentUser?.id ? 1 : 0);
+      if (uScore > existingScore) {
+        uniqueOnlineMap.set(key, {
+          ...u,
+          activity: u.activity || existing.activity,
+          statusMessage: u.statusMessage || existing.statusMessage,
+        });
+      } else {
+        uniqueOnlineMap.set(key, {
+          ...existing,
+          activity: existing.activity || u.activity,
+          statusMessage: existing.statusMessage || u.statusMessage,
+        });
       }
     });
-    if (usersInRole.length > 0) {
-      roleGroups.push({
-        roleName: role.name,
-        roleColor: role.color,
-        users: usersInRole
+
+    const onlineArr = Array.from(uniqueOnlineMap.values());
+    const onlineIdSet = new Set(onlineArr.map((u) => u.id));
+    const onlineNameSet = new Set(onlineArr.map((u) => u.username.toLowerCase()));
+
+    const seenOfflineNames = new Set<string>();
+    const offlineArr: User[] = (activeServer?.members || [])
+      .filter((m) => {
+        const nameKey = m.username.toLowerCase();
+        if (onlineIdSet.has(m.userId) || onlineNameSet.has(nameKey) || seenOfflineNames.has(nameKey)) {
+          return false;
+        }
+        seenOfflineNames.add(nameKey);
+        return true;
+      })
+      .map((m) => ({
+        id: m.userId,
+        username: m.username,
+        avatar: m.avatar || '🎮',
+        status: 'offline' as const,
+        role: 'user' as const,
+        joinedAt: m.joinedAt,
+        isMuted: false,
+        isDeafened: false,
+        isScreenSharing: false,
+        isSpeaking: false,
+        currentVoiceChannelId: undefined,
+      }));
+
+    const groups: { roleName: string; roleColor: string; users: User[] }[] = [];
+    const processedUserIds = new Set<string>();
+
+    roles.forEach((role) => {
+      const usersInRole: User[] = [];
+      onlineArr.forEach((user) => {
+        if (processedUserIds.has(user.id)) return;
+        const { role: userRole } = getUserRoleInfo(user);
+        if (userRole?.id === role.id) {
+          usersInRole.push(user);
+          processedUserIds.add(user.id);
+        }
+      });
+      if (usersInRole.length > 0) {
+        groups.push({
+          roleName: role.name,
+          roleColor: role.color,
+          users: usersInRole,
+        });
+      }
+    });
+
+    const standardUsers = onlineArr.filter((u) => !processedUserIds.has(u.id));
+    if (standardUsers.length > 0) {
+      groups.push({
+        roleName: t(language, 'onlineMembers'),
+        roleColor: '#94a3b8',
+        users: standardUsers,
       });
     }
-  });
 
-  // Remaining online users go to "Çevrimiçi"
-  const standardUsers = activeOnlineUsers.filter((u) => !processedUserIds.has(u.id));
-  if (standardUsers.length > 0) {
-    roleGroups.push({
-      roleName: t(language, 'onlineMembers'),
-      roleColor: '#94a3b8',
-      users: standardUsers
-    });
-  }
+    if (offlineArr.length > 0) {
+      groups.push({
+        roleName: t(language, 'offlineMembers'),
+        roleColor: '#64748b',
+        users: offlineArr,
+      });
+    }
 
-  // Offline server members
-  if (offlineMembers.length > 0) {
-    roleGroups.push({
-      roleName: t(language, 'offlineMembers'),
-      roleColor: '#64748b',
-      users: offlineMembers
-    });
-  }
+    const trimmedSearch = memberSearch.trim().toLowerCase();
+    const filtered = trimmedSearch
+      ? groups
+          .map((group) => ({
+            ...group,
+            users: group.users.filter(
+              (u) =>
+                u.username.toLowerCase().includes(trimmedSearch) ||
+                (u.statusMessage && u.statusMessage.toLowerCase().includes(trimmedSearch)) ||
+                (u.activity?.name && u.activity.name.toLowerCase().includes(trimmedSearch))
+            ),
+          }))
+          .filter((group) => group.users.length > 0)
+      : groups;
 
-  const trimmedSearch = memberSearch.trim().toLowerCase();
-  const filteredRoleGroups = trimmedSearch
-    ? roleGroups
-        .map((group) => ({
-          ...group,
-          users: group.users.filter(
-            (u) =>
-              u.username.toLowerCase().includes(trimmedSearch) ||
-              (u.statusMessage && u.statusMessage.toLowerCase().includes(trimmedSearch)) ||
-              (u.activity?.name && u.activity.name.toLowerCase().includes(trimmedSearch))
-          ),
-        }))
-        .filter((group) => group.users.length > 0)
-    : roleGroups;
+    const totalFiltered = filtered.reduce((acc, g) => acc + g.users.length, 0);
+    return {
+      activeOnlineUsers: onlineArr,
+      offlineMembers: offlineArr,
+      filteredRoleGroups: filtered,
+      totalFilteredCount: totalFiltered,
+    };
+  }, [activeServer, onlineUsers, currentUser?.id, language, memberSearch, getUserRoleInfo]);
+
   const totalMemberCount = activeOnlineUsers.length + offlineMembers.length;
+
+  const { visibleRoleGroups, hiddenCount } = useMemo(() => {
+    let remaining = visibleLimit;
+    const sliced: { roleName: string; roleColor: string; totalCount: number; users: User[] }[] = [];
+    for (const group of filteredRoleGroups) {
+      if (remaining <= 0) break;
+      const slice = group.users.slice(0, remaining);
+      if (slice.length > 0) {
+        sliced.push({
+          roleName: group.roleName,
+          roleColor: group.roleColor,
+          totalCount: group.users.length,
+          users: slice,
+        });
+        remaining -= slice.length;
+      }
+    }
+    const rendered = sliced.reduce((acc, g) => acc + g.users.length, 0);
+    return {
+      visibleRoleGroups: sliced,
+      hiddenCount: Math.max(0, totalFilteredCount - rendered),
+    };
+  }, [filteredRoleGroups, visibleLimit, totalFilteredCount]);
+
+  const voiceChannelNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    activeServer?.channels.forEach((c) => {
+      map.set(c.id, c.name);
+    });
+    return map;
+  }, [activeServer?.channels]);
+
+  const handleSelectMember = useCallback(
+    (
+      e: React.MouseEvent<HTMLDivElement>,
+      payload: {
+        user: User;
+        role: ServerRole | null;
+        isOwner: boolean;
+        nickname?: string;
+        voiceChannelName?: string;
+      }
+    ) => {
+      e.stopPropagation();
+      setContextMenu(null);
+      const rect = e.currentTarget.getBoundingClientRect();
+      setPopoverState({
+        user: payload.user,
+        x: rect.left,
+        y: rect.top,
+        role: payload.role,
+        isOwner: payload.isOwner,
+        nickname: payload.nickname,
+        voiceChannelName: payload.voiceChannelName,
+      });
+    },
+    []
+  );
+
+  const handleContextMember = useCallback((e: React.MouseEvent<HTMLDivElement>, user: User) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setPopoverState(null);
+    setContextMenu({
+      user,
+      x: Math.max(8, Math.min(e.clientX, window.innerWidth - 230)),
+      y: Math.max(8, Math.min(e.clientY, window.innerHeight - 240)),
+    });
+  }, []);
 
   return (
     <aside className="w-60 spatial-island md:rounded-[26px] flex flex-col shrink-0 select-none overflow-y-auto p-4">
@@ -263,7 +502,7 @@ export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile }) => {
         </div>
       )}
 
-      {filteredRoleGroups.map((group) => (
+      {visibleRoleGroups.map((group) => (
         <div key={group.roleName} className="mb-4">
           <div
             style={{ color: group.roleColor }}
@@ -273,171 +512,44 @@ export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile }) => {
               <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: group.roleColor }} />
               <span className="truncate">{group.roleName}</span>
             </div>
-            <span className="text-white/40 text-[10px] font-normal">{group.users.length}</span>
+            <span className="text-white/40 text-[10px] font-normal">{group.totalCount}</span>
           </div>
 
           <div className="space-y-1">
             {group.users.map((user) => {
               const isMe = isSameUser(user, currentUser);
               const { role: userRole, isOwner, nickname } = getUserRoleInfo(user);
-              const displayName = nickname || user.username;
-              const currentVoice = activeServer?.channels.find(
-                (c) => c.id === user.currentVoiceChannelId
-              );
-
-              const isOffline = user.status === 'offline';
+              const voiceChannelName = user.currentVoiceChannelId
+                ? voiceChannelNameMap.get(user.currentVoiceChannelId)
+                : undefined;
 
               return (
-                <div
+                <MemberRow
                   key={user.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setContextMenu(null);
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setPopoverState({
-                      user,
-                      x: rect.left,
-                      y: rect.top,
-                      role: userRole,
-                      isOwner,
-                      nickname,
-                      voiceChannelName: currentVoice?.name,
-                    });
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setPopoverState(null);
-                    setContextMenu({
-                      user,
-                      x: Math.max(8, Math.min(e.clientX, window.innerWidth - 230)),
-                      y: Math.max(8, Math.min(e.clientY, window.innerHeight - 240)),
-                    });
-                  }}
-                  className={`flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-white/[0.06] cursor-pointer transition group ${
-                    isOffline ? 'opacity-55 hover:opacity-100' : ''
-                  }`}
-                  title={
-                    nickname
-                      ? `${nickname} (@${user.username}) profilini görüntüle (Sağ tık: işlemler)`
-                      : `${user.username} profilini görüntüle (Sağ tık: işlemler)`
-                  }
-                >
-                  <div className="relative shrink-0">
-                    <div
-                      className={`w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-sm transition-all overflow-hidden ${
-                        user.isSpeaking ? 'ios-halo-subtle' : ''
-                      }`}
-                    >
-                      <AvatarView avatar={user.avatar} alt={user.username} fallback="🎮" />
-                    </div>
-                    <StatusIndicator
-                      status={user.status}
-                      size="sm"
-                      className="absolute -bottom-0.5 -right-0.5 ring-2 ring-[#0b0d14]"
-                    />
-                  </div>
-
-                  <div className="truncate flex-1">
-                    <div className="flex items-center gap-1.5">
-                      {userRole?.icon && (
-                        <span className="text-xs shrink-0" title={userRole.name}>
-                          {userRole.icon}
-                        </span>
-                      )}
-                      <span
-                        style={
-                          user.nameGradient && user.nameGradient !== 'none'
-                            ? undefined
-                            : userRole?.color
-                            ? { color: userRole.color }
-                            : undefined
-                        }
-                        className={`text-xs font-bold truncate ${
-                          user.nameGradient && user.nameGradient !== 'none'
-                            ? getNameGradientClass(user.nameGradient)
-                            : !userRole?.color
-                            ? isMe
-                              ? 'text-blue-400'
-                              : 'text-white'
-                            : ''
-                        }`}
-                      >
-                        {displayName}
-                      </span>
-                      {isOwner && (
-                        <span title="Sunucu Sahibi">
-                          <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        </span>
-                      )}
-                      {!isOwner && user.role === 'admin' && (
-                        <span title="Sistem Admini">
-                          <Shield className="w-3 h-3 text-red-400 shrink-0" />
-                        </span>
-                      )}
-                      {userRole?.permissions?.includes('priority_speaker') && (
-                        <span title="Öncelikli Konuşmacı (TeamSpeak)">
-                          <Radio className="w-3 h-3 text-amber-300 shrink-0" />
-                        </span>
-                      )}
-                    </div>
-
-                    {user.isScreenSharing ? (
-                      <div className="text-[10px] text-blue-400 flex items-center gap-1 truncate font-medium">
-                        <Tv className="w-3 h-3 shrink-0 animate-pulse" />
-                        <span>Ekran Paylaşıyor</span>
-                      </div>
-                    ) : user.activity ? (
-                      <div
-                        className={`text-[10px] flex items-center gap-1 truncate font-medium ${
-                          user.activity.type === 'listening'
-                            ? 'text-emerald-300'
-                            : user.activity.type === 'streaming'
-                            ? 'text-rose-300'
-                            : user.activity.type === 'custom'
-                            ? 'text-sky-300'
-                            : 'text-purple-300'
-                        }`}
-                      >
-                        {user.activity.emoji ? (
-                          <span className="shrink-0 text-[11px] leading-none">{user.activity.emoji}</span>
-                        ) : user.activity.type === 'listening' ? (
-                          <Headphones className="w-3 h-3 shrink-0 text-emerald-400" />
-                        ) : user.activity.type === 'streaming' ? (
-                          <Radio className="w-3 h-3 shrink-0 text-rose-400" />
-                        ) : user.activity.type === 'custom' ? (
-                          <Sparkles className="w-3 h-3 shrink-0 text-sky-400" />
-                        ) : (
-                          <Gamepad2 className="w-3 h-3 shrink-0 text-purple-400" />
-                        )}
-                        <span className="truncate">{user.activity.name}</span>
-                        {user.activity.startedAt && (
-                          <span className="shrink-0 text-[9px] text-white/50 font-mono">
-                            · {formatElapsedPlaytime(user.activity.startedAt)}
-                          </span>
-                        )}
-                      </div>
-                    ) : currentVoice ? (
-                      <div className="text-[10px] text-emerald-400 flex items-center gap-1 truncate">
-                        <Volume2 className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{currentVoice.name}</span>
-                      </div>
-                    ) : user.statusMessage ? (
-                      <div className="text-[10px] text-white/50 truncate font-medium">
-                        {user.statusMessage}
-                      </div>
-                    ) : (
-                      <div className="text-[10px] text-white/40 truncate">
-                        {isOffline ? 'Çevrimdışı' : 'Çevrimiçi'}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                  user={user}
+                  isMe={isMe}
+                  userRole={userRole}
+                  isOwner={isOwner}
+                  nickname={nickname}
+                  voiceChannelName={voiceChannelName}
+                  onSelect={handleSelectMember}
+                  onContext={handleContextMember}
+                />
               );
             })}
           </div>
         </div>
       ))}
+
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setVisibleLimit((prev) => prev + MEMBER_PAGE_SIZE)}
+          className="w-full mt-1 mb-2 py-2 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[11px] font-semibold text-white/75 hover:text-white transition text-center"
+        >
+          Daha Fazla Üye Göster (+{hiddenCount})
+        </button>
+      )}
 
       {contextMenu &&
         createPortal(

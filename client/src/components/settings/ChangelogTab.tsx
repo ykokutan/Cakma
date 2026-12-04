@@ -15,11 +15,26 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v2.1.0 - Latest */}
+        {/* v2.2.0 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v2.1.0 — WebCodecs RAW Yayın, Watchdog Bakım, Çevrimdışı Önbellek &amp; Topluluk Otomasyonu</span>
+            <span className="text-xs font-bold text-emerald-300">v2.2.0 — Oyun İçi Klip Kısayolu, Kalıcı Ses Transkripti, QR Giriş &amp; Akıllı Performans</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Global Klip Kısayolu &amp; Overlay v2:</span> <code className="text-emerald-200">Alt+F10</code> ile oyun içinden anında klip yakalama, ses odasında <code className="text-emerald-200">30s / 60s</code> tampon süresi seçimi, Overlay v2 FPS rozeti, canlı sohbet bildirim banner&apos;ı ve alt araç çubuğu klip düğmesi eklendi.</li>
+            <li><span className="text-white font-semibold">Kalıcı Aranabilir Sesli Mesaj Transkripti:</span> Sesli mesaj yazıya döküldüğünde metin sunucuya (<code className="text-emerald-200">/api/messages/.../transcript</code>) ve SQLite FTS5 arama indeksine kaydedilir; oda içi aramalarda bulunabilir.</li>
+            <li><span className="text-white font-semibold">Yerleşik Slash Komutları, Emoji &amp; Sunucu Tabanlı Hatırlatıcılar:</span> <code className="text-emerald-200">/zar [NdM]</code>, <code className="text-emerald-200">/yazi-tura</code>, <code className="text-emerald-200">/hatirlat &lt;süre&gt;</code>, <code className="text-emerald-200">:emoji:</code> kısa kod otomatik tamamlaması ve mesajlarda tek tıkla <code className="text-emerald-200">15 dk Sonra Hatırlat</code> eklendi.</li>
+            <li><span className="text-white font-semibold">QR Kod ile Hızlı Cihaz Girişi &amp; Taslak Eşitleme:</span> Giriş ekranında 2 dakikalık tek kullanımlık QR / 6 haneli eşleştirme kodu (<code className="text-emerald-200">/api/auth/qr/*</code>), açık cihazdan onaylama ve cihazlar arası mesaj taslağı senkronizasyonu (<code className="text-emerald-200">sync_message_draft</code>) eklendi.</li>
+            <li><span className="text-white font-semibold">Üye Listesi Optimizasyonu &amp; Modern Masaüstü Menüleri:</span> Büyük sunucular için <code className="text-emerald-200">MemberList</code> memoizasyonu ve 80&apos;erli aşamalı sayfalama, tekilleştirilmiş ağ teşhisi hizalaması ve Spatial Glass v2 sağ tık tepsi menüsü sunuldu.</li>
+          </ul>
+        </div>
+
+        {/* v2.1.0 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v2.1.0 — WebCodecs RAW Yayın, Watchdog Bakım, Çevrimdışı Önbellek &amp; Topluluk Otomasyonu</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 font-medium">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">WebCodecs RAW1 Kare Hattı:</span> Destekleyen sistemlerde <code className="text-emerald-200">RAW1</code> piksel paketleri doğrudan <code className="text-emerald-200">MediaStreamTrackGenerator</code> <code className="text-emerald-200">VideoFrame</code> hattına aktarılarak JPEG sıkıştırma gecikmesi azaltıldı (<code className="text-emerald-200">WebCodecs RAW</code> rozeti).</li>

@@ -1,17 +1,17 @@
 {
+    "pub_date":  "2026-12-04T14:23:19Z",
+    "version":  "2.2.0",
+    "notes":  "Ã‡akma v2.2.0 gÃ¼ncellemesi",
+    "android":  {
+                    "pub_date":  "2026-12-04T14:24:33Z",
+                    "url":  "https://ses.yahyakemalokutan.com/downloads/Cakma.apk",
+                    "version":  "2.2.0",
+                    "sha256":  "677aa4f119b668b26208d9ccd6cc626d53c8496aeeb1b29728a73633adfb8633"
+                },
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUUh6WnBnYXJlMmNKNjJsYXNxTTdHTkM2T0I1ZEkxaUVNU0loMnBLMjhmMU0xMEVsV04rSUFjZzgralA0UUxkQkVSdnNDTTFJVXllcHdacllGcGRvZzBLTWRWN0dUaHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzkyMDMxCWZpbGU6w4dha21hXzIuMS4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoyLjEuMAp2TGErTHZZQzV4UFFGRWlCYmY4UktwdFZ5bTBpc1hoMGJSY1dTd2JSRzV3cWFhZXdyMFR3OVhYOWMxaVU5WFZqK0JNVWp3TFJYV3djT1VIQ3pXR0lEUT09Cg==",
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUUh6WnBnYXJlMldqOXVpc01nVUU1Nzg2RmtYN21GKy9xckh0dTRNblVDbzBlMG5EUVBmZlN6R1BoVVQrZUs5a0JOWFR5U0VwRm9zNHQwUTFmRnRmYWc2M1R4T01TK1FRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mzk0MTk4CWZpbGU6w4dha21hXzIuMi4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoyLjIuMAp5YzNKaVVlWXRtbVIzSHRVM3FSU2JtM0sybHFmK1V6bVhTYnd3TEdIUzhtb05wRTUrRXlyWXZ0Sm15U3IzSU9Jamg5OTNxRkc5QjB2VWFNMXdITzNEQT09Cg==",
                                              "url":  "https://ses.yahyakemalokutan.com/downloads/Cakma-Setup.exe"
                                          }
-                  },
-    "pub_date":  "2026-12-04T13:47:12Z",
-    "version":  "2.1.0",
-    "android":  {
-                    "pub_date":  "2026-12-04T13:39:33Z",
-                    "url":  "https://ses.yahyakemalokutan.com/downloads/Cakma.apk",
-                    "version":  "2.1.0",
-                    "sha256":  "daef0770d576ffa487b8c448b0cdb2e71cc70fb8920ef77b8da4e4751e13e8f9"
-                },
-    "notes":  "Çakma v2.1.0 güncellemesi"
+                  }
 }

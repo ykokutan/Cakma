@@ -122,7 +122,7 @@ test.describe('Çakma v1.0.0 End-to-End', () => {
     await page.getByRole('button', { name: 'Vazgeç' }).click();
 
     // Open Settings Modal and inspect DSP Voice Gate & Configurable Global Shortcuts
-    await page.locator('button[aria-label="Ayarlar"]').click();
+    await page.locator('button[aria-label="Ayarlar"]:visible').first().click();
     await page.getByRole('button', { name: 'Gürültü & Filtreler' }).click();
     await expect(page.getByText('Konuşma Geçit Eşiği (Voice Gate)')).toBeVisible();
 
@@ -193,7 +193,7 @@ test.describe('Çakma v1.0.0 End-to-End', () => {
     await expect(page.getByPlaceholder('Aktör, hedef veya detay ara...')).not.toBeVisible();
 
     // 4. User Settings: Passkey card, Mouse4/5 PTT presets, Auto Game DND
-    await page.locator('button[aria-label="Ayarlar"]').click();
+    await page.locator('button[aria-label="Ayarlar"]:visible').first().click();
 
     await page.getByRole('button', { name: 'Gizlilik & Güvenlik' }).click();
     await expect(page.getByText('Passkey (Şifresiz Biyometrik Giriş)')).toBeVisible();
@@ -263,7 +263,8 @@ test.describe('Çakma v1.0.0 End-to-End', () => {
     await expect(page.locator('header h3', { hasText: 'genel' })).toBeVisible();
 
     // Rich Poll creation & multi-choice voting
-    await page.locator('button[aria-label="Anket Başlat"]').click();
+    await page.locator('button[aria-label="Ekle ve Araçlar"]').click();
+    await page.getByRole('button', { name: 'Anket Başlat' }).click();
     await page.locator('input[placeholder*="Bu akşam"]').fill('v1.2.0 Çoklu Seçim Anketi');
     await page.locator('input[placeholder="Seçenek 1"]').fill('Seçenek A');
     await page.locator('input[placeholder="Seçenek 2"]').fill('Seçenek B');
@@ -284,7 +285,7 @@ test.describe('Çakma v1.0.0 End-to-End', () => {
     await composer.fill('```ts\nconst answer: number = 42;\nconsole.log(answer);\n```');
     await composer.press('Enter');
 
-    const wrapBtn = page.locator('button[title="Satır Kaydırmayı Aç/Kapat"]').last();
+    const wrapBtn = page.locator('button[title="Satır Kaydır"]').last();
     await expect(wrapBtn).toBeVisible({ timeout: 10_000 });
     await wrapBtn.click();
 
@@ -298,7 +299,7 @@ test.describe('Çakma v1.0.0 End-to-End', () => {
     await loginAsE2eAdmin(page);
 
     // Open Settings -> Appearance tab
-    await page.locator('button[aria-label="Ayarlar"]').click();
+    await page.locator('button[aria-label="Ayarlar"]:visible').first().click();
     const settingsDialog = page.getByRole('dialog');
     await expect(settingsDialog).toBeVisible();
     await settingsDialog.getByRole('button', { name: 'Görünüm' }).click();
@@ -315,18 +316,18 @@ test.describe('Çakma v1.0.0 End-to-End', () => {
 
     // Switch language to French and verify PARAMÈTRES heading, then revert to Türkçe
     await settingsDialog.getByRole('button', { name: /Français/ }).click();
-    await expect(settingsDialog.getByText('PARAMÈTRES', { exact: true })).toBeVisible();
+    await expect(settingsDialog.getByText('PARAMÈTRES', { exact: true }).last()).toBeVisible();
     await settingsDialog.getByRole('button', { name: /Türkçe/ }).click();
-    await expect(settingsDialog.getByText('AYARLAR', { exact: true })).toBeVisible();
+    await expect(settingsDialog.getByText('AYARLAR', { exact: true }).last()).toBeVisible();
 
-    await settingsDialog.locator('button[title="Kapat"]').click();
+    await settingsDialog.locator('button[title="Kapat (Esc)"]').click();
     await expect(settingsDialog).not.toBeVisible();
-    await expect(page.locator('[role="status"]').first()).toBeVisible();
+    await expect(page.locator('[role="status"]:visible').first()).toBeVisible();
 
     // Open Admin Dashboard & verify Storage Quota & Payment Webhook History card
     await page.getByRole('button', { name: /Sistem Yönetimi/ }).click();
     await expect(page.getByText('Yükleme Disk Kotası & Ödeme Webhook Geçmişi')).toBeVisible({ timeout: 10_000 });
-    await page.locator('button[title="Kapat"]').last().click();
+    await page.locator('button[title="Kapat (Esc)"]').last().click();
 
     expect(pageErrors).toEqual([]);
   });
@@ -342,7 +343,7 @@ test.describe('Çakma v1.0.0 End-to-End', () => {
     await expect(mobileNavBtn).toBeVisible();
     await mobileNavBtn.click();
 
-    await expect(page.locator('button[aria-label="Ayarlar"]')).toBeVisible();
+    await expect(page.locator('button[aria-label="Ayarlar"]:visible').first()).toBeVisible();
     await expect(page.getByRole('button', { name: /Sistem Yönetimi/ })).toBeVisible();
 
     expect(pageErrors).toEqual([]);

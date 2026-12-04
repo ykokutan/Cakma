@@ -12,9 +12,9 @@ test.describe('Çakma v2.1.0 Smoke & Release Verification', () => {
     expect(publicHealth.status).toBe('ok');
     expect(typeof publicHealth.uptimeSeconds).toBe('number');
 
-    // 2. Auth screen displays v2.1.0 badge and logs in as seeded admin
+    // 2. Auth screen displays current release badge and logs in as seeded admin
     await page.goto('/');
-    await expect(page.getByText('v2.1.0').first()).toBeVisible();
+    await expect(page.getByText(/^v2\.\d+\.\d+/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');
