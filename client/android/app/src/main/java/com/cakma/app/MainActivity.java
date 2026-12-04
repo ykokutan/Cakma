@@ -43,6 +43,10 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
     private static final int PERMISSION_REQUEST_CODE = 4201;
     private static final int MAX_SHARED_STREAM_BYTES = 8 * 1024 * 1024;
     private static final AtomicInteger CHAT_NOTIFICATION_SEQ = new AtomicInteger(2100);
+    private static final String INCOMING_CALL_CHANNEL_ID = "cakma_incoming_call";
+    private static final int INCOMING_CALL_NOTIFICATION_ID = 4301;
+    private static final String EXTRA_CALL_ACTION = "com.cakma.app.EXTRA_CALL_ACTION";
+    private static final String EXTRA_CALL_ID = "com.cakma.app.EXTRA_CALL_ID";
     private volatile String lastRoomName = "Ses Odası";
     private volatile String lastUsername = "Çakma";
     private volatile boolean lastMuted = false;
@@ -81,9 +85,11 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
         super.onCreate(savedInstanceState);
         VoiceForegroundService.setActionListener(this);
         ensureChatNotificationChannel();
+        ensureIncomingCallChannel();
         requestVoicePermissionsIfNeeded();
         configureWebViewForWebRtc();
         handleIncomingShareIntent(getIntent());
+        handleIncomingCallIntent(getIntent());
     }
 
     @Override
@@ -91,6 +97,49 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
         super.onNewIntent(intent);
         setIntent(intent);
         handleIncomingShareIntent(intent);
+        handleIncomingCallIntent(intent);
+    }
+
+    private void ensureIncomingCallChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm == null) return;
+                NotificationChannel channel = new NotificationChannel(
+                        INCOMING_CALL_CHANNEL_ID,
+                        "Gelen Sesli Aramalar",
+                        NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.enableVibration(true);
+                channel.setDescription("1-e-1 gelen sesli arama zil bildirimleri");
+                nm.createNotificationChannel(channel);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private void handleIncomingCallIntent(Intent intent) {
+        if (intent == null || !intent.hasExtra(EXTRA_CALL_ACTION)) return;
+        final String action = intent.getStringExtra(EXTRA_CALL_ACTION);
+        final String callId = intent.getStringExtra(EXTRA_CALL_ID);
+        intent.removeExtra(EXTRA_CALL_ACTION);
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(INCOMING_CALL_NOTIFICATION_ID);
+        } catch (Throwable ignored) {
+        }
+        if (action == null || action.isEmpty()) return;
+        runOnUiThread(() -> {
+            try {
+                if (this.bridge == null || this.bridge.getWebView() == null) return;
+                String safeAction = JSONObject.quote(action);
+                String safeCallId = JSONObject.quote(callId != null ? callId : "");
+                String js = "window.dispatchEvent(new CustomEvent('cakma-native-call-action',{detail:{action:"
+                        + safeAction + ",callId:" + safeCallId + "}}));";
+                this.bridge.getWebView().evaluateJavascript(js, null);
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     private void ensureChatNotificationChannel() {
@@ -408,6 +457,77 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
                 }
 
                 nm.notify(notificationId, builder.build());
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void dismissIncomingCallNotification() {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.cancel(INCOMING_CALL_NOTIFICATION_ID);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void showIncomingCallNotification(String callerName, String callId) {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm == null) return;
+                ensureIncomingCallChannel();
+
+                String cleanCaller = (callerName != null && !callerName.isEmpty()) ? callerName : "Kullanıcı";
+                String cleanCallId = callId != null ? callId : "";
+
+                Intent fullScreenIntent = new Intent(MainActivity.this, MainActivity.class);
+                fullScreenIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                PendingIntent fullScreenPi = PendingIntent.getActivity(
+                        MainActivity.this,
+                        INCOMING_CALL_NOTIFICATION_ID,
+                        fullScreenIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                );
+
+                Intent acceptIntent = new Intent(MainActivity.this, MainActivity.class);
+                acceptIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                acceptIntent.putExtra(EXTRA_CALL_ACTION, "accept");
+                acceptIntent.putExtra(EXTRA_CALL_ID, cleanCallId);
+                PendingIntent acceptPi = PendingIntent.getActivity(
+                        MainActivity.this,
+                        INCOMING_CALL_NOTIFICATION_ID + 1,
+                        acceptIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                );
+
+                Intent declineIntent = new Intent(MainActivity.this, MainActivity.class);
+                declineIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                declineIntent.putExtra(EXTRA_CALL_ACTION, "decline");
+                declineIntent.putExtra(EXTRA_CALL_ID, cleanCallId);
+                PendingIntent declinePi = PendingIntent.getActivity(
+                        MainActivity.this,
+                        INCOMING_CALL_NOTIFICATION_ID + 2,
+                        declineIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                );
+
+                NotificationCompat.Builder builder = new NotificationCompat.Builder(
+                        MainActivity.this,
+                        INCOMING_CALL_CHANNEL_ID
+                )
+                        .setSmallIcon(android.R.drawable.sym_call_incoming)
+                        .setContentTitle("Gelen Sesli Arama")
+                        .setContentText(cleanCaller + " seni arıyor...")
+                        .setCategory(NotificationCompat.CATEGORY_CALL)
+                        .setPriority(NotificationCompat.PRIORITY_MAX)
+                        .setOngoing(true)
+                        .setAutoCancel(true)
+                        .setFullScreenIntent(fullScreenPi, true)
+                        .setContentIntent(fullScreenPi)
+                        .addAction(android.R.drawable.sym_action_call, "Yanıtla", acceptPi)
+                        .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Reddet", declinePi);
+
+                nm.notify(INCOMING_CALL_NOTIFICATION_ID, builder.build());
             } catch (Throwable ignored) {
             }
         }

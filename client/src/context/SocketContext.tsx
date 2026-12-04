@@ -37,13 +37,20 @@ import {
   resolveBackendBaseUrl,
 } from '../utils/authFetch';
 import {
+  dismissNativeIncomingCallNotification,
   setupBluetoothVoiceMediaSession,
   showNativeAndroidChatNotification,
+  showNativeIncomingCallNotification,
   startNativeVoiceForegroundService,
   stopNativeVoiceForegroundService,
+  subscribeNativeCallActions,
   subscribeNativeVoiceActions,
   triggerMobileHaptic,
 } from '../utils/mobileVoiceBridge';
+import {
+  cacheChannelMessages,
+  loadAllCachedChannels,
+} from '../utils/offlineCacheDb';
 import { getDirectScreenShareConstraints, pruneExpiredAnnotations } from '../utils/remoteAssistHelpers';
 import { isWindowsTauriApp, startNativeDesktopStream } from '../utils/nativeDesktopCapture';
 import { pickDesktopCaptureSource } from '../components/DesktopSourcePickerModal';
@@ -2680,6 +2687,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       setOnlineUsers(data.onlineUsers);
       setMessagesMap(data.messages);
+      for (const [chId, list] of Object.entries(data.messages || {})) {
+        if (Array.isArray(list) && list.length > 0) {
+          void cacheChannelMessages(chId, list);
+        }
+      }
       if (data.hasMoreMessages) {
         setHasMoreMessages(data.hasMoreMessages);
       }
@@ -2745,10 +2757,14 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
 
     newSocket.on('new_message', (msg: Message) => {
-      setMessagesMap(prev => ({
-        ...prev,
-        [msg.channelId]: [...(prev[msg.channelId] || []), msg]
-      }));
+      setMessagesMap(prev => {
+        const nextList = [...(prev[msg.channelId] || []), msg];
+        void cacheChannelMessages(msg.channelId, nextList);
+        return {
+          ...prev,
+          [msg.channelId]: nextList,
+        };
+      });
 
       const isMention = Boolean(
         currentUserRef.current &&
@@ -3618,6 +3634,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       if (currentUserRef.current?.status !== 'dnd') {
         sendDesktopNotification('Gelen 1-e-1 Arama', `${callerUser.username} seni arıyor...`);
+        showNativeIncomingCallNotification(callerUser.username, callerUser.id);
       }
       if (isTauriDesktopEnv()) {
         getTauriInvoke()
@@ -6114,6 +6131,50 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       cleanupNativeActions();
     };
   }, [connectedVoiceChannelId, isMuted, isDeafened, currentUser?.username]);
+
+  // Hydrate offline cached messages from IndexedDB on startup so offline/slow boots show recent history immediately
+  useEffect(() => {
+    let mounted = true;
+    void loadAllCachedChannels().then((cached) => {
+      if (!mounted || !cached || Object.keys(cached).length === 0) return;
+      setMessagesMap((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const [chId, list] of Object.entries(cached)) {
+          if (!next[chId] || next[chId].length === 0) {
+            next[chId] = list;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const acceptDirectCallRef = useRef(acceptDirectCall);
+  acceptDirectCallRef.current = acceptDirectCall;
+  const declineDirectCallRef = useRef(declineDirectCall);
+  declineDirectCallRef.current = declineDirectCall;
+
+  useEffect(() => {
+    if (directCall?.status !== 'incoming') {
+      dismissNativeIncomingCallNotification();
+    }
+  }, [directCall?.status]);
+
+  useEffect(() => {
+    return subscribeNativeCallActions({
+      onAccept: () => {
+        void acceptDirectCallRef.current();
+      },
+      onDecline: () => {
+        declineDirectCallRef.current();
+      },
+    });
+  }, []);
 
   const screenShareAudioCtxRef = useRef<AudioContext | null>(null);
 

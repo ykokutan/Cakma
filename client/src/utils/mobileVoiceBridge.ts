@@ -22,6 +22,8 @@ interface AndroidVoiceBridge {
     sessionToken: string,
     allowQuickReply: boolean
   ) => void;
+  showIncomingCallNotification?: (callerName: string, callId: string) => void;
+  dismissIncomingCallNotification?: () => void;
 }
 
 export interface AndroidSharedPayload {
@@ -258,4 +260,44 @@ export function showNativeAndroidChatNotification(opts: {
   } catch {
     // ignore outside Android WebView
   }
+}
+
+export function showNativeIncomingCallNotification(callerName: string, callId: string): void {
+  try {
+    getAndroidBridge()?.showIncomingCallNotification?.(
+      String(callerName || 'Kullanıcı'),
+      String(callId || '')
+    );
+  } catch {
+    // ignore outside Android WebView
+  }
+}
+
+export function dismissNativeIncomingCallNotification(): void {
+  try {
+    getAndroidBridge()?.dismissIncomingCallNotification?.();
+  } catch {
+    // ignore outside Android WebView
+  }
+}
+
+export function subscribeNativeCallActions(handlers: {
+  onAccept: (callId?: string) => void;
+  onDecline: (callId?: string) => void;
+}): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const listener = (ev: Event) => {
+    const custom = ev as CustomEvent<{ action?: string; callId?: string }>;
+    const action = custom?.detail?.action;
+    const callId = custom?.detail?.callId;
+    if (action === 'accept') {
+      handlers.onAccept(callId);
+    } else if (action === 'decline') {
+      handlers.onDecline(callId);
+    }
+  };
+  window.addEventListener('cakma-native-call-action', listener);
+  return () => {
+    window.removeEventListener('cakma-native-call-action', listener);
+  };
 }
