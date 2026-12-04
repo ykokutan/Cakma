@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, Suspense, lazy } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { useNetworkPing } from '../context/NetworkMetricsContext';
 import { isUserServerOwner } from '../utils/serverIdentity';
@@ -10,7 +10,7 @@ import { WhiteboardModal } from './WhiteboardModal';
 import { WatchTogetherModal } from './WatchTogetherModal';
 import { SpatialAudioModal } from './SpatialAudioModal';
 import { MiniGamesModal } from './MiniGamesModal';
-import { GoLiveModal } from './GoLiveModal';
+const GoLiveModal = lazy(() => import('./GoLiveModal').then((m) => ({ default: m.GoLiveModal })));
 import { WhisperListsModal } from './WhisperListsModal';
 import { VoiceUserContextMenu } from './VoiceUserContextMenu';
 import { AvatarView } from './AvatarView';
@@ -2167,11 +2167,15 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
       )}
 
       {/* TeamSpeak-style Go Live Screen Share Settings Modal */}
-      <GoLiveModal
-        isOpen={isGoLiveOpen}
-        onClose={() => setIsGoLiveOpen(false)}
-        onGoLive={startScreenShare}
-      />
+      {isGoLiveOpen && (
+        <Suspense fallback={null}>
+          <GoLiveModal
+            isOpen={isGoLiveOpen}
+            onClose={() => setIsGoLiveOpen(false)}
+            onGoLive={startScreenShare}
+          />
+        </Suspense>
+      )}
 
       {/* Whisper Lists Modal */}
       {isWhisperListsOpen && (

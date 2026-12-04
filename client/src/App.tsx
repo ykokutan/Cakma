@@ -2,13 +2,13 @@ import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { SocketProvider, useSocket } from './context/SocketContext';
 import { ServerSidebar } from './components/ServerSidebar';
 import { ChannelSidebar } from './components/ChannelSidebar';
-import { ChatArea } from './components/ChatArea';
+const ChatArea = lazy(() => import('./components/ChatArea').then((m) => ({ default: m.ChatArea })));
 import { MemberList } from './components/MemberList';
-import { CreateChannelModal } from './components/CreateChannelModal';
+const CreateChannelModal = lazy(() => import('./components/CreateChannelModal').then((m) => ({ default: m.CreateChannelModal })));
 const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
-import { AutoUpdater } from './components/AutoUpdater';
-import { SpeakersOverlay } from './components/SpeakersOverlay';
-import { MiniScreenSharePiP } from './components/MiniScreenSharePiP';
+const AutoUpdater = lazy(() => import('./components/AutoUpdater').then((m) => ({ default: m.AutoUpdater })));
+const SpeakersOverlay = lazy(() => import('./components/SpeakersOverlay').then((m) => ({ default: m.SpeakersOverlay })));
+const MiniScreenSharePiP = lazy(() => import('./components/MiniScreenSharePiP').then((m) => ({ default: m.MiniScreenSharePiP })));
 import { WindowTitleBar } from './components/WindowTitleBar';
 import { FloatingUserPod } from './components/FloatingUserPod';
 import { MobileBottomDock } from './components/MobileBottomDock';
@@ -445,16 +445,24 @@ const MainLayout: React.FC = () => {
 
       {/* 3. Ana Mesajlaşma / Ses Odası Alanı */}
       <div className="flex-1 min-w-0 h-full flex overflow-hidden pb-[68px] md:pb-0 md:rounded-[26px] md:spatial-island">
-        <ChatArea
-          showMembers={showMembers}
-          onToggleMembers={() => setShowMembers((prev) => !prev)}
-          isChannelsCollapsed={isChannelsCollapsed}
-          onToggleChannelsCollapsed={toggleChannelsCollapsed}
-          onOpenProfile={(user) => setSelectedProfileUser(user)}
-          onOpenMobileNav={() => setIsMobileNavOpen(true)}
-          onOpenExplore={() => setIsExploreOpen(true)}
-          onOpenCreateServer={() => setIsCreateServerOpen(true)}
-        />
+        <Suspense
+          fallback={
+            <div className="flex-1 flex items-center justify-center bg-black/20 text-xs text-white/40">
+              Sohbet yükleniyor...
+            </div>
+          }
+        >
+          <ChatArea
+            showMembers={showMembers}
+            onToggleMembers={() => setShowMembers((prev) => !prev)}
+            isChannelsCollapsed={isChannelsCollapsed}
+            onToggleChannelsCollapsed={toggleChannelsCollapsed}
+            onOpenProfile={(user) => setSelectedProfileUser(user)}
+            onOpenMobileNav={() => setIsMobileNavOpen(true)}
+            onOpenExplore={() => setIsExploreOpen(true)}
+            onOpenCreateServer={() => setIsCreateServerOpen(true)}
+          />
+        </Suspense>
       </div>
 
       {/* 4. Sağ Üye Listesi Sütunu (Dar pencerede çekmece, geniş ekranda sabit) */}
@@ -579,7 +587,9 @@ const MainLayout: React.FC = () => {
         )}
       </Suspense>
 
-      <MiniScreenSharePiP />
+      <Suspense fallback={null}>
+        <MiniScreenSharePiP />
+      </Suspense>
       <MobileBottomDock
         isMobileNavOpen={isMobileNavOpen}
         onToggleMobileNav={() => setIsMobileNavOpen((prev) => !prev)}
@@ -612,7 +622,11 @@ export function App() {
     typeof window !== 'undefined' &&
     ((window as any).__CAKMA_OVERLAY__ || window.location.search.includes('overlay=1'))
   ) {
-    return <SpeakersOverlay />;
+    return (
+      <Suspense fallback={null}>
+        <SpeakersOverlay />
+      </Suspense>
+    );
   }
 
   return (
@@ -620,7 +634,9 @@ export function App() {
       <AppErrorBoundary>
         <MainLayout />
       </AppErrorBoundary>
-      <AutoUpdater />
+      <Suspense fallback={null}>
+        <AutoUpdater />
+      </Suspense>
       <AppDialogHost />
       <DesktopSourcePickerHost />
       {urlLegalDoc && (

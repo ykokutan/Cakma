@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { User, AvatarFrameId, NameGradientId, Server, ServerCategory, DiscoverableServerSummary, ServerInvite, Channel, GroupDmRoom, ForumPostMeta, LfgPostData, Message, ThreadMessage, AuditLog, SystemStats, DedicatedServerInfo, IssuedLicense, StoreSettings, MessageAttachment, DirectCallState, FriendRequest, FriendUser, ServerRole, ServerMember, ServerPermission, UserActivity, PollData, UserConnectionRecord, WatchTogetherState, MiniGameState, MemberLevelData, ServerAnalyticsData, ScreenShareSettings, ViewerStreamQuality, ScreenShareStats, ScreenShareLaserPoint, RemoteAssistPermissions, RemoteMonitorInfo, RemoteAssistAnnotationStroke, DirectScreenShareOptions, DirectCallQualityStats, DirectCallToast, RemoteAssistState } from '../types';
+import { User, AvatarFrameId, NameGradientId, Server, ServerCategory, DiscoverableServerSummary, ServerInvite, Channel, GroupDmRoom, ForumPostMeta, LfgPostData, Message, ThreadMessage, AuditLog, SystemStats, DedicatedServerInfo, IssuedLicense, StoreSettings, MessageAttachment, FriendRequest, FriendUser, ServerRole, ServerMember, ServerPermission, UserActivity, PollData, UserConnectionRecord, WatchTogetherState, MiniGameState, MemberLevelData, ServerAnalyticsData, ScreenShareSettings, ViewerStreamQuality, ScreenShareStats, ScreenShareLaserPoint, RemoteAssistPermissions, RemoteMonitorInfo, RemoteAssistAnnotationStroke, DirectScreenShareOptions, DirectCallQualityStats } from '../types';
 import { playSynthesizedSound } from '../utils/soundEffects';
 import { playTeamSpeakChime, sendDesktopNotification, requestDesktopNotificationPermission, SoundPackType } from '../utils/tsSoundEffects';
 import { getOrCreateE2eeKeyPair, isE2eeCiphertext } from '../utils/e2ee';
@@ -53,12 +53,14 @@ import { captureVideoStreamThumbnailDataUrl } from '../utils/streamThumbnailCapt
 import {
   buildVoiceFxGraph,
   normalizeVoiceFxPreset,
-  type VoiceFxGraphHandle,
   type VoiceFxPreset,
 } from '../utils/voiceFxChain';
 import { appToast } from '../utils/appDialogs';
 import type { MessageContextResponse, MessageSearchHit } from '../sharedContracts';
 import { useOfflineMessageQueue } from './hooks/useOfflineMessageQueue';
+import { useAudioDspPipeline } from './hooks/useAudioDspPipeline';
+import { useDirectCallState } from './hooks/useDirectCallState';
+import { useSocialAndFriendsState } from './hooks/useSocialAndFriendsState';
 import { useDesktopTrayAndShortcuts } from '../hooks/useDesktopTrayAndShortcuts';
 import { useServerGovernanceAndStage } from '../hooks/useServerGovernanceAndStage';
 import {
@@ -643,58 +645,48 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const preGameAudioProfileRef = useRef<{ inputMode: 'vad' | 'ptt'; noiseProfile: NoiseDspProfile } | null>(null);
   const [isPttActive, setIsPttActive] = useState<boolean>(false);
 
-  // Advanced Audio Hardware & Processing States
-  const [audioInputDevices, setAudioInputDevices] = useState<MediaDeviceInfo[]>([]);
-  const [audioOutputDevices, setAudioOutputDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedInputDeviceId, setSelectedInputDeviceIdState] = useState<string>(() => {
-    return (typeof window !== 'undefined' && localStorage.getItem('dsp_inputDeviceId')) || '';
-  });
-  const [selectedOutputDeviceId, setSelectedOutputDeviceIdState] = useState<string>(() => {
-    return (typeof window !== 'undefined' && localStorage.getItem('dsp_outputDeviceId')) || '';
-  });
-  const [noiseSuppression, setNoiseSuppressionState] = useState<boolean>(() => {
-    const val = typeof window !== 'undefined' ? localStorage.getItem('dsp_noiseSuppression') : null;
-    return val !== null ? val === 'true' : true;
-  });
-  const [echoCancellation, setEchoCancellationState] = useState<boolean>(() => {
-    const val = typeof window !== 'undefined' ? localStorage.getItem('dsp_echoCancellation') : null;
-    return val !== null ? val === 'true' : true;
-  });
-  const [autoGainControl, setAutoGainControlState] = useState<boolean>(() => {
-    const val = typeof window !== 'undefined' ? localStorage.getItem('dsp_autoGainControl') : null;
-    return val !== null ? val === 'true' : true;
-  });
-  const [studioAudioDsp, setStudioAudioDspState] = useState<boolean>(() => {
-    const val = typeof window !== 'undefined' ? localStorage.getItem('dsp_studioAudioDsp') : null;
-    return val !== null ? val === 'true' : true;
-  });
+  // Advanced Audio Hardware & Processing States (extracted to useAudioDspPipeline hook)
+  const {
+    audioInputDevices,
+    audioOutputDevices,
+    selectedInputDeviceId,
+    setSelectedInputDeviceIdState,
+    selectedOutputDeviceId,
+    setSelectedOutputDeviceIdState,
+    noiseSuppression,
+    setNoiseSuppressionState,
+    echoCancellation,
+    setEchoCancellationState,
+    autoGainControl,
+    setAutoGainControlState,
+    studioAudioDsp,
+    setStudioAudioDspState,
+    voiceGateDb,
+    setVoiceGateDbState,
+    noiseAggressiveness,
+    setNoiseAggressivenessState,
+    noiseProfile,
+    setNoiseProfileState,
+    noiseProfileRef,
+    voiceFxPreset,
+    setVoiceFxPresetState,
+    voiceFxPresetRef,
+    voiceFxGraphRef,
+    liveAudioTelemetry,
+    setLiveAudioTelemetry,
+    audioElementsRef,
+    audioContextRef,
+    analyserRef,
+    gainNodeRef,
+    animationFrameRef,
+    micTestAudioRef,
+    refreshAudioDevices,
+  } = useAudioDspPipeline();
+
   const [aiNoiseSuppression, setAiNoiseSuppressionState] = useState<boolean>(() => {
     const val = typeof window !== 'undefined' ? localStorage.getItem('dsp_aiNoiseSuppression') : null;
     return val !== null ? val === 'true' : true;
   });
-  const [voiceGateDb, setVoiceGateDbState] = useState<number>(() => {
-    const raw = typeof window !== 'undefined' ? localStorage.getItem('dc_voice_gate_db') : null;
-    const num = raw !== null ? Number(raw) : -52;
-    return Number.isFinite(num) ? Math.max(-80, Math.min(-20, num)) : -52;
-  });
-  const [noiseAggressiveness, setNoiseAggressivenessState] = useState<number>(() => {
-    const raw = typeof window !== 'undefined' ? localStorage.getItem('dc_noise_agg') : null;
-    const num = raw !== null ? Number(raw) : 0.85;
-    return Number.isFinite(num) ? Math.max(0.2, Math.min(1.0, num)) : 0.85;
-  });
-  const [noiseProfile, setNoiseProfileState] = useState<NoiseDspProfile>(() => {
-    const raw = typeof window !== 'undefined' ? localStorage.getItem('dc_noise_profile') : null;
-    return normalizeNoiseDspProfile(raw);
-  });
-  const noiseProfileRef = useRef<NoiseDspProfile>(noiseProfile);
-  noiseProfileRef.current = noiseProfile;
-  const [voiceFxPreset, setVoiceFxPresetState] = useState<VoiceFxPreset>(() => {
-    const raw = typeof window !== 'undefined' ? localStorage.getItem('cakma_voice_fx_preset') : null;
-    return normalizeVoiceFxPreset(raw);
-  });
-  const voiceFxPresetRef = useRef<VoiceFxPreset>(voiceFxPreset);
-  voiceFxPresetRef.current = voiceFxPreset;
-  const voiceFxGraphRef = useRef<VoiceFxGraphHandle | null>(null);
   const [activeMeetingNotesBanner, setActiveMeetingNotesBanner] = useState<{
     channelId: string;
     active: boolean;
@@ -705,12 +697,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [voiceE2eePassphrase, setVoiceE2eePassphrase] = useState('');
   const [voiceE2eeFingerprint, setVoiceE2eeFingerprint] = useState<string | null>(null);
   const voiceE2eeKeyRef = useRef<CryptoKey | null>(null);
-  const [liveAudioTelemetry, setLiveAudioTelemetry] = useState<AudioWorkletTelemetry>({
-    db: -90,
-    noiseFloorDb: -60,
-    gateOpen: false,
-    gainReductionDb: 0,
-  });
   const [globalMuteShortcut, setGlobalMuteShortcutState] = useState<string>(() => {
     return (typeof window !== 'undefined' && localStorage.getItem('dc_global_mute_shortcut')) || 'Ctrl+Shift+M';
   });
@@ -788,93 +774,55 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const peerIceRecoveryRef = useRef<Map<string, IceRecoveryController>>(new Map());
   const pendingIceCandidatesRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const tauriInvokeRef = useRef<((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | null>(null);
-  const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const gainNodeRef = useRef<GainNode | null>(null);
-  const animationFrameRef = useRef<number | null>(null);
-  const micTestAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  // Direct Messaging, Group DMs & 1-on-1 Voice Calling State
-  const [activeDMUser, setActiveDMUser] = useState<User | null>(null);
-  const [groupDms, setGroupDms] = useState<GroupDmRoom[]>([]);
-  const [activeGroupDmId, setActiveGroupDmId] = useState<string | null>(null);
-  const [directCall, setDirectCall] = useState<DirectCallState | null>(null);
-  const directCallRef = useRef<DirectCallState | null>(null);
-  const directCallTimerRef = useRef<any>(null);
-  const [directCallToasts, setDirectCallToasts] = useState<DirectCallToast[]>([]);
-  const [isDirectScreenSharing, setIsDirectScreenSharing] = useState(false);
-  const [partnerDirectScreenSharing, setPartnerDirectScreenSharing] = useState(false);
-  const partnerDirectScreenSharingRef = useRef(false);
-  useEffect(() => {
-    partnerDirectScreenSharingRef.current = partnerDirectScreenSharing;
-  }, [partnerDirectScreenSharing]);
-  const [isDirectCameraOn, setIsDirectCameraOn] = useState(false);
-  const [partnerDirectCameraOn, setPartnerDirectCameraOn] = useState(false);
-  const partnerDirectCameraOnRef = useRef(false);
-  useEffect(() => {
-    partnerDirectCameraOnRef.current = partnerDirectCameraOn;
-  }, [partnerDirectCameraOn]);
-  const [unreadDMByUser, setUnreadDMByUser] = useState<Record<string, number>>({});
-  const [lastClipboardNotice, setLastClipboardNotice] = useState<string | null>(null);
-  const [remoteLaser, setRemoteLaser] = useState<{ x: number; y: number; active: boolean } | null>(null);
-  const [remoteAnnotations, setRemoteAnnotations] = useState<RemoteAssistAnnotationStroke[]>([]);
-  const iceServersRef = useRef<RTCIceServer[]>(DEFAULT_ICE_SERVERS);
-  const directScreenStreamRef = useRef<MediaStream | null>(null);
-  const directCameraStreamRef = useRef<MediaStream | null>(null);
-  const directMediaTrackKindsRef = useRef<Map<string, 'screen' | 'camera'>>(new Map());
-  const receivedRemoteVideoTracksRef = useRef<
-    Map<string, { peerId: string; track: MediaStreamTrack; stream: MediaStream }>
-  >(new Map());
-  const screenAudioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
-  const remoteDataChannelsRef = useRef<
-    Map<string, { control?: RTCDataChannel; move?: RTCDataChannel }>
-  >(new Map());
-  const directStatsPrevRef = useRef<{ timestamp: number; bytes: number } | null>(null);
-
-  const DEFAULT_REMOTE_ASSIST_STATE: RemoteAssistState = {
-    status: 'idle',
-    hostDesktopCapable: false,
-    remoteCursor: null,
-    permissions: { control: true, clipboard: true, annotate: true },
-    paused: false,
-    hostMonitors: [],
-    selectedMonitorIndex: null,
-    inputTransport: 'socket',
-  };
-  const [remoteAssist, setRemoteAssist] = useState<RemoteAssistState>(DEFAULT_REMOTE_ASSIST_STATE);
-  const remoteAssistRef = useRef(remoteAssist);
-  useEffect(() => {
-    remoteAssistRef.current = remoteAssist;
-  }, [remoteAssist]);
-
-  const [remoteAssistSafeMode, setRemoteAssistSafeModeState] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('cakma_remote_assist_safe_mode');
-      return saved === null ? true : saved === 'true';
-    } catch {
-      return true;
-    }
-  });
-  const remoteAssistSafeModeRef = useRef(remoteAssistSafeMode);
-  useEffect(() => {
-    remoteAssistSafeModeRef.current = remoteAssistSafeMode;
-  }, [remoteAssistSafeMode]);
-
-  const dismissDirectCallToast = useCallback((id: string) => {
-    setDirectCallToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  const pushDirectCallToast = useCallback(
-    (message: string, variant: DirectCallToast['variant'] = 'info') => {
-      const id = `dct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setDirectCallToasts((prev) => [...prev.slice(-3), { id, message, variant }]);
-      window.setTimeout(() => {
-        setDirectCallToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4200);
-    },
-    []
-  );
+  // Direct Messaging, Group DMs & 1-on-1 Voice Calling State (extracted to useDirectCallState hook)
+  const {
+    activeDMUser,
+    setActiveDMUser,
+    groupDms,
+    setGroupDms,
+    activeGroupDmId,
+    setActiveGroupDmId,
+    directCall,
+    setDirectCall,
+    directCallRef,
+    directCallToasts,
+    dismissDirectCallToast,
+    pushDirectCallToast,
+    isDirectScreenSharing,
+    setIsDirectScreenSharing,
+    partnerDirectScreenSharing,
+    setPartnerDirectScreenSharing,
+    partnerDirectScreenSharingRef,
+    isDirectCameraOn,
+    setIsDirectCameraOn,
+    partnerDirectCameraOn,
+    setPartnerDirectCameraOn,
+    partnerDirectCameraOnRef,
+    unreadDMByUser,
+    setUnreadDMByUser,
+    lastClipboardNotice,
+    setLastClipboardNotice,
+    remoteLaser,
+    setRemoteLaser,
+    remoteAnnotations,
+    setRemoteAnnotations,
+    iceServersRef,
+    directScreenStreamRef,
+    directCameraStreamRef,
+    directMediaTrackKindsRef,
+    receivedRemoteVideoTracksRef,
+    screenAudioElementsRef,
+    remoteDataChannelsRef,
+    directStatsPrevRef,
+    DEFAULT_REMOTE_ASSIST_STATE,
+    remoteAssist,
+    setRemoteAssist,
+    remoteAssistRef,
+    remoteAssistSafeMode,
+    setRemoteAssistSafeModeState,
+    remoteAssistSafeModeRef,
+  } = useDirectCallState(DEFAULT_ICE_SERVERS);
 
   const isTauriDesktopEnv = () =>
     typeof window !== 'undefined' &&
@@ -1253,10 +1201,21 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => window.clearInterval(timer);
   }, [directCall?.status, directCall?.partner.id]);
 
-  // Friends System State
-  const [friends, setFriends] = useState<FriendUser[]>([]);
-  const [incomingFriendRequests, setIncomingFriendRequests] = useState<FriendRequest[]>([]);
-  const [outgoingFriendRequests, setOutgoingFriendRequests] = useState<FriendRequest[]>([]);
+  // Friends System State & Handlers (extracted to useSocialAndFriendsState hook)
+  const {
+    friends,
+    setFriends,
+    incomingFriendRequests,
+    setIncomingFriendRequests,
+    outgoingFriendRequests,
+    setOutgoingFriendRequests,
+    fetchFriendsData,
+    sendFriendRequest,
+    acceptFriendRequest,
+    declineFriendRequest,
+    cancelFriendRequest,
+    removeFriend,
+  } = useSocialAndFriendsState(socket);
 
   // Diagnostics & Network Telemetry State
   const ping = 0;
@@ -1604,28 +1563,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   }, [socket]);
 
-  useEffect(() => {
-    directCallRef.current = directCall;
-  }, [directCall]);
-
-  useEffect(() => {
-    if (directCall?.status === 'connected') {
-      directCallTimerRef.current = setInterval(() => {
-        setDirectCall(prev => prev ? { ...prev, durationSeconds: prev.durationSeconds + 1 } : null);
-      }, 1000);
-    } else {
-      if (directCallTimerRef.current) {
-        clearInterval(directCallTimerRef.current);
-        directCallTimerRef.current = null;
-      }
-    }
-    return () => {
-      if (directCallTimerRef.current) {
-        clearInterval(directCallTimerRef.current);
-      }
-    };
-  }, [directCall?.status]);
-
   // 1. Spatial Audio (User Panning)
   const [userPans, setUserPans] = useState<Record<string, number>>({});
   const setUserPan = useCallback((userId: string, pan: number) => {
@@ -1795,42 +1732,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     groupDms,
     onlineUsers,
   });
-
-  // Enumerate Audio Devices
-  const refreshAudioDevices = useCallback(async () => {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
-      console.warn('Ses aygıtları: navigator.mediaDevices bu ortamda (güvensiz HTTP bağlamı veya desteklenmeyen tarayıcı) mevcut değil.');
-      return;
-    }
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const inputs = devices.filter(d => d.kind === 'audioinput');
-      const outputs = devices.filter(d => d.kind === 'audiooutput');
-
-      setAudioInputDevices(inputs);
-      setAudioOutputDevices(outputs);
-
-      if (!selectedInputDeviceId && inputs.length > 0) {
-        setSelectedInputDeviceIdState(inputs[0].deviceId);
-      }
-      if (!selectedOutputDeviceId && outputs.length > 0) {
-        setSelectedOutputDeviceIdState(outputs[0].deviceId);
-      }
-    } catch (err) {
-      console.warn('Ses aygıtları listelenemedi:', err);
-    }
-  }, [selectedInputDeviceId, selectedOutputDeviceId]);
-
-  useEffect(() => {
-    refreshAudioDevices();
-    if (typeof navigator !== 'undefined' && navigator.mediaDevices) {
-      try {
-        navigator.mediaDevices.ondevicechange = () => {
-          refreshAudioDevices();
-        };
-      } catch {}
-    }
-  }, [refreshAudioDevices]);
 
   // Helper to get or request audio stream with current settings
   const getLocalAudioStream = async (forceNew: boolean = false): Promise<MediaStream | null> => {
@@ -5632,48 +5533,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         resolve(res);
       });
     });
-  }, [socket]);
-
-  // Friends System Handlers
-  const fetchFriendsData = useCallback(() => {
-    socket?.emit('get_friends_data');
-  }, [socket]);
-
-  const sendFriendRequest = useCallback((targetUsername: string): Promise<{ success: boolean; message?: string; error?: string }> => {
-    return new Promise((resolve) => {
-      if (!socket) return resolve({ success: false, error: 'Sunucuya bağlı değil.' });
-      let answered = false;
-      const timer = setTimeout(() => {
-        if (!answered) {
-          answered = true;
-          resolve({ success: false, error: 'İşlem zaman aşımına uğradı.' });
-        }
-      }, 5000);
-
-      socket.emit('send_friend_request', { targetUsername });
-      socket.once('friend_request_response', (res: { success: boolean; message?: string; error?: string }) => {
-        if (answered) return;
-        answered = true;
-        clearTimeout(timer);
-        resolve(res);
-      });
-    });
-  }, [socket]);
-
-  const acceptFriendRequest = useCallback((requestId: string) => {
-    socket?.emit('accept_friend_request', { requestId });
-  }, [socket]);
-
-  const declineFriendRequest = useCallback((requestId: string) => {
-    socket?.emit('decline_friend_request', { requestId });
-  }, [socket]);
-
-  const cancelFriendRequest = useCallback((requestId: string) => {
-    socket?.emit('cancel_friend_request', { requestId });
-  }, [socket]);
-
-  const removeFriend = useCallback((targetUsername: string) => {
-    socket?.emit('remove_friend', { targetUsername });
   }, [socket]);
 
   // Action Handlers

@@ -45,8 +45,20 @@ export default defineConfig({
           ) {
             return 'realtime';
           }
-          if (norm.includes('/node_modules/@tauri-apps/')) {
+          if (
+            norm.includes('/node_modules/@tauri-apps/')
+          ) {
             return 'tauri';
+          }
+          if (norm.includes('/node_modules/@capacitor/')) {
+            return 'capacitor-native';
+          }
+          if (
+            norm.includes('/node_modules/simple-peer/') ||
+            norm.includes('/node_modules/readable-stream/') ||
+            norm.includes('/node_modules/safe-buffer/')
+          ) {
+            return 'webrtc-p2p';
           }
           return undefined;
         },
