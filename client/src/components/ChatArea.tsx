@@ -10,7 +10,8 @@ import { AvatarView } from './AvatarView';
 import { InlineMarkdown, SLASH_COMMANDS } from './chat/MessageTextRenderer';
 import { findEmojiAutocompleteMatches, applyEmojiAutocomplete } from '../utils/customEmojiHelper';
 import { LinkPreviewCard } from './chat/LinkPreviewCard';
-import { SafeChatImage } from './chat/SafeChatImage';
+import { MediaAlbumGrid } from './chat/MediaAlbumGrid';
+import { EnhancedVideoPlayer } from './chat/EnhancedVideoPlayer';
 import { formatTransferSpeed } from '../utils/mediaHealth';
 import { OfflineQueueBanner } from './chat/OfflineQueueBanner';
 import { MessageSkeletonList } from './chat/MessageSkeletonList';
@@ -45,9 +46,16 @@ import { SmartSearchFilterBar } from './chat/SmartSearchFilterBar';
 import { EmojiAndStickerPicker } from './chat/EmojiAndStickerPicker';
 import { ImagePreSendModal } from './chat/ImagePreSendModal';
 import { evaluatePeerKeyTrust, acknowledgePeerKeyChange } from '../utils/e2eeTofu';
-import { evaluateHorizontalSwipe } from '../utils/touchGestures';
+import {
+  evaluateMessageSwipeReply,
+  clampSwipeReplyOffset,
+} from '../utils/touchGestures';
 import { ReportContentModal } from './ReportContentModal';
-import { requestAndroidPip, syncAndroidStreamWatchState } from '../utils/mobileVoiceBridge';
+import {
+  requestAndroidPip,
+  syncAndroidStreamWatchState,
+  triggerMobileHaptic,
+} from '../utils/mobileVoiceBridge';
 import { captureDesktopSourceStillDataUrl, isWindowsTauriApp } from '../utils/nativeDesktopCapture';
 import { pickDesktopCaptureSource } from './DesktopSourcePickerModal';
 
@@ -680,19 +688,34 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const msgSwipeRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const [swipeDragState, setSwipeDragState] = useState<{ msgId: string; offsetX: number } | null>(null);
   const handleMsgTouchStart = (msgId: string, e: React.TouchEvent) => {
     const touch = e.touches[0];
     if (!touch) return;
     msgSwipeRef.current = { id: msgId, x: touch.clientX, y: touch.clientY };
   };
+  const handleMsgTouchMove = (msgId: string, e: React.TouchEvent) => {
+    const start = msgSwipeRef.current;
+    if (!start || start.id !== msgId) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    const offsetX = clampSwipeReplyOffset(touch.clientX - start.x, touch.clientY - start.y);
+    if (offsetX > 0) {
+      setSwipeDragState({ msgId, offsetX });
+    } else if (swipeDragState?.msgId === msgId) {
+      setSwipeDragState(null);
+    }
+  };
   const handleMsgTouchEnd = (msg: Message, e: React.TouchEvent) => {
     const start = msgSwipeRef.current;
     msgSwipeRef.current = null;
+    setSwipeDragState((prev) => (prev?.msgId === msg.id ? null : prev));
     if (!start || start.id !== msg.id) return;
     const touch = e.changedTouches[0];
     if (!touch) return;
-    const swipe = evaluateHorizontalSwipe(start.x, start.y, touch.clientX, touch.clientY, 64, 0.6);
-    if (swipe.triggered && swipe.direction === 'right') {
+    const swipe = evaluateMessageSwipeReply(start.x, start.y, touch.clientX, touch.clientY, 64, 0.6);
+    if (swipe.replyTriggered) {
+      triggerMobileHaptic('light');
       setReplyingTo({
         id: msg.id,
         username: msg.author.username,
@@ -3409,142 +3432,119 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                     )}
 
                     {/* Attachments rendering */}
-                    {msg.attachments && msg.attachments.length > 0 && (
-                      <div className="space-y-2 pt-1">
-                        {msg.attachments.map((att) => {
-                          if (att.e2ee || att.groupE2ee) {
-                            return (
-                              <EncryptedAttachmentView
-                                key={att.id}
-                                attachment={att}
-                                currentServerHost={currentServerHost}
-                                myUsername={currentUser?.username || ''}
-                                peerPublicKeyJson={dmPeerPublicKey}
-                                groupId={activeGroupDm?.id}
-                                groupE2eeVersion={groupE2eeVersion}
-                                onOpenLightbox={(url) => setLightboxImage(url)}
-                                language={language}
-                              />
-                            );
-                          }
-                          const resolvedUrl = resolveMediaUrl(att.url, currentServerHost);
-                          const lowerAttName = att.name.toLowerCase();
-                          const isVoiceNoteAudio = isVoiceNoteFilename(att.name, msg.content);
-                          if (att.type.startsWith('audio/') && isVoiceNoteAudio) {
-                            return (
-                              <div key={att.id} className="pt-1">
-                                <VoiceNotePlayer
+                    {msg.attachments && msg.attachments.length > 0 && (() => {
+                      const plainImages = msg.attachments
+                        .filter((att) => !att.e2ee && !att.groupE2ee && att.type.startsWith('image/'))
+                        .map((att) => ({
+                          id: att.id,
+                          url: resolveMediaUrl(att.url, currentServerHost),
+                          name: att.name,
+                        }));
+                      const nonAlbumAttachments = msg.attachments.filter(
+                        (att) => att.e2ee || att.groupE2ee || !att.type.startsWith('image/')
+                      );
+
+                      return (
+                        <div className="space-y-2 pt-1">
+                          {plainImages.length > 0 && (
+                            <MediaAlbumGrid
+                              items={plainImages}
+                              onOpenLightbox={(url) => setLightboxImage(url)}
+                            />
+                          )}
+                          {nonAlbumAttachments.map((att) => {
+                            if (att.e2ee || att.groupE2ee) {
+                              return (
+                                <EncryptedAttachmentView
+                                  key={att.id}
+                                  attachment={att}
+                                  currentServerHost={currentServerHost}
+                                  myUsername={currentUser?.username || ''}
+                                  peerPublicKeyJson={dmPeerPublicKey}
+                                  groupId={activeGroupDm?.id}
+                                  groupE2eeVersion={groupE2eeVersion}
+                                  onOpenLightbox={(url) => setLightboxImage(url)}
+                                  language={language}
+                                />
+                              );
+                            }
+                            const resolvedUrl = resolveMediaUrl(att.url, currentServerHost);
+                            const lowerAttName = att.name.toLowerCase();
+                            const isVoiceNoteAudio = isVoiceNoteFilename(att.name, msg.content);
+                            if (att.type.startsWith('audio/') && isVoiceNoteAudio) {
+                              return (
+                                <div key={att.id} className="pt-1">
+                                  <VoiceNotePlayer
+                                    url={resolvedUrl}
+                                    durationSeconds={parseDurationHintSeconds(att.name)}
+                                    authorName={msg.author.username}
+                                  />
+                                </div>
+                              );
+                            }
+                            if (
+                              att.type.startsWith('audio/') ||
+                              att.type === 'application/pdf' ||
+                              att.type === 'application/zip' ||
+                              att.type === 'text/csv' ||
+                              att.type === 'application/json' ||
+                              /\.(mp3|wav|ogg|m4a|flac|pdf|zip|csv|json)$/i.test(lowerAttName)
+                            ) {
+                              return (
+                                <RichAttachmentPreview
+                                  key={att.id}
                                   url={resolvedUrl}
-                                  durationSeconds={parseDurationHintSeconds(att.name)}
-                                  authorName={msg.author.username}
+                                  name={att.name}
+                                  mimeType={att.type}
+                                  sizeBytes={att.size}
                                 />
-                              </div>
-                            );
-                          }
-                          if (
-                            att.type.startsWith('audio/') ||
-                            att.type === 'application/pdf' ||
-                            att.type === 'application/zip' ||
-                            att.type === 'text/csv' ||
-                            att.type === 'application/json' ||
-                            /\.(mp3|wav|ogg|m4a|flac|pdf|zip|csv|json)$/i.test(lowerAttName)
-                          ) {
+                              );
+                            }
+
+                            if (att.type.startsWith('video/')) {
+                              const isVideoNote =
+                                lowerAttName.includes('video notu') ||
+                                lowerAttName.includes('video-not');
+                              return (
+                                <EnhancedVideoPlayer
+                                  key={att.id}
+                                  url={resolvedUrl}
+                                  name={att.name}
+                                  isVideoNote={isVideoNote}
+                                />
+                              );
+                            }
+
                             return (
-                              <RichAttachmentPreview
+                              <div
                                 key={att.id}
-                                url={resolvedUrl}
-                                name={att.name}
-                                mimeType={att.type}
-                                sizeBytes={att.size}
-                              />
-                            );
-                          }
-
-                          if (att.type.startsWith('video/')) {
-                            const isVideoNote =
-                              att.name.toLowerCase().includes('video notu') ||
-                              att.name.toLowerCase().includes('video-not');
-                            return (
-                              <div key={att.id} className="pt-1 flex flex-col gap-1 max-w-sm">
-                                <video
-                                  controls
-                                  playsInline
-                                  preload="metadata"
-                                  src={resolvedUrl}
-                                  className={
-                                    isVideoNote
-                                      ? 'w-56 h-56 rounded-2xl object-cover border-2 border-rose-400/40 shadow-xl bg-black'
-                                      : 'max-h-72 max-w-full rounded-xl border border-white/10 shadow-lg bg-black'
-                                  }
-                                />
-                                <div className="flex items-center gap-2 text-[10px] text-white/50">
-                                  <span className="truncate">{att.name}</span>
-                                  <a
-                                    href={resolvedUrl}
-                                    download={att.name}
-                                    className="hover:text-white underline shrink-0"
-                                  >
-                                    İndir
-                                  </a>
-                                </div>
-                              </div>
-                            );
-                          }
-
-                          const isImage = att.type.startsWith('image/');
-                          if (isImage) {
-                            return (
-                              <div key={att.id} className="relative group/att overflow-hidden rounded-xl max-w-md">
-                                <SafeChatImage
-                                  src={resolvedUrl}
-                                  alt={att.name}
-                                  onClick={() => setLightboxImage(resolvedUrl)}
-                                  className="max-h-64 max-w-full rounded-xl cursor-pointer hover:opacity-95 transition object-cover shadow-lg"
-                                />
-                                <div className="absolute top-2 right-2 opacity-0 group-hover/att:opacity-100 transition flex items-center gap-1.5">
-                                  <a
-                                    href={resolvedUrl}
-                                    download={att.name}
-                                    className="p-1.5 rounded-lg bg-black/60 hover:bg-black text-white text-xs backdrop-blur-md shadow"
-                                    title="İndir"
-                                    aria-label={`${att.name} indir`}
-                                  >
-                                    <Download className="w-3.5 h-3.5" />
-                                  </a>
-                                </div>
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <div
-                              key={att.id}
-                              className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-black/20 border border-white/10 max-w-sm"
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0 text-white/80">
-                                  <FileText className="w-4 h-4" />
-                                </div>
-                                <div className="truncate">
-                                  <div className="text-xs font-semibold truncate text-white">{att.name}</div>
-                                  <div className="text-[10px] text-white/50">{formatFileSize(att.size)}</div>
-                                </div>
-                              </div>
-
-                              <a
-                                href={resolvedUrl}
-                                download={att.name}
-                                className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition shrink-0"
-                                title="Dosyayı İndir"
-                                aria-label={`${att.name} dosyasını indir`}
+                                className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-black/20 border border-white/10 max-w-sm"
                               >
-                                <Download className="w-3.5 h-3.5" />
-                              </a>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0 text-white/80">
+                                    <FileText className="w-4 h-4" />
+                                  </div>
+                                  <div className="truncate">
+                                    <div className="text-xs font-semibold truncate text-white">{att.name}</div>
+                                    <div className="text-[10px] text-white/50">{formatFileSize(att.size)}</div>
+                                  </div>
+                                </div>
+
+                                <a
+                                  href={resolvedUrl}
+                                  download={att.name}
+                                  className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition shrink-0"
+                                  title="Dosyayı İndir"
+                                  aria-label={`${att.name} dosyasını indir`}
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </a>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </>
                 );
 
@@ -3618,7 +3618,13 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                           ref={(el) => bindMeasuredRow(msg.id, el)}
                           id={`message-${msg.id}`}
                           onTouchStart={(e) => handleMsgTouchStart(msg.id, e)}
+                          onTouchMove={(e) => handleMsgTouchMove(msg.id, e)}
                           onTouchEnd={(e) => handleMsgTouchEnd(msg, e)}
+                          style={
+                            swipeDragState?.msgId === msg.id
+                              ? { transform: `translateX(${swipeDragState.offsetX}px)` }
+                              : undefined
+                          }
                           className={`relative group/msg chat-msg-row flex items-start ${
                             isActionOpen ? 'z-30' : 'hover:z-20 focus-within:z-20'
                           } ${
@@ -3766,7 +3772,13 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                           ref={(el) => bindMeasuredRow(msg.id, el)}
                           id={`message-${msg.id}`}
                           onTouchStart={(e) => handleMsgTouchStart(msg.id, e)}
+                          onTouchMove={(e) => handleMsgTouchMove(msg.id, e)}
                           onTouchEnd={(e) => handleMsgTouchEnd(msg, e)}
+                          style={
+                            swipeDragState?.msgId === msg.id
+                              ? { transform: `translateX(${swipeDragState.offsetX}px)` }
+                              : undefined
+                          }
                           className={`relative flex gap-3 items-end group chat-msg-row ${
                             isActionOpen ? 'z-30' : 'hover:z-20 focus-within:z-20'
                           } ${
