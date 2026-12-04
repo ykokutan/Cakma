@@ -1316,6 +1316,30 @@ export class SqliteStore {
     }
   }
 
+  createSnapshotBackup(targetFilePath: string): {
+    ok: boolean;
+    path?: string;
+    sizeBytes?: number;
+    error?: string;
+  } {
+    if (!this.isActive() || !this.db) {
+      return { ok: false, error: 'SQLite depolama motoru etkin değil.' };
+    }
+    try {
+      const resolved = path.resolve(targetFilePath);
+      fs.mkdirSync(path.dirname(resolved), { recursive: true });
+      if (fs.existsSync(resolved)) {
+        fs.unlinkSync(resolved);
+      }
+      const escapedSqlPath = resolved.replace(/'/g, "''");
+      this.db.exec(`VACUUM INTO '${escapedSqlPath}'`);
+      const sizeBytes = fs.existsSync(resolved) ? fs.statSync(resolved).size : 0;
+      return { ok: true, path: resolved, sizeBytes };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'SQLite yedek oluşturulamadı.' };
+    }
+  }
+
   close(): void {
     if (this.db) {
       try {

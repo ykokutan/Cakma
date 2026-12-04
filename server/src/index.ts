@@ -1789,6 +1789,9 @@ registerHealthAndPushRoutes(app, {
   getAccount: (usernameLower) => registeredAccounts.get(usernameLower),
   isMasterRequest,
   addAuditLog,
+  runWalCheckpoint: () => sqliteStore.runWalPassiveCheckpoint(),
+  runWatchdogSweep: () => healthWatchdog.runCheckNow(),
+  createSqliteBackup: (targetPath) => sqliteStore.createSnapshotBackup(targetPath),
 });
 
 registerDedicatedAndMasterRoutes(app, io, {

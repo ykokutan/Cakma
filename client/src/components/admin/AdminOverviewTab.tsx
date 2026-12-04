@@ -22,6 +22,7 @@ import {
   resolveVoiceChannelLabel,
 } from '../../utils/adminHelpers';
 import { AdminStorageAndWebhooksCard } from './AdminStorageAndWebhooksCard';
+import { AdminWatchdogCard } from './AdminWatchdogCard';
 import type { Socket } from 'socket.io-client';
 
 interface MetricSnapshot {
@@ -808,6 +809,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           </div>
         </div>
       )}
+
+      <AdminWatchdogCard currentServerHost={currentServerHost} />
 
       <AdminStorageAndWebhooksCard currentServerHost={currentServerHost} />
     </div>

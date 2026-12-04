@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import type { Express, Request } from 'express';
 import {
@@ -71,6 +72,14 @@ export interface HealthAndPushDeps {
   getAccount: (usernameLower: string) => RegisteredAccount | undefined;
   isMasterRequest: (req: Request) => boolean;
   addAuditLog?: (action: string, details: string, type?: 'info' | 'warn' | 'voice' | 'auth') => void;
+  runWalCheckpoint?: () => { busy: number; log: number; checkpointed: number; walBytesAfter: number };
+  runWatchdogSweep?: () => unknown;
+  createSqliteBackup?: (targetPath: string) => {
+    ok: boolean;
+    path?: string;
+    sizeBytes?: number;
+    error?: string;
+  };
 }
 
 export function registerHealthAndPushRoutes(app: Express, deps: HealthAndPushDeps) {
@@ -118,6 +127,61 @@ export function registerHealthAndPushRoutes(app: Express, deps: HealthAndPushDep
       status: 'ok',
       uptimeSeconds: m.uptimeSeconds,
     });
+  });
+
+  app.post('/api/admin/watchdog/checkpoint', (req, res) => {
+    if (!deps.isMasterRequest(req) && !isAdminSessionRequest(req)) {
+      return res.status(401).json({ ok: false, error: 'Yetkisiz erişim.' });
+    }
+    const checkpoint = deps.runWalCheckpoint ? deps.runWalCheckpoint() : null;
+    deps.addAuditLog?.(
+      'WAL_CHECKPOINT_MANUAL',
+      `Yönetici WAL checkpoint çalıştırdı (pages=${checkpoint?.checkpointed ?? 0})`,
+      'info'
+    );
+    return res.json({ ok: true, checkpoint });
+  });
+
+  app.post('/api/admin/watchdog/sweep-voice', (req, res) => {
+    if (!deps.isMasterRequest(req) && !isAdminSessionRequest(req)) {
+      return res.status(401).json({ ok: false, error: 'Yetkisiz erişim.' });
+    }
+    const snapshot = deps.runWatchdogSweep ? deps.runWatchdogSweep() : null;
+    return res.json({ ok: true, snapshot });
+  });
+
+  app.get('/api/admin/backup/sqlite', (req, res) => {
+    if (!deps.isMasterRequest(req) && !isAdminSessionRequest(req)) {
+      return res.status(401).json({ ok: false, error: 'Yetkisiz erişim.' });
+    }
+    if (!deps.createSqliteBackup) {
+      return res.status(503).json({ ok: false, error: 'SQLite yedekleme servisi hazır değil.' });
+    }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const tmpFile = path.join(os.tmpdir(), `cakma-backup-${stamp}.sqlite`);
+    const result = deps.createSqliteBackup(tmpFile);
+    if (!result.ok || !result.path) {
+      return res.status(500).json({ ok: false, error: result.error || 'Yedek oluşturulamadı.' });
+    }
+    const cleanup = () => {
+      try {
+        if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+      } catch {}
+    };
+    res.setHeader('Content-Type', 'application/x-sqlite3');
+    res.setHeader('Content-Disposition', `attachment; filename="cakma-backup-${stamp}.sqlite"`);
+    if (typeof result.sizeBytes === 'number') {
+      res.setHeader('Content-Length', String(result.sizeBytes));
+    }
+    const stream = fs.createReadStream(result.path);
+    stream.on('close', cleanup);
+    stream.on('error', () => {
+      cleanup();
+      if (!res.headersSent) {
+        res.status(500).end();
+      }
+    });
+    return stream.pipe(res);
   });
 
   app.get('/api/releases/latest', (_req, res) => {
