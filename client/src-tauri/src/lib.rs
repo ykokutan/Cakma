@@ -2,6 +2,7 @@ mod overlay;
 mod platform;
 mod remote_assist;
 mod screen_capture;
+mod wgc_capture;
 mod window_state;
 
 #[cfg(desktop)]

@@ -384,6 +384,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
   const audioBitrates: (64 | 96 | 128 | 192 | 256 | 320)[] = [64, 96, 128, 192, 256, 320];
   const estimatedMbps = ((settings.bitrateKbps + (settings.audioEnabled ? settings.audioBitrateKbps : 0)) / 1000).toFixed(1);
   const previewVideoSettings = previewStream?.getVideoTracks()[0]?.getSettings?.();
+  const nativeStreamMeta = getNativeStreamInfo(previewStream);
   const displaySupportsHdr =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -582,6 +583,11 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
                       <div className="px-2 py-1 rounded-full bg-black/65 border border-white/15 text-cyan-200 text-[10px] font-mono backdrop-blur-md">
                         {previewVideoSettings.width}×{previewVideoSettings.height}
                         {previewVideoSettings.frameRate ? ` @ ${Math.round(previewVideoSettings.frameRate)} fps` : ''}
+                      </div>
+                    )}
+                    {nativeStreamMeta?.captureBackend && (
+                      <div className="px-2 py-1 rounded-full bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 text-[10px] font-mono font-bold backdrop-blur-md">
+                        {nativeStreamMeta.captureBackend === 'wgc-d3d11' ? 'GPU WGC' : 'GDI'}
                       </div>
                     )}
                   </div>

@@ -37,6 +37,18 @@ pub struct NativeCaptureStartResult {
     pub width: u32,
     pub height: u32,
     pub audio_active: bool,
+    pub capture_backend: String,
+}
+
+pub(crate) fn compute_adaptive_jpeg_quality(encode_ms: u128, target_fps: u32) -> u32 {
+    let budget_ms = (1000u128 / (target_fps.clamp(5, 60) as u128)).max(16);
+    if encode_ms * 10 > budget_ms * 9 {
+        62
+    } else if encode_ms * 10 > budget_ms * 6 {
+        72
+    } else {
+        82
+    }
 }
 
 #[derive(serde::Deserialize, Clone, Debug)]
@@ -805,6 +817,59 @@ pub(crate) mod win_cap {
                 Ok((dst_w as u16, dst_h as u16, jpeg))
             }
         }
+
+        pub fn encode_bgra_slice_to_jpeg(
+            &mut self,
+            src_w: u32,
+            src_h: u32,
+            bgra: &[u8],
+            max_w: Option<u32>,
+            max_h: Option<u32>,
+            quality: u32,
+        ) -> Result<(u16, u16, Vec<u8>), String> {
+            let expected_len = (src_w as usize) * (src_h as usize) * 4;
+            if bgra.len() < expected_len || src_w < 2 || src_h < 2 {
+                return Err("Geçersiz BGRA kare boyutu".to_string());
+            }
+            let (dst_w, dst_h) = compute_scaled_capture_dims(src_w, src_h, max_w, max_h);
+            unsafe {
+                let same_dims = dst_w == src_w && dst_h == src_h;
+                if self.ensure_src(0, src_w, src_h).is_none()
+                    || (!same_dims && self.ensure_dst(0, dst_w, dst_h).is_none())
+                {
+                    return Err("BGRA DIB yüzeyi oluşturulamadı".to_string());
+                }
+
+                let src_surf = self.src_surface.as_ref().unwrap();
+                std::ptr::copy_nonoverlapping(bgra.as_ptr(), src_surf.bits, expected_len);
+
+                if same_dims {
+                    let jpeg = src_surf.encode_jpeg(quality)?;
+                    return Ok((dst_w as u16, dst_h as u16, jpeg));
+                }
+
+                let dst_surf = self.dst_surface.as_ref().unwrap();
+                SetStretchBltMode(dst_surf.hdc, HALFTONE);
+                let ok = StretchBlt(
+                    dst_surf.hdc,
+                    0,
+                    0,
+                    dst_w as i32,
+                    dst_h as i32,
+                    src_surf.hdc,
+                    0,
+                    0,
+                    src_w as i32,
+                    src_h as i32,
+                    SRCCOPY,
+                );
+                if ok == 0 {
+                    return Err("WGC ölçekleme başarısız".to_string());
+                }
+                let jpeg = dst_surf.encode_jpeg(quality)?;
+                Ok((dst_w as u16, dst_h as u16, jpeg))
+            }
+        }
     }
 
     pub fn data_url_from_jpeg(jpeg: &[u8]) -> String {
@@ -1348,50 +1413,125 @@ pub async fn start_native_capture(
             map.insert(session_id.clone(), Arc::clone(&session));
         }
 
+        let (backend_tx, backend_rx) = std::sync::mpsc::sync_channel::<String>(1);
+        let thread_source_type = source_type.clone();
+        let thread_stop = Arc::clone(&stop_flag);
+        let thread_fps = Arc::clone(&fps_atomic);
+        let thread_max_w = Arc::clone(&max_w_atomic);
+        let thread_max_h = Arc::clone(&max_h_atomic);
+        let thread_signal = Arc::clone(&frame_signal);
+
         std::thread::spawn(move || {
             let mut scratch = win_cap::ReusableCaptureScratch::new();
             let mut seq: u32 = 0;
 
-            while !stop_flag.load(Ordering::Relaxed) {
+            let mut wgc_opt = if thread_source_type == "window" {
+                hwnd.and_then(|h| crate::wgc_capture::WgcCapturer::for_window(h).ok())
+            } else {
+                crate::wgc_capture::WgcCapturer::for_monitor(mon_x, mon_y).ok()
+            };
+
+            let initial_backend = if wgc_opt.is_some() {
+                "wgc-d3d11".to_string()
+            } else {
+                "gdi-dwm".to_string()
+            };
+            let _ = backend_tx.send(initial_backend);
+
+            let mut wgc_warmup_empty: u32 = 0;
+            let mut wgc_consecutive_err: u32 = 0;
+            let mut adaptive_quality: u32 = 82;
+
+            while !thread_stop.load(Ordering::Relaxed) {
                 let tick_start = std::time::Instant::now();
-                let target_fps = fps_atomic.load(Ordering::Relaxed).clamp(5, 60);
-                let mw = max_w_atomic.load(Ordering::Relaxed);
-                let mh = max_h_atomic.load(Ordering::Relaxed);
+                let target_fps = thread_fps.load(Ordering::Relaxed).clamp(5, 60);
+                let mw = thread_max_w.load(Ordering::Relaxed);
+                let mh = thread_max_h.load(Ordering::Relaxed);
                 let opt_w = (mw > 0).then_some(mw);
                 let opt_h = (mh > 0).then_some(mh);
 
-                let frame_res = if source_type == "window" {
-                    match hwnd {
-                        Some(h) => scratch.capture_window(h, opt_w, opt_h, 82, true),
-                        None => Err("WINDOW_CLOSED".to_string()),
-                    }
-                } else {
-                    scratch.capture_monitor(mon_x, mon_y, mon_w, mon_h, opt_w, opt_h, 82, true)
-                };
+                let mut frame_res: Option<Result<(u16, u16, Vec<u8>), String>> = None;
 
-                match frame_res {
-                    Ok((w, h, jpg)) => {
-                        seq = seq.wrapping_add(1);
-                        let (lk, cv) = &*frame_signal;
-                        if let Ok(mut st) = lk.lock() {
-                            st.seq = seq;
-                            st.width = w;
-                            st.height = h;
-                            st.jpeg = jpg;
-                            cv.notify_all();
+                if let Some(ref mut wgc) = wgc_opt {
+                    match wgc.capture_next_bgra() {
+                        Ok(Some((bw, bh, bgra))) => {
+                            wgc_warmup_empty = 0;
+                            wgc_consecutive_err = 0;
+                            frame_res = Some(scratch.encode_bgra_slice_to_jpeg(
+                                bw,
+                                bh,
+                                &bgra,
+                                opt_w,
+                                opt_h,
+                                adaptive_quality,
+                            ));
+                        }
+                        Ok(None) => {
+                            if seq == 0 {
+                                wgc_warmup_empty += 1;
+                                if wgc_warmup_empty > 15 {
+                                    wgc_opt = None;
+                                }
+                            }
+                        }
+                        Err(_) => {
+                            wgc_consecutive_err += 1;
+                            if wgc_consecutive_err > 20 {
+                                wgc_opt = None;
+                            }
                         }
                     }
-                    Err(ref code) if code == "WINDOW_CLOSED" => {
-                        let (lk, cv) = &*frame_signal;
-                        if let Ok(mut st) = lk.lock() {
-                            st.ended = true;
-                            cv.notify_all();
+                }
+
+                if wgc_opt.is_none() && frame_res.is_none() {
+                    frame_res = Some(if thread_source_type == "window" {
+                        match hwnd {
+                            Some(h) => scratch.capture_window(h, opt_w, opt_h, adaptive_quality, true),
+                            None => Err("WINDOW_CLOSED".to_string()),
                         }
-                        stop_flag.store(true, Ordering::Relaxed);
-                        break;
-                    }
-                    Err(_) => {
-                        // Minimized or transient failure: hold last frame without closing stream
+                    } else {
+                        scratch.capture_monitor(
+                            mon_x,
+                            mon_y,
+                            mon_w,
+                            mon_h,
+                            opt_w,
+                            opt_h,
+                            adaptive_quality,
+                            true,
+                        )
+                    });
+                }
+
+                if let Some(res) = frame_res {
+                    match res {
+                        Ok((w, h, jpg)) => {
+                            seq = seq.wrapping_add(1);
+                            let (lk, cv) = &*thread_signal;
+                            if let Ok(mut st) = lk.lock() {
+                                st.seq = seq;
+                                st.width = w;
+                                st.height = h;
+                                st.jpeg = jpg;
+                                cv.notify_all();
+                            }
+                            adaptive_quality = compute_adaptive_jpeg_quality(
+                                tick_start.elapsed().as_millis(),
+                                target_fps,
+                            );
+                        }
+                        Err(ref code) if code == "WINDOW_CLOSED" => {
+                            let (lk, cv) = &*thread_signal;
+                            if let Ok(mut st) = lk.lock() {
+                                st.ended = true;
+                                cv.notify_all();
+                            }
+                            thread_stop.store(true, Ordering::Relaxed);
+                            break;
+                        }
+                        Err(_) => {
+                            // Minimized or transient failure: hold last frame without closing stream
+                        }
                     }
                 }
 
@@ -1402,18 +1542,23 @@ pub async fn start_native_capture(
                 }
             }
 
-            let (lk, cv) = &*frame_signal;
+            let (lk, cv) = &*thread_signal;
             if let Ok(mut st) = lk.lock() {
                 st.ended = true;
                 cv.notify_all();
             }
         });
 
+        let capture_backend = backend_rx
+            .recv_timeout(std::time::Duration::from_millis(800))
+            .unwrap_or_else(|_| "gdi-dwm".to_string());
+
         Ok(NativeCaptureStartResult {
             session_id,
             width: resolved_w,
             height: resolved_h,
             audio_active,
+            capture_backend,
         })
     }
 
@@ -1566,6 +1711,16 @@ mod screen_capture_tests {
         assert_eq!(u16::from_le_bytes([pkt[4], pkt[5]]), 1280);
         assert_eq!(u16::from_le_bytes([pkt[6], pkt[7]]), 720);
         assert_eq!(&pkt[8..], &[0xFF, 0xD8, 0xFF, 0xE0]);
+    }
+
+    #[test]
+    fn computes_adaptive_jpeg_quality_for_frame_budget() {
+        use super::compute_adaptive_jpeg_quality;
+        assert_eq!(compute_adaptive_jpeg_quality(5, 60), 82);
+        assert_eq!(compute_adaptive_jpeg_quality(12, 60), 72);
+        assert_eq!(compute_adaptive_jpeg_quality(20, 60), 62);
+        assert_eq!(compute_adaptive_jpeg_quality(15, 30), 82);
+        assert_eq!(compute_adaptive_jpeg_quality(25, 30), 72);
     }
 
     #[cfg(target_os = "windows")]

@@ -54,6 +54,7 @@ interface NativeCaptureStartResult {
   width: number;
   height: number;
   audio_active: boolean;
+  capture_backend?: string;
 }
 
 export interface NativeDesktopCaptureOptions {
@@ -69,6 +70,7 @@ interface StreamControlHandle {
   sourceKey: string;
   audioEnabled: boolean;
   appAudioOnly: boolean;
+  captureBackend: string;
   stopAll: () => void;
   updateVideo: (opts: { maxWidth?: number; maxHeight?: number; fps: number }) => Promise<void>;
 }
@@ -453,6 +455,7 @@ export async function startNativeDesktopStream(
     sourceKey: getSelectedSourceKey(source),
     audioEnabled: opts.audioEnabled,
     appAudioOnly: opts.appAudioOnly,
+    captureBackend: started.capture_backend || 'gdi-dwm',
     stopAll: () => stopAll(false),
     updateVideo: async ({ maxWidth, maxHeight, fps }) => {
       currentFps = Math.max(5, Math.min(60, Math.round(fps || 30)));

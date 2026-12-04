@@ -69,7 +69,12 @@ import {
 import { IceRecoveryController } from '../utils/webrtcIceRecovery';
 import { useRemoteAudioEqNormalizer, type UserAudioEq } from '../hooks/useRemoteAudioEqNormalizer';
 export type { UserAudioEq };
-import { NOISE_DSP_PROFILE_CONFIGS, normalizeNoiseDspProfile, type NoiseDspProfile } from '../utils/noiseDspProfiles';
+import {
+  NOISE_DSP_PROFILE_CONFIGS,
+  loadRnnoiseWasmBinary,
+  normalizeNoiseDspProfile,
+  type NoiseDspProfile,
+} from '../utils/noiseDspProfiles';
 import {
   deriveVoiceE2eeKey,
   computeVoiceE2eeFingerprint,
@@ -723,6 +728,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
   const noiseWorkletNodeRef = useRef<AudioWorkletNode | null>(null);
   const noiseWorkletLoadedCtxRef = useRef<WeakSet<AudioContext>>(new WeakSet());
+  const rnnoiseWorkletLoadedCtxRef = useRef<WeakSet<AudioContext>>(new WeakSet());
+  const activeNoiseProfileRef = useRef<NoiseDspProfile>(noiseProfile);
   const [lowLatencyAudio, setLowLatencyAudioState] = useState<boolean>(() => {
     const val = typeof window !== 'undefined' ? localStorage.getItem('dsp_lowLatencyAudio') : null;
     return val !== null ? val === 'true' : true;
@@ -1911,51 +1918,86 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             source.connect(highPass);
             lastStage = highPass;
             if (aiNoiseSuppression && ctx.audioWorklet) {
-              try {
-                if (!noiseWorkletLoadedCtxRef.current.has(ctx)) {
-                  await ctx.audioWorklet.addModule('/noise-suppressor-worklet.js');
-                  noiseWorkletLoadedCtxRef.current.add(ctx);
-                }
-                const workletNode = new AudioWorkletNode(ctx, 'spectral-noise-suppressor');
-                const profileCfg = NOISE_DSP_PROFILE_CONFIGS[noiseProfile];
-                workletNode.port.postMessage({
-                  enabled: true,
-                  profile: noiseProfile,
-                  aggressiveness: noiseAggressiveness,
-                  minGainFloor: profileCfg.minGainFloor,
-                  speechBias: profileCfg.speechBias,
-                  hangoverFrames: profileCfg.hangoverFrames,
-                  highBandBoost: profileCfg.highBandBoost,
-                  voiceGateDb,
-                });
-                workletNode.port.onmessage = (ev) => {
-                  const msg = ev?.data;
-                  if (msg && msg.type === 'level') {
-                    const bands = msg.bandSuppression;
-                    setLiveAudioTelemetry({
-                      db: Number(msg.db) || -90,
-                      noiseFloorDb: Number(msg.noiseFloorDb) || -60,
-                      gateOpen: Boolean(msg.gateOpen),
-                      gainReductionDb: Number(msg.gainReductionDb) || 0,
-                      bandSuppression:
-                        bands &&
-                        typeof bands.low === 'number' &&
-                        typeof bands.mid === 'number' &&
-                        typeof bands.high === 'number'
-                          ? {
-                              low: Number(bands.low) || 0,
-                              mid: Number(bands.mid) || 0,
-                              high: Number(bands.high) || 0,
-                            }
-                          : undefined,
-                    });
+              let attachedRnnoise = false;
+              const activeProfileNow = activeNoiseProfileRef.current;
+              if (activeProfileNow === 'rnnoise_ai') {
+                try {
+                  if (!rnnoiseWorkletLoadedCtxRef.current.has(ctx)) {
+                    await ctx.audioWorklet.addModule('/rnnoise-worklet.js');
+                    rnnoiseWorkletLoadedCtxRef.current.add(ctx);
                   }
-                };
-                noiseWorkletNodeRef.current = workletNode;
-                lastStage.connect(workletNode);
-                lastStage = workletNode;
-              } catch (workletErr) {
-                console.warn('Spectral Noise Suppressor Worklet yüklenemedi, standart DSP ile devam ediliyor:', workletErr);
+                  const wasmBytes = (await loadRnnoiseWasmBinary()).slice(0);
+                  const rnNode = new AudioWorkletNode(ctx, 'rnnoise-noise-suppressor');
+                  rnNode.port.postMessage({ type: 'wasm', wasmBinary: wasmBytes }, [wasmBytes]);
+                  rnNode.port.onmessage = (ev) => {
+                    const msg = ev?.data;
+                    if (msg && msg.type === 'telemetry') {
+                      setLiveAudioTelemetry({
+                        db: Number(msg.outputDb) || -72,
+                        noiseFloorDb: -60,
+                        gateOpen: Boolean(msg.vadSpeech),
+                        gainReductionDb: Number(msg.noiseReductionDb) || 0,
+                      });
+                    }
+                  };
+                  noiseWorkletNodeRef.current = rnNode;
+                  lastStage.connect(rnNode);
+                  lastStage = rnNode;
+                  attachedRnnoise = true;
+                } catch (rnErr) {
+                  console.warn('RNNoise WASM Worklet yüklenemedi, spektral DSP yedeğine geçiliyor:', rnErr);
+                }
+              }
+
+              if (!attachedRnnoise) {
+                try {
+                  if (!noiseWorkletLoadedCtxRef.current.has(ctx)) {
+                    await ctx.audioWorklet.addModule('/noise-suppressor-worklet.js');
+                    noiseWorkletLoadedCtxRef.current.add(ctx);
+                  }
+                  const workletNode = new AudioWorkletNode(ctx, 'spectral-noise-suppressor');
+                  const fallbackProfile: NoiseDspProfile =
+                    activeProfileNow === 'rnnoise_ai' ? 'voice_isolation' : activeProfileNow;
+                  const profileCfg = NOISE_DSP_PROFILE_CONFIGS[fallbackProfile];
+                  workletNode.port.postMessage({
+                    enabled: true,
+                    profile: fallbackProfile,
+                    aggressiveness: noiseAggressiveness,
+                    minGainFloor: profileCfg.minGainFloor,
+                    speechBias: profileCfg.speechBias,
+                    hangoverFrames: profileCfg.hangoverFrames,
+                    highBandBoost: profileCfg.highBandBoost,
+                    voiceGateDb,
+                  });
+                  workletNode.port.onmessage = (ev) => {
+                    const msg = ev?.data;
+                    if (msg && msg.type === 'level') {
+                      const bands = msg.bandSuppression;
+                      setLiveAudioTelemetry({
+                        db: Number(msg.db) || -90,
+                        noiseFloorDb: Number(msg.noiseFloorDb) || -60,
+                        gateOpen: Boolean(msg.gateOpen),
+                        gainReductionDb: Number(msg.gainReductionDb) || 0,
+                        bandSuppression:
+                          bands &&
+                          typeof bands.low === 'number' &&
+                          typeof bands.mid === 'number' &&
+                          typeof bands.high === 'number'
+                            ? {
+                                low: Number(bands.low) || 0,
+                                mid: Number(bands.mid) || 0,
+                                high: Number(bands.high) || 0,
+                              }
+                            : undefined,
+                      });
+                    }
+                  };
+                  noiseWorkletNodeRef.current = workletNode;
+                  lastStage.connect(workletNode);
+                  lastStage = workletNode;
+                } catch (workletErr) {
+                  console.warn('Spectral Noise Suppressor Worklet yüklenemedi, standart DSP ile devam ediliyor:', workletErr);
+                }
               }
             }
             lastStage.connect(compressor);
@@ -2166,6 +2208,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const setNoiseProfile = useCallback((nextProfile: NoiseDspProfile) => {
     const normalized = normalizeNoiseDspProfile(nextProfile);
+    const wasRnnoise = activeNoiseProfileRef.current === 'rnnoise_ai';
+    const isRnnoise = normalized === 'rnnoise_ai';
+    activeNoiseProfileRef.current = normalized;
+
     const cfg = NOISE_DSP_PROFILE_CONFIGS[normalized];
     setNoiseProfileState(normalized);
     setNoiseAggressivenessState(cfg.aggressiveness);
@@ -2173,6 +2219,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       localStorage.setItem('dc_noise_profile', normalized);
       localStorage.setItem('dc_noise_agg', String(cfg.aggressiveness));
     } catch {}
+    if (wasRnnoise !== isRnnoise && localStreamRef.current) {
+      void getLocalAudioStream(true);
+      return;
+    }
     try {
       noiseWorkletNodeRef.current?.port.postMessage({
         profile: normalized,

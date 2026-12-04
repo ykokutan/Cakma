@@ -1,4 +1,10 @@
-export type NoiseDspProfile = 'studio' | 'balanced' | 'aggressive' | 'keyboard_guard' | 'voice_isolation';
+export type NoiseDspProfile =
+  | 'rnnoise_ai'
+  | 'studio'
+  | 'balanced'
+  | 'aggressive'
+  | 'keyboard_guard'
+  | 'voice_isolation';
 
 export interface NoiseDspProfileConfig {
   id: NoiseDspProfile;
@@ -12,6 +18,16 @@ export interface NoiseDspProfileConfig {
 }
 
 export const NOISE_DSP_PROFILE_CONFIGS: Record<NoiseDspProfile, NoiseDspProfileConfig> = {
+  rnnoise_ai: {
+    id: 'rnnoise_ai',
+    label: 'RNNoise AI (Sinir Ağı)',
+    description: '48 kHz gerçek zamanlı RNNoise WASM sinir ağıyla ortam gürültüsünü sesten ayrıştırır.',
+    aggressiveness: 0.9,
+    minGainFloor: 0.05,
+    speechBias: 1.5,
+    hangoverFrames: 42,
+    highBandBoost: 1.2,
+  },
   studio: {
     id: 'studio',
     label: 'Stüdyo',
@@ -66,6 +82,7 @@ export const NOISE_DSP_PROFILE_CONFIGS: Record<NoiseDspProfile, NoiseDspProfileC
 
 export function normalizeNoiseDspProfile(raw?: string | null): NoiseDspProfile {
   if (
+    raw === 'rnnoise_ai' ||
     raw === 'studio' ||
     raw === 'balanced' ||
     raw === 'aggressive' ||
@@ -75,4 +92,20 @@ export function normalizeNoiseDspProfile(raw?: string | null): NoiseDspProfile {
     return raw;
   }
   return 'balanced';
+}
+
+let rnnoiseWasmCachePromise: Promise<ArrayBuffer> | null = null;
+
+/** Fetches & caches `/rnnoise/rnnoise.wasm` once for the RNNoise AudioWorklet processor. */
+export function loadRnnoiseWasmBinary(): Promise<ArrayBuffer> {
+  if (!rnnoiseWasmCachePromise) {
+    rnnoiseWasmCachePromise = fetch('/rnnoise/rnnoise.wasm').then((res) => {
+      if (!res.ok) {
+        rnnoiseWasmCachePromise = null;
+        throw new Error(`rnnoise.wasm HTTP ${res.status}`);
+      }
+      return res.arrayBuffer();
+    });
+  }
+  return rnnoiseWasmCachePromise;
 }
