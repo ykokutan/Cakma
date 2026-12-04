@@ -56,6 +56,7 @@ import {
   pruneEmptyTempVoiceRooms,
   updateTempVoiceRoomByOwner,
 } from './features/tempVoiceManager.js';
+import { handleVoiceChannelDeparture } from './features/voicePresenceHandlers.js';
 import { registerDedicatedAndMasterRoutes } from './features/dedicatedRoutes.js';
 import { registerTranslateRoute } from './features/translateRoute.js';
 import { registerSummaryRoutes } from './features/summaryRoutes.js';
@@ -3649,30 +3650,30 @@ io.on('connection', (socket: Socket) => {
     const user = activeUsers.get(socket.id);
     if (!user || !user.currentVoiceChannelId) return;
 
-    const oldChannelId = user.currentVoiceChannelId;
-    socket.leave(oldChannelId);
-    user.currentVoiceChannelId = undefined;
-    user.isSpeaking = false;
-    user.isScreenSharing = false;
-    voiceStreamMetadataStore.clearUser(socket.id, io);
-    voiceStreamMetadataStore.clearByUsernameInChannel(oldChannelId, user.username, io);
-
-    socket.to(oldChannelId).emit('user_left_voice', {
-      userId: socket.id,
-      channelId: oldChannelId
+    handleVoiceChannelDeparture({
+      socket,
+      io,
+      user,
+      servers,
+      voiceStreamMetadataStore,
+      handleUserLeaveStage,
+      emitToServerMembers,
+      saveServers,
+      cleanupTemporaryChannels,
+      leaveSocketRoom: true,
+      emitVoiceStateUpdate: (oldChannelId, departedUser) => {
+        emitToVoiceChannelAudience(oldChannelId, departedUser, 'voice_state_update', {
+          userId: socket.id,
+          channelId: null,
+          isMuted: departedUser.isMuted,
+          isDeafened: departedUser.isDeafened,
+        });
+      },
+      onAuditAndLocation: (_oldChannelId, departedUser) => {
+        addAuditLog('SESTEN_AYRILDI', `${departedUser.username} ses kanalindan ayrildi`, 'voice');
+        updateUserConnectionLocation(socket.id, undefined, '#genel-sohbet');
+      },
     });
-
-    emitToVoiceChannelAudience(oldChannelId, user, 'voice_state_update', {
-      userId: socket.id,
-      channelId: null,
-      isMuted: user.isMuted,
-      isDeafened: user.isDeafened
-    });
-
-    addAuditLog('SESTEN_AYRILDI', `${user.username} ses kanalindan ayrildi`, 'voice');
-    updateUserConnectionLocation(socket.id, undefined, '#genel-sohbet');
-    handleUserLeaveStage(servers, user.username, oldChannelId, emitToServerMembers, saveServers);
-    cleanupTemporaryChannels();
   });
 
   // Dynamic Temp Voice Room Owner Controls
@@ -4250,12 +4251,19 @@ io.on('connection', (socket: Socket) => {
     recordUserDisconnection(socket.id);
     if (user) {
       if (user.currentVoiceChannelId) {
-        const departedChannelId = user.currentVoiceChannelId;
-        socket.to(departedChannelId).emit('user_left_voice', {
-          userId: socket.id,
-          channelId: departedChannelId
+        handleVoiceChannelDeparture({
+          socket,
+          io,
+          user,
+          servers,
+          voiceStreamMetadataStore,
+          handleUserLeaveStage,
+          emitToServerMembers,
+          saveServers,
+          cleanupTemporaryChannels,
+          leaveSocketRoom: false,
+          deferTempCleanup: true,
         });
-        handleUserLeaveStage(servers, user.username, departedChannelId, emitToServerMembers, saveServers);
       }
       activeUsers.delete(socket.id);
       emitToRelevantUsers(user, 'user_disconnected', socket.id);

@@ -15,11 +15,26 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v2.0.0 - Latest */}
+        {/* v2.1.0 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v2.0.0 — Büyük Mimari, GPU Yayın &amp; Yapay Zekâ Ses Güncellemesi</span>
+            <span className="text-xs font-bold text-emerald-300">v2.1.0 — WebCodecs RAW Yayın, Watchdog Bakım, Çevrimdışı Önbellek &amp; Topluluk Otomasyonu</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">WebCodecs RAW1 Kare Hattı:</span> Destekleyen sistemlerde <code className="text-emerald-200">RAW1</code> piksel paketleri doğrudan <code className="text-emerald-200">MediaStreamTrackGenerator</code> <code className="text-emerald-200">VideoFrame</code> hattına aktarılarak JPEG sıkıştırma gecikmesi azaltıldı (<code className="text-emerald-200">WebCodecs RAW</code> rozeti).</li>
+            <li><span className="text-white font-semibold">Parçalı Sürdürülebilir Yükleme &amp; S3/R2 Env Desteği:</span> 4 MB üstü dosyalar 1 MB parçalar halinde 3 yeniden deneme ile <code className="text-emerald-200">/api/upload/chunked/*</code> üzerinden yüklenir; sunucu <code className="text-emerald-200">S3_*</code> ortam değişkenleriyle harici nesne depolamaya otomatik aktarabilir.</li>
+            <li><span className="text-white font-semibold">Yönetici Watchdog Paneli &amp; SQLite VACUUM INTO Yedeği:</span> Yönetici konsoluna canlı WAL boyutu, ilişkisel indeks sayıları, event-loop gecikmesi, tek tıkla WAL Checkpoint, hayalet ses kanalı temizliği ve tutarlı <code className="text-emerald-200">.sqlite</code> anlık yedek indirme eklendi.</li>
+            <li><span className="text-white font-semibold">Dinamik Geçici Ses Odaları &amp; Davet Atıflı Hoş Geldin:</span> Geçici oda sahipleri için <code className="text-emerald-200">Odamı Düzenle</code> (ad, kullanıcı sınırı, şifre), hoş geldin mesajlarında <code className="text-emerald-200">{'{inviter}'}</code> yer tutucusu ve canlı ses altyazılarından tek tıkla Toplantı Notlarına (<code className="text-emerald-200">.md</code>) aktarım eklendi.</li>
+            <li><span className="text-white font-semibold">Çevrimdışı IndexedDB Önbellek &amp; Android CallStyle Bildirimler:</span> Son ziyaret edilen kanallar çevrimdışı açılışta anında yüklenir; Android&apos;de doğrudan arama Kabul Et/Reddet aksiyonlu tam ekran <code className="text-emerald-200">CallStyle</code> çağrı bildirimi eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v2.0.0 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v2.0.0 — Büyük Mimari, GPU Yayın &amp; Yapay Zekâ Ses Güncellemesi</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 font-medium">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Hibrit GPU Ekran Yakalama (WGC + D3D11):</span> Windows masaüstü yayınlarında <code className="text-emerald-200">Windows.Graphics.Capture</code> + Direct3D11 donanım hızlandırmalı yakalama, kare bütçesine göre adaptif JPEG kalite ve otomatik GDI yedeği (<code className="text-emerald-200">GPU WGC / GDI</code>) eklendi.</li>

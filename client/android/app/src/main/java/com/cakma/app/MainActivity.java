@@ -367,9 +367,9 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
         public String getAppVersion() {
             try {
                 PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-                return info != null && info.versionName != null ? info.versionName : "1.8.2";
+                return info != null && info.versionName != null ? info.versionName : "2.1.0";
             } catch (Throwable ignored) {
-                return "1.9.2";
+                return "2.1.0";
             }
         }
 

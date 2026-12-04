@@ -68,6 +68,7 @@ import { useOfflineMessageQueue } from './hooks/useOfflineMessageQueue';
 import { useAudioDspPipeline } from './hooks/useAudioDspPipeline';
 import { useDirectCallState } from './hooks/useDirectCallState';
 import { useSocialAndFriendsState } from './hooks/useSocialAndFriendsState';
+import { useVoiceChannelLifecycle } from './hooks/useVoiceChannelLifecycle';
 import { useDesktopTrayAndShortcuts } from '../hooks/useDesktopTrayAndShortcuts';
 import { useServerGovernanceAndStage } from '../hooks/useServerGovernanceAndStage';
 import {
@@ -571,11 +572,28 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     onlineUsersRef.current = onlineUsers;
   }, [onlineUsers]);
-  const [connectedVoiceChannelId, setConnectedVoiceChannelId] = useState<string | null>(null);
-  const connectedVoiceChannelIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    connectedVoiceChannelIdRef.current = connectedVoiceChannelId;
-  }, [connectedVoiceChannelId]);
+  const {
+    connectedVoiceChannelId,
+    setConnectedVoiceChannelId,
+    connectedVoiceChannelIdRef,
+    isMuted,
+    setIsMuted,
+    isDeafened,
+    setIsDeafened,
+    isSpeaking,
+    setIsSpeaking,
+    isScreenSharing,
+    setIsScreenSharing,
+    screenStream,
+    setScreenStream,
+    remoteScreenStreams,
+    setRemoteScreenStreams,
+    remoteCameraStreams,
+    setRemoteCameraStreams,
+    localDirectCameraStream,
+    setLocalDirectCameraStream,
+    resetVoiceMediaState,
+  } = useVoiceChannelLifecycle();
   const [voicePullInvite, setVoicePullInvite] = useState<{
     requestId: string;
     fromUserId: string;
@@ -622,15 +640,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     volume: 0.5
   });
 
-  // Audio & Video Screen Controls
-  const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [isDeafened, setIsDeafened] = useState<boolean>(false);
-  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
-  const [isScreenSharing, setIsScreenSharing] = useState<boolean>(false);
-  const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
-  const [remoteScreenStreams, setRemoteScreenStreams] = useState<Map<string, MediaStream>>(new Map());
-  const [remoteCameraStreams, setRemoteCameraStreams] = useState<Map<string, MediaStream>>(new Map());
-  const [localDirectCameraStream, setLocalDirectCameraStream] = useState<MediaStream | null>(null);
   const [inputMode, setInputModeState] = useState<'vad' | 'ptt'>(() => {
     return (typeof window !== 'undefined' && (localStorage.getItem('dsp_inputMode') as 'vad' | 'ptt')) || 'vad';
   });
@@ -2360,10 +2369,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       screenStreamRef.current.getTracks().forEach(track => track.stop());
       screenStreamRef.current = null;
     }
-    setScreenStream(null);
-    setIsScreenSharing(false);
-    setRemoteScreenStreams(new Map());
-    setRemoteCameraStreams(new Map());
+    resetVoiceMediaState();
     setLocalDirectCameraStream(null);
 
     if (micTestAudioRef.current) {
