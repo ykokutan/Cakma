@@ -510,6 +510,7 @@ interface VoiceRoomAreaProps {
 
 export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav }) => {
   const {
+    socket,
     activeChannel,
     activeServer,
     connectedVoiceChannelId,
@@ -626,6 +627,10 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
   const [isSpatialAudioOpen, setIsSpatialAudioOpen] = useState(false);
   const [isSpatialRadarOpen, setIsSpatialRadarOpen] = useState(false);
   const [isMeetingNotesOpen, setIsMeetingNotesOpen] = useState(false);
+  const [isTempRoomEditOpen, setIsTempRoomEditOpen] = useState(false);
+  const [tempRoomNameInput, setTempRoomNameInput] = useState('');
+  const [tempRoomLimitInput, setTempRoomLimitInput] = useState(0);
+  const [tempRoomPassInput, setTempRoomPassInput] = useState('');
   const [isVoiceFxOpen, setIsVoiceFxOpen] = useState(false);
   const [isGoLiveOpen, setIsGoLiveOpen] = useState(false);
   const [isMiniGamesOpen, setIsMiniGamesOpen] = useState(false);
@@ -1164,6 +1169,86 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
               <span>Toplantı Notu</span>
             </button>
           )}
+
+          {isConnected &&
+            activeChannel.isTemporary &&
+            activeServer &&
+            (activeChannel.createdByUserId === currentUser?.id ||
+              (activeChannel.tempOwnerUsername &&
+                activeChannel.tempOwnerUsername.toLowerCase() === currentUser?.username?.toLowerCase()) ||
+              currentUser?.role === 'admin') && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTempRoomNameInput(activeChannel.name);
+                    setTempRoomLimitInput(activeChannel.userLimit || 0);
+                    setTempRoomPassInput(activeChannel.password || '');
+                    setIsTempRoomEditOpen((v) => !v);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 text-xs font-medium transition shrink-0"
+                  title="Geçici Odanın Adını, Kişi Limitini veya Şifresini Düzenle"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Odamı Düzenle</span>
+                </button>
+                {isTempRoomEditOpen && (
+                  <div className="absolute right-0 top-9 z-50 w-64 rounded-2xl border border-white/15 bg-[#121622]/95 p-3 shadow-2xl space-y-2.5 text-xs text-white">
+                    <div className="font-bold text-emerald-300">Geçici Oda Ayarları</div>
+                    <input
+                      type="text"
+                      value={tempRoomNameInput}
+                      onChange={(e) => setTempRoomNameInput(e.target.value)}
+                      placeholder="Oda adı..."
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10 text-xs text-white outline-none focus:border-emerald-400"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-white/65">Kişi Limiti (0=Sınırsız)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={99}
+                        value={tempRoomLimitInput}
+                        onChange={(e) => setTempRoomLimitInput(Math.max(0, Math.min(99, Number(e.target.value) || 0)))}
+                        className="w-16 px-2 py-1 rounded-lg bg-black/40 border border-white/10 text-xs text-center font-mono"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={tempRoomPassInput}
+                      onChange={(e) => setTempRoomPassInput(e.target.value)}
+                      placeholder="Şifre (boş = şifresiz)"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10 text-xs text-white outline-none focus:border-emerald-400"
+                    />
+                    <div className="flex justify-end gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsTempRoomEditOpen(false)}
+                        className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px]"
+                      >
+                        İptal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          socket?.emit('update_temp_voice_room', {
+                            serverId: activeServer.id,
+                            channelId: activeChannel.id,
+                            name: tempRoomNameInput,
+                            userLimit: tempRoomLimitInput,
+                            password: tempRoomPassInput,
+                          });
+                          setIsTempRoomEditOpen(false);
+                        }}
+                        className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-[11px]"
+                      >
+                        Kaydet
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
           {hasAnyScreenShare && (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-500/15 text-red-400 border border-red-500/30 text-[11px] font-medium">

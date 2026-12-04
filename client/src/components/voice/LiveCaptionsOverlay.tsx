@@ -4,6 +4,7 @@ import { downloadTextFile } from '../../utils/chatExportAndFilters';
 import { formatDigestAsMarkdown, summarizeConversationLocally } from '../../utils/clientSummarizer';
 import { appToast } from '../../utils/appDialogs';
 import { t } from '../../utils/i18n';
+import { pushLiveCaptionEntry } from '../../utils/liveCaptionBus';
 import {
   type CaptionLangCode,
   type CaptionSourceType,
@@ -221,6 +222,7 @@ export const LiveCaptionsOverlay: React.FC<LiveCaptionsOverlayProps> = ({
       const oldest = seenIdsRef.current.values().next().value;
       if (oldest !== undefined) seenIdsRef.current.delete(oldest);
     }
+    pushLiveCaptionEntry(channelIdRef.current || 'global', entry);
     setCaptions((prev) => [...prev.slice(-(MAX_CAPTIONS - 1)), entry]);
   };
 

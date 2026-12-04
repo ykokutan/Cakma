@@ -709,6 +709,7 @@ export interface Channel {
   isTemporary?: boolean;
   isTempCreatorChannel?: boolean;
   createdByUserId?: string;
+  tempOwnerUsername?: string;
   isLocked?: boolean;
   password?: string;
   topic?: string;

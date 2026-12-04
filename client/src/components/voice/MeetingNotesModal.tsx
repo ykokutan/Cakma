@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FileText, Mic, Square, Send, Sparkles, X, ShieldAlert, Loader2 } from 'lucide-react';
+import { FileText, Mic, Square, Send, Sparkles, X, ShieldAlert, Loader2, Captions, Download } from 'lucide-react';
 import { useSocket } from '../../context/SocketContext';
 import { transcribeVoiceNoteUrl } from '../../utils/voiceNoteTranscriber';
+import { getLiveCaptionCount, getLiveCaptionTranscript } from '../../utils/liveCaptionBus';
+import { downloadTextFile } from '../../utils/chatExportAndFilters';
 import { authFetch } from '../../utils/authFetch';
 import { appToast } from '../../utils/appDialogs';
 import type { User } from '../../types';
@@ -295,17 +297,34 @@ export const MeetingNotesModal: React.FC<MeetingNotesModalProps> = ({
         )}
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-[11px] text-white/55">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/55">
             <span>Döküm Metni</span>
-            <button
-              type="button"
-              disabled={!transcript.trim() || status === 'summarizing'}
-              onClick={() => void generateNotesFromTranscript(transcript)}
-              className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 disabled:opacity-40 font-semibold"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>Metinden Not Üret</span>
-            </button>
+            <div className="flex items-center gap-3">
+              {getLiveCaptionCount(channelId) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const imported = getLiveCaptionTranscript(channelId);
+                    if (!imported) return;
+                    setTranscript((prev) => (prev.trim() ? `${prev.trim()}\n${imported}` : imported));
+                    appToast(`${getLiveCaptionCount(channelId)} canlı altyazı satırı döküme aktarıldı.`, 'info');
+                  }}
+                  className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 font-semibold"
+                >
+                  <Captions className="w-3 h-3" />
+                  <span>Canlı Altyazıları Aktar ({getLiveCaptionCount(channelId)})</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!transcript.trim() || status === 'summarizing'}
+                onClick={() => void generateNotesFromTranscript(transcript)}
+                className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 disabled:opacity-40 font-semibold"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Metinden Not Üret</span>
+              </button>
+            </div>
           </div>
           <textarea
             rows={3}
@@ -330,7 +349,20 @@ export const MeetingNotesModal: React.FC<MeetingNotesModalProps> = ({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-1">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            disabled={!(markdown || transcript).trim()}
+            onClick={() => {
+              const out = (markdown || transcript).trim();
+              if (!out) return;
+              downloadTextFile(`toplanti-${channelName || 'oda'}.md`, out, 'text/markdown;charset=utf-8');
+            }}
+            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-300" />
+            <span>Markdown İndir</span>
+          </button>
           <button
             type="button"
             onClick={() => {

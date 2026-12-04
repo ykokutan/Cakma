@@ -51,6 +51,11 @@ import { generateVapidKeyPair, sendWebPush, type VapidKeys } from './utils/webPu
 import { registerCloudSyncAndEvents } from './features/cloudSyncAndEvents.js';
 import { registerHealthAndPushRoutes, pruneGifCache, clearGifCache } from './features/healthAndPushRoutes.js';
 import { ServerHealthWatchdog } from './features/healthWatchdog.js';
+import {
+  createTempVoiceRoomForUser,
+  pruneEmptyTempVoiceRooms,
+  updateTempVoiceRoomByOwner,
+} from './features/tempVoiceManager.js';
 import { registerDedicatedAndMasterRoutes } from './features/dedicatedRoutes.js';
 import { registerTranslateRoute } from './features/translateRoute.js';
 import { registerSummaryRoutes } from './features/summaryRoutes.js';
@@ -877,7 +882,7 @@ function syncUserMembershipProfiles(user: User) {
   }
 }
 
-function addUserToServer(user: User, srv: Server): boolean {
+function addUserToServer(user: User, srv: Server, invitedBy?: string): boolean {
   if (!srv.members) srv.members = [];
   if (!srv.roles) srv.roles = getDefaultRoles();
   if (isUserMemberOfServer(user, srv)) {
@@ -901,8 +906,13 @@ function addUserToServer(user: User, srv: Server): boolean {
     const targetChannel = srv.channels.find((c) => c.id === srv.welcomeChannelId);
     if (targetChannel) {
       const welcomeText = srv.welcomeMessage
-        ? srv.welcomeMessage.replace(/{user}/g, user.username).replace(/{server}/g, srv.name)
-        : `🎉 **${user.username}** sunucumuza katıldı! Hoş geldin! 🚀`;
+        ? srv.welcomeMessage
+            .replace(/{user}/g, user.username)
+            .replace(/{server}/g, srv.name)
+            .replace(/{inviter}/g, invitedBy || '')
+        : invitedBy
+          ? `🎉 **${user.username}** sunucumuza katıldı! (Davet eden: **${invitedBy}**) Hoş geldin! 🚀`
+          : `🎉 **${user.username}** sunucumuza katıldı! Hoş geldin! 🚀`;
 
       const welcomeMsg: Message = {
         id: `msg-welcome-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -2237,22 +2247,11 @@ const pendingVoicePullInvites = new Map<
 >();
 
 function cleanupTemporaryChannels() {
-  let changed = false;
-  for (const server of servers) {
-    const toRemove: string[] = [];
-    for (const channel of server.channels) {
-      if (channel.isTemporary) {
-        const usersInCh = Array.from(activeUsers.values()).filter(u => u.currentVoiceChannelId === channel.id);
-        if (usersInCh.length === 0) {
-          toRemove.push(channel.id);
-        }
-      }
-    }
-    if (toRemove.length > 0) {
-      server.channels = server.channels.filter(c => !toRemove.includes(c.id));
-      changed = true;
-    }
+  const occupiedChannelIds = new Set<string>();
+  for (const u of activeUsers.values()) {
+    if (u.currentVoiceChannelId) occupiedChannelIds.add(u.currentVoiceChannelId);
   }
+  const changed = pruneEmptyTempVoiceRooms(servers, occupiedChannelIds);
   if (changed) {
     saveServers(servers);
     emitServersUpdatedForAll();
@@ -3425,21 +3424,13 @@ io.on('connection', (socket: Socket) => {
     if (targetChannel && (targetChannel.isTempCreatorChannel || targetChannel.name.includes('➕ Oda Kur'))) {
       const server = servers.find(s => s.id === targetChannel.serverId);
       if (server) {
-        const tempChannelId = `ch-temp-${Date.now()}`;
-        const tempChannel: Channel = {
-          id: tempChannelId,
-          name: `🔊 ${user.username} Odası`,
-          type: 'voice',
-          serverId: server.id,
-          isTemporary: true,
-          createdByUserId: user.id,
-          bitrateKbps: targetChannel.bitrateKbps || server.bitrateKbps || 128,
-          userLimit: targetChannel.userLimit || 0,
-        };
-        server.channels.push(tempChannel);
+        const tempChannel = createTempVoiceRoomForUser(server, targetChannel, {
+          id: user.id,
+          username: user.username,
+        });
         saveServers(servers);
         emitServersUpdatedForAll();
-        targetChannelId = tempChannelId;
+        targetChannelId = tempChannel.id;
       }
     }
 
@@ -3683,6 +3674,33 @@ io.on('connection', (socket: Socket) => {
     handleUserLeaveStage(servers, user.username, oldChannelId, emitToServerMembers, saveServers);
     cleanupTemporaryChannels();
   });
+
+  // Dynamic Temp Voice Room Owner Controls
+  socket.on(
+    'update_temp_voice_room',
+    (data: { serverId?: string; channelId?: string; name?: string; userLimit?: number; password?: string | null }) => {
+      const user = activeUsers.get(socket.id);
+      if (!user || !data?.serverId || !data?.channelId) return;
+      const srv = servers.find((s) => s.id === data.serverId);
+      if (!srv) return;
+      const outcome = updateTempVoiceRoomByOwner(
+        srv,
+        data.channelId,
+        { id: user.id, username: user.username },
+        user.role === 'admin' || isServerOwner(user, srv),
+        {
+          name: data.name,
+          userLimit: data.userLimit,
+          password: data.password,
+        }
+      );
+      if (!outcome.ok) {
+        return socket.emit('server_action_error', { message: outcome.error });
+      }
+      saveServers(servers);
+      emitServerUpdatedToMembers(srv);
+    }
+  );
 
   // Priority Speaker relay (scoped to voice channel)
   socket.on('priority_speaker_toggle', ({ active }: { active: boolean }) => {

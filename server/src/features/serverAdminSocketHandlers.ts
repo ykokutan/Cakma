@@ -35,7 +35,7 @@ export interface ServerAdminHandlerDeps {
   isSafeImageMedia: (val: string) => boolean;
   isSafeEmojiOrShortIcon: (val: string) => boolean;
   checkServerPermission: (user: User, server: Server, permission: ServerPermission) => boolean;
-  addUserToServer: (user: User, srv: Server) => boolean;
+  addUserToServer: (user: User, srv: Server, invitedBy?: string) => boolean;
   saveServers: (servers: Server[]) => void;
   saveAccounts?: (accounts: Map<string, RegisteredAccount>) => void;
   saveChannelMessageBulkReplace: (channelId: string, channelMessages: Message[]) => void;
@@ -905,7 +905,7 @@ export function registerServerAdminSocketHandlers(socket: Socket, deps: ServerAd
           });
         }
 
-        const wasAdded = addUserToServer(user, s);
+        const wasAdded = addUserToServer(user, s, inv?.createdBy);
         if (wasAdded && deps.antiRaidTracker) {
           const raidRes = deps.antiRaidTracker.recordJoinAndCheck(s);
           if (raidRes.triggered) {
