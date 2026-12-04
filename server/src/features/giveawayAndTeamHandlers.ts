@@ -144,6 +144,7 @@ export interface GiveawayDeps {
   store: GiveawayStore;
   appendChannelMessage: (serverId: string, channelId: string, msg: Message) => void;
   updateStoredGiveawayMessage?: (channelId: string, messageId: string, giveaway: GiveawayData) => void;
+  emitToChannelAudience?: (channelId: string, serverId: string | undefined, event: string, payload: unknown) => void;
   findServerByChannelId: (channelId: string) => Server | undefined;
   canUserAccessChannel: (user: Pick<User, 'id' | 'accountId' | 'username' | 'role'>, channelId: string) => boolean;
 }
@@ -174,7 +175,14 @@ export function registerGiveawaySocketHandlers(
   socket: Pick<Socket, 'id' | 'on' | 'emit'>,
   deps: GiveawayDeps
 ): void {
-  const { io, activeUsers, store, appendChannelMessage, updateStoredGiveawayMessage, findServerByChannelId, canUserAccessChannel } = deps;
+  const { io, activeUsers, store, appendChannelMessage, updateStoredGiveawayMessage, emitToChannelAudience, findServerByChannelId, canUserAccessChannel } = deps;
+  const emitGiveawayUpdated = (gw: GiveawayData) => {
+    if (emitToChannelAudience) {
+      emitToChannelAudience(gw.channelId, gw.serverId, 'giveaway_updated', gw);
+    } else {
+      io.to(gw.channelId).emit('giveaway_updated', gw);
+    }
+  };
 
   socket.on(
     'giveaway_create',
@@ -225,7 +233,7 @@ export function registerGiveawaySocketHandlers(
     const updated = store.toggleEntry(id, user.username);
     if (!updated) return;
     updateStoredGiveawayMessage?.(updated.channelId, updated.messageId, updated);
-    io.to(updated.channelId).emit('giveaway_updated', updated);
+    emitGiveawayUpdated(updated);
   });
 
   socket.on('giveaway_reroll', ({ giveawayId }: { giveawayId?: string } = {}) => {
@@ -238,7 +246,7 @@ export function registerGiveawaySocketHandlers(
     const updated = store.reroll(id);
     if (!updated) return;
     updateStoredGiveawayMessage?.(updated.channelId, updated.messageId, updated);
-    io.to(updated.channelId).emit('giveaway_updated', updated);
+    emitGiveawayUpdated(updated);
   });
 }
 
@@ -247,13 +255,18 @@ export function startGiveawayPoller(deps: {
   store: GiveawayStore;
   appendChannelMessage: (serverId: string, channelId: string, msg: Message) => void;
   updateStoredGiveawayMessage?: (channelId: string, messageId: string, giveaway: GiveawayData) => void;
+  emitToChannelAudience?: (channelId: string, serverId: string | undefined, event: string, payload: unknown) => void;
 }): NodeJS.Timeout {
   const timer = setInterval(() => {
     try {
       const done = deps.store.collectDueAndFinalize();
       for (const gw of done) {
         deps.updateStoredGiveawayMessage?.(gw.channelId, gw.messageId, gw);
-        deps.io.to(gw.channelId).emit('giveaway_updated', gw);
+        if (deps.emitToChannelAudience) {
+          deps.emitToChannelAudience(gw.channelId, gw.serverId, 'giveaway_updated', gw);
+        } else {
+          deps.io.to(gw.channelId).emit('giveaway_updated', gw);
+        }
         const winnerLine =
           gw.winners.length > 0
             ? `🎉 **Çekiliş Sonuçlandı (${gw.prize})!** Tebrikler: ${gw.winners.map((w) => `@${w}`).join(', ')}`

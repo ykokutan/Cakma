@@ -55,6 +55,11 @@ const ScheduledMessagesTab = lazy(() =>
 const AutomationAndBotsTab = lazy(() =>
   import('./server/AutomationAndBotsTab').then((m) => ({ default: m.AutomationAndBotsTab }))
 );
+const ServerAutomationAndSnapshotTab = lazy(() =>
+  import('./server/ServerAutomationAndSnapshotTab').then((m) => ({
+    default: m.ServerAutomationAndSnapshotTab,
+  }))
+);
 
 interface ServerSettingsModalProps {
   server: Server;
@@ -134,6 +139,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
     | 'scheduled'
     | 'automation'
     | 'audit_mod'
+    | 'snapshot_feeds'
     | 'backup'
     | 'danger'
   >('overview');
@@ -622,6 +628,19 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
               >
                 <AuditClipboardIcon className="w-4 h-4 text-amber-400" />
                 <span className="truncate">{t(language, 'serverAuditLog')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('snapshot_feeds')}
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
+                  activeTab === 'snapshot_feeds'
+                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
+                    : 'text-white/60 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                <FileJson className="w-4 h-4 text-amber-400" />
+                <span className="truncate">Yedek, Akış &amp; Zamanlama</span>
               </button>
 
               <button
@@ -1930,6 +1949,13 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
                   hasServerPermission('ban_members')
                 }
               />
+            </Suspense>
+          )}
+
+          {/* 6g. SNAPSHOT, RSS FEEDS & CHANNEL SCHEDULES TAB */}
+          {activeTab === 'snapshot_feeds' && (
+            <Suspense fallback={<div className="text-xs text-white/40 py-8">Yükleniyor...</div>}>
+              <ServerAutomationAndSnapshotTab server={server} canManage={canManageServer} />
             </Suspense>
           )}
 

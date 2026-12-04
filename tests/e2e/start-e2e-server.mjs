@@ -155,6 +155,7 @@ const child = spawn(process.execPath, [serverEntry], {
     PORT: '4179',
     CAKMA_DATA_DIR: tmpDir,
     CORS_ALLOWED_ORIGINS: 'http://127.0.0.1:4179,http://localhost:4179',
+    API_RATE_LIMIT_MAX: '5000',
     NODE_ENV: 'production',
   },
 });

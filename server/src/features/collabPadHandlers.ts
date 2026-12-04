@@ -87,14 +87,22 @@ export interface CollabPadDeps {
   activeUsers: Map<string, User>;
   pads?: Map<string, CollabPadState>;
   canUserAccessChannel?: (user: Pick<User, 'id' | 'accountId' | 'username' | 'role'>, channelId: string) => boolean;
+  emitToChannelAudience?: (channelId: string, serverId: string | undefined, event: string, payload: unknown) => void;
 }
 
 export function registerCollabPadSocketHandlers(
   socket: Pick<Socket, 'id' | 'on' | 'emit'>,
   deps: CollabPadDeps
 ): void {
-  const { io, activeUsers, canUserAccessChannel } = deps;
+  const { io, activeUsers, canUserAccessChannel, emitToChannelAudience } = deps;
   const pads = deps.pads || sharedCollabPads;
+  const broadcastPad = (channelId: string, state: CollabPadState) => {
+    if (emitToChannelAudience) {
+      emitToChannelAudience(channelId, undefined, 'collab_pad_state', state);
+    } else {
+      io.to(channelId).emit('collab_pad_state', state);
+    }
+  };
 
   const canAccess = (user: User | undefined, channelId: string): boolean => {
     if (!user || !channelId) return false;
@@ -118,7 +126,7 @@ export function registerCollabPadSocketHandlers(
       const current = getOrCreateCollabPad(pads, cleanId);
       const next = applyCollabPadUpdate(current, payload, user.username);
       pads.set(cleanId, next);
-      io.to(cleanId).emit('collab_pad_state', next);
+      broadcastPad(cleanId, next);
     }
   );
 
@@ -129,6 +137,6 @@ export function registerCollabPadSocketHandlers(
     const current = getOrCreateCollabPad(pads, cleanId);
     const next = applyCollabPadUpdate(current, { content: '' }, user.username);
     pads.set(cleanId, next);
-    io.to(cleanId).emit('collab_pad_state', next);
+    broadcastPad(cleanId, next);
   });
 }

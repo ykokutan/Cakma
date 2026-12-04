@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v2.2.0 - Latest */}
+        {/* v2.3.0 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v2.2.0 — Oyun İçi Klip Kısayolu, Kalıcı Ses Transkripti, QR Giriş &amp; Akıllı Performans</span>
+            <span className="text-xs font-bold text-emerald-300">v2.3.0 — Medya Stüdyosu, Çekiliş &amp; Takım Bölücü, Ortak Defter &amp; Sunucu Otomasyonu</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Ses, Yayın &amp; Medya Stüdyosu:</span> Çoklu Yayın 2×2 Izgarasında her yayına tek tıkla <code className="text-emerald-200">Odakla</code>, <code className="text-emerald-200">15s / 30s</code> Anlık Yayın Geri Sarma (<code className="text-emerald-200">0.5x / 1x / 1.5x</code>) ve oy sıralamalı <code className="text-emerald-200">Ortak DJ Kuyruğu &amp; Vote-Skip</code> eklendi.</li>
+            <li><span className="text-white font-semibold">Sosyal, Başarım &amp; Oyun Etkileşimi:</span> Kişisel gizli arkadaş notu editörü, 10 rozetli Başarım Vitrini, geri sayımlı <code className="text-emerald-200">/cekilis &lt;süre&gt; &lt;ödül&gt;</code> kartları ve ses odası katılımcılarını dengeli bölen <code className="text-emerald-200">/takim</code> / Takım Bölücü eklendi.</li>
+            <li><span className="text-white font-semibold">Verimlilik &amp; Güçlü Kullanıcı:</span> Etiket/not destekli Yer İmleri 2.0 + <code className="text-emerald-200">Kendime Notlar</code> sekmesi, Türkçe duyarlı Anahtar Kelime Bildirim Alarmları, Canlı Ortak Kod/Markdown Defteri ve token tabanlı Çoklu Hesap Hızlı Geçişi sunuldu.</li>
+            <li><span className="text-white font-semibold">Sunucu Yönetimi &amp; Otomasyon:</span> Temizlenmiş <code className="text-emerald-200">.json Snapshot</code> tam yedek dışa/içe aktarımı, SSRF korumalı RSS/Atom/GitHub/YouTube akış abonelikleri ve kanal otomatik arşiv / zamanlanmış yavaş mod eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v2.2.0 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v2.2.0 — Oyun İçi Klip Kısayolu, Kalıcı Ses Transkripti, QR Giriş &amp; Akıllı Performans</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 font-medium">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Global Klip Kısayolu &amp; Overlay v2:</span> <code className="text-emerald-200">Alt+F10</code> ile oyun içinden anında klip yakalama, ses odasında <code className="text-emerald-200">30s / 60s</code> tampon süresi seçimi, Overlay v2 FPS rozeti, canlı sohbet bildirim banner&apos;ı ve alt araç çubuğu klip düğmesi eklendi.</li>

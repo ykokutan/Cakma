@@ -140,6 +140,17 @@ import {
   startGiveawayPoller,
 } from './features/giveawayAndTeamHandlers.js';
 import { registerCollabPadSocketHandlers } from './features/collabPadHandlers.js';
+import { registerServerSnapshotRoutes } from './features/serverAutomationRoutes.js';
+import {
+  FeedSubscriptionStore,
+  registerFeedSubscriptionRoutes,
+  startFeedPoller,
+} from './features/feedSubscriptionsService.js';
+import {
+  ChannelScheduleStore,
+  registerChannelScheduleRoutes,
+  startChannelScheduleLoop,
+} from './features/channelScheduleService.js';
 import { registerServerAdminSocketHandlers } from './features/serverAdminSocketHandlers.js';
 import { registerChatEnhancementsRoutes } from './features/chatEnhancementsRoutes.js';
 import { registerGroupDmSocketHandlers, getGroupDmsForUser } from './features/groupDmSocketHandlers.js';
@@ -361,8 +372,9 @@ app.use('/api', (req, res, next) => {
     apiRateLimits.set(ip, { count: 1, resetAt: now + 60_000 });
     return next();
   }
+  const maxApiReqPerMin = Math.max(300, parseInt(process.env.API_RATE_LIMIT_MAX || '300', 10) || 300);
   entry.count += 1;
-  if (entry.count > 300) {
+  if (entry.count > maxApiReqPerMin) {
     return res.status(429).json({ success: false, error: 'Çok fazla istek gönderildi. Lütfen kısa süre sonra tekrar deneyin.' });
   }
   next();
@@ -1904,6 +1916,7 @@ startGiveawayPoller({
   store: giveawayStore,
   appendChannelMessage: appendGiveawayChannelMessage,
   updateStoredGiveawayMessage,
+  emitToChannelAudience,
 });
 
 const maintenanceService = new MaintenanceService({
@@ -1943,6 +1956,58 @@ registerWebhooksAndTemplatesRoutes(app, {
   emitToUserSockets,
   addAuditLog,
   onMessageCreated: () => maintenanceService.incrementMessageCount(),
+});
+
+const isServerOwnerUser = (u: Pick<User, 'id' | 'accountId' | 'username' | 'role'>, srv: Server) =>
+  srv.ownerId === u.id ||
+  (Boolean(u.accountId) && srv.ownerId === u.accountId) ||
+  srv.ownerId?.toLowerCase() === u.username.toLowerCase();
+
+registerServerSnapshotRoutes(app, {
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  servers,
+  saveServers,
+  checkServerPermission,
+  isUserServerOwner: isServerOwnerUser,
+  emitToUserSockets,
+  addAuditLog,
+});
+
+const feedSubscriptionStore = new FeedSubscriptionStore(
+  path.join(getPersistentDir(), 'feed_subscriptions.json')
+);
+registerFeedSubscriptionRoutes(app, {
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  store: feedSubscriptionStore,
+  servers,
+  checkServerPermission,
+  isUserServerOwner: isServerOwnerUser,
+  appendChannelMessage: appendGiveawayChannelMessage,
+});
+startFeedPoller({
+  store: feedSubscriptionStore,
+  appendChannelMessage: appendGiveawayChannelMessage,
+});
+
+const channelScheduleStore = new ChannelScheduleStore(
+  path.join(getPersistentDir(), 'channel_schedules.json')
+);
+registerChannelScheduleRoutes(app, {
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  store: channelScheduleStore,
+  servers,
+  saveServers,
+  messages,
+  emitServerUpdatedToMembers,
+  checkServerPermission,
+  isUserServerOwner: isServerOwnerUser,
+});
+startChannelScheduleLoop({
+  store: channelScheduleStore,
+  servers,
+  saveServers,
+  messages,
+  emitServerUpdatedToMembers,
 });
 
 registerPasskeyRoutes(app, {
@@ -3833,6 +3898,7 @@ io.on('connection', (socket: Socket) => {
     store: giveawayStore,
     appendChannelMessage: appendGiveawayChannelMessage,
     updateStoredGiveawayMessage,
+    emitToChannelAudience,
     findServerByChannelId: (chId) => findServerByChannelId(servers, chId),
     canUserAccessChannel: (u, chId) =>
       canUserAccessChannel(u, chId, servers, undefined, messages[chId], groupDms),
@@ -3840,6 +3906,7 @@ io.on('connection', (socket: Socket) => {
   registerCollabPadSocketHandlers(socket, {
     io,
     activeUsers,
+    emitToChannelAudience,
     canUserAccessChannel: (u, chId) =>
       canUserAccessChannel(u, chId, servers, undefined, messages[chId], groupDms),
   });

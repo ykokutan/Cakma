@@ -392,7 +392,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
       appToast('Mikrofon yankı testi başlatılamadı. Mikrofon iznini kontrol edin.', 'warning');
     }
   };
-  const [appVersion, setAppVersion] = useState<string>('2.2.0');
+  const [appVersion, setAppVersion] = useState<string>('2.3.0');
   const [keywordInput, setKeywordInput] = useState('');
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocumentId | null>(null);
   const [updateProgress, setUpdateProgress] = useState<{

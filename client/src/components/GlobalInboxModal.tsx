@@ -131,6 +131,8 @@ export const GlobalInboxModal: React.FC<GlobalInboxModalProps> = ({ isOpen, onCl
           <button
             type="button"
             onClick={onClose}
+            title="Gelen Kutusunu Kapat"
+            aria-label="Gelen Kutusunu Kapat"
             className="p-1 rounded-lg hover:bg-white/10 text-white/60 hover:text-white transition"
           >
             <X className="w-4 h-4" />
