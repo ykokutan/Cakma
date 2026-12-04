@@ -87,6 +87,38 @@
         border: 1px solid rgba(16, 185, 129, 0.35);
         display: none;
       }
+      .fps-badge {
+        font-size: 10px;
+        font-family: ui-monospace, monospace;
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: rgba(56, 189, 248, 0.18);
+        color: #7dd3fc;
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        display: none;
+      }
+      .toast-banner {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin: 6px 8px 0;
+        padding: 6px 9px;
+        border-radius: 9px;
+        background: rgba(15, 23, 42, 0.92);
+        border: 1px solid rgba(56, 189, 248, 0.42);
+        font-size: 11px;
+        color: #e0f2fe;
+        cursor: pointer;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        flex-shrink: 0;
+      }
+      .toast-banner.visible { display: flex; }
+      .toast-banner-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       .mode-pill {
         font-size: 9px;
         font-weight: 700;
@@ -335,6 +367,7 @@
         </div>
         <div class="header-actions">
           <span id="modePill" class="mode-pill">ETKİLEŞİM</span>
+          <span id="fpsBadge" class="fps-badge"></span>
           <span id="pingBadge" class="ping"></span>
           <span id="speakerCount" class="count">0</span>
           <button id="lockBtn" class="icon-btn" title="Tıklama Geçirgenliği (Ctrl+Shift+O)">🔓</button>
@@ -348,6 +381,11 @@
         <button id="tabChat" class="tab-btn" type="button">💬 Sohbet</button>
       </div>
 
+      <div id="toastBanner" class="toast-banner" title="Sohbete git">
+        <span id="toastText" class="toast-banner-text"></span>
+        <span style="font-size:9px;opacity:0.65;flex-shrink:0;">Sohbet →</span>
+      </div>
+
       <div id="speakersBody" class="body">
         <div class="empty">
           <div style="font-size:18px;">🎙️</div>
@@ -358,6 +396,7 @@
       <div id="footerBar" class="footer">
         <span class="footer-label" id="hotkeyHint">Alt+Shift+O</span>
         <div class="footer-btns">
+          <button id="clipBtn" class="ctrl-btn" style="display:none;" title="Anlık Klip Yakala (Alt+F10)">🎬</button>
           <button id="muteBtn" class="ctrl-btn">🎤</button>
           <button id="deafenBtn" class="ctrl-btn">🎧</button>
           <button id="leaveBtn" class="ctrl-btn danger" style="display:none;" title="Odadan Ayrıl">📞</button>
@@ -370,12 +409,16 @@
         const shell = document.getElementById('shell');
         const dot = document.getElementById('dot');
         const channelTitle = document.getElementById('channelTitle');
+        const fpsBadge = document.getElementById('fpsBadge');
         const pingBadge = document.getElementById('pingBadge');
         const speakerCount = document.getElementById('speakerCount');
+        const toastBanner = document.getElementById('toastBanner');
+        const toastText = document.getElementById('toastText');
         const speakersBody = document.getElementById('speakersBody');
         const footerBar = document.getElementById('footerBar');
         const lockBtn = document.getElementById('lockBtn');
         const closeBtn = document.getElementById('closeBtn');
+        const clipBtn = document.getElementById('clipBtn');
         const muteBtn = document.getElementById('muteBtn');
         const deafenBtn = document.getElementById('deafenBtn');
         const leaveBtn = document.getElementById('leaveBtn');
@@ -388,6 +431,28 @@
         let activeTab = 'speakers';
         let lastPayload = null;
         let tauriRef = null;
+        let lastToastMsgId = null;
+        let toastTimer = null;
+
+        function showToast(text, switchToChat) {
+          if (!toastBanner || !toastText) return;
+          toastText.textContent = text;
+          toastBanner.dataset.switchChat = switchToChat ? '1' : '0';
+          toastBanner.classList.add('visible');
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            toastBanner.classList.remove('visible');
+          }, 4500);
+        }
+
+        if (toastBanner) {
+          toastBanner.addEventListener('click', () => {
+            if (toastBanner.dataset.switchChat === '1') {
+              setTab('chat');
+            }
+            toastBanner.classList.remove('visible');
+          });
+        }
         let overlayCfg = {
           onlySpeaking: false,
           showControls: true,
@@ -465,11 +530,36 @@
           const ping = Number(payload?.ping || 0);
           const isMuted = Boolean(payload?.isMuted);
           const isDeafened = Boolean(payload?.isDeafened);
+          const isScreenSharing = Boolean(payload?.isScreenSharing);
+          const streamFps = Number(payload?.streamFps || 0);
 
           channelTitle.textContent = inVoice && chName ? chName : 'Çakma Overlay';
           dot.classList.toggle('idle', !inVoice);
           speakerCount.textContent = String(allSpeakers.length);
           leaveBtn.style.display = inVoice ? 'inline-block' : 'none';
+          if (clipBtn) {
+            clipBtn.style.display = inVoice && isScreenSharing ? 'inline-block' : 'none';
+          }
+          if (fpsBadge) {
+            if (isScreenSharing && streamFps > 0) {
+              fpsBadge.style.display = 'inline-block';
+              fpsBadge.textContent = streamFps + ' FPS';
+            } else {
+              fpsBadge.style.display = 'none';
+            }
+          }
+
+          if (recentMessages.length > 0) {
+            const latest = recentMessages[recentMessages.length - 1];
+            if (latest && latest.id && latest.id !== lastToastMsgId) {
+              const shouldToast = lastToastMsgId !== null && activeTab !== 'chat';
+              lastToastMsgId = latest.id;
+              if (shouldToast) {
+                const snippet = String(latest.content || 'Medya / dosya').slice(0, 48);
+                showToast((latest.author || 'Üye') + ': ' + snippet, true);
+              }
+            }
+          }
 
           if (overlayCfg.showPing && inVoice) {
             pingBadge.style.display = 'inline-block';
@@ -677,6 +767,9 @@
             const nextDims = getSizeDims(overlayCfg.size);
             tauri.core.invoke('resize_overlay_window', nextDims).catch(() => {});
           }).catch(() => {});
+          tauri.event.listen('overlay-clip-captured', () => {
+            showToast('🎬 Klip yakalandı!', false);
+          }).catch(() => {});
           tauri.event.emit('overlay-ready').catch(() => {});
 
           lockBtn.addEventListener('click', () => {
@@ -689,6 +782,11 @@
           closeBtn.addEventListener('click', () => {
             tauri.event.emit('overlay-close-requested').catch(() => {});
           });
+          if (clipBtn) {
+            clipBtn.addEventListener('click', () => {
+              tauri.event.emit('overlay-capture-clip').catch(() => {});
+            });
+          }
           muteBtn.addEventListener('click', () => {
             tauri.event.emit('overlay-toggle-mute').catch(() => {});
           });

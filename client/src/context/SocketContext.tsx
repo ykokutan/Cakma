@@ -7532,10 +7532,20 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     globalDeafenShortcut,
     soundboardShortcut,
     interactiveOverlayShortcut,
+    clipShortcut: (() => {
+      try {
+        return localStorage.getItem('dc_clip_shortcut') || 'Alt+F10';
+      } catch {
+        return 'Alt+F10';
+      }
+    })(),
     onToggleMute: toggleMute,
     onToggleDeafen: toggleDeafen,
     onTriggerSoundboard: () => {
       window.dispatchEvent(new CustomEvent('cakma-open-soundboard'));
+    },
+    onTriggerClip: () => {
+      window.dispatchEvent(new CustomEvent('cakma-capture-clip'));
     },
   });
 
@@ -7597,6 +7607,12 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ping: getNetworkMetricsSnapshot().ping,
             isMuted,
             isDeafened,
+            isScreenSharing,
+            streamFps: isScreenSharing
+              ? Math.round(
+                  screenStream?.getVideoTracks()?.[0]?.getSettings?.()?.frameRate || 30
+                )
+              : 0,
           })
         )
         .catch(() => {});
@@ -7604,7 +7620,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     emitOverlayStateRef.current = pushOverlay;
     pushOverlay();
-  }, [onlineUsers, connectedVoiceChannelId, isSpeaking, isMuted, isDeafened, ping, currentUser, servers, userVolumes, activeServer, activeChannel, messagesMap]);
+  }, [onlineUsers, connectedVoiceChannelId, isSpeaking, isMuted, isDeafened, isScreenSharing, screenStream, ping, currentUser, servers, userVolumes, activeServer, activeChannel, messagesMap]);
 
   useEffect(() => {
     const isTauri =
@@ -7638,7 +7654,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           const text = String(ev.payload?.text || '').trim();
           if (text) sendMessageRef.current(text);
         });
-        unlisteners = [u1, u2, u3, u4, u5, u6, u7, u8];
+        const u9 = await listen('overlay-capture-clip', () => {
+          window.dispatchEvent(new CustomEvent('cakma-capture-clip'));
+        });
+        unlisteners = [u1, u2, u3, u4, u5, u6, u7, u8, u9];
       })
       .catch(() => {});
 

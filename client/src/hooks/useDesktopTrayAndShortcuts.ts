@@ -41,6 +41,9 @@ export function toTauriAccelerator(shortcut: string): string | null {
     if (part.length === 1) {
       return part.toUpperCase();
     }
+    if (/^f\d{1,2}$/i.test(lower)) {
+      return lower.toUpperCase();
+    }
     return part;
   });
 
@@ -60,9 +63,11 @@ interface DesktopTrayAndShortcutsParams {
   globalDeafenShortcut: string;
   soundboardShortcut: string;
   interactiveOverlayShortcut?: string;
+  clipShortcut?: string;
   onToggleMute: () => void;
   onToggleDeafen: () => void;
   onTriggerSoundboard: () => void;
+  onTriggerClip?: () => void;
 }
 
 /** Syncs Tauri tray tooltip/badge dot and dynamic global desktop shortcuts cleanly via refs. */
@@ -79,9 +84,11 @@ export function useDesktopTrayAndShortcuts(params: DesktopTrayAndShortcutsParams
     globalDeafenShortcut,
     soundboardShortcut,
     interactiveOverlayShortcut = 'Alt+Shift+O',
+    clipShortcut = 'Alt+F10',
     onToggleMute,
     onToggleDeafen,
     onTriggerSoundboard,
+    onTriggerClip,
   } = params;
 
   const muteRef = useRef(onToggleMute);
@@ -90,6 +97,8 @@ export function useDesktopTrayAndShortcuts(params: DesktopTrayAndShortcutsParams
   deafenRef.current = onToggleDeafen;
   const soundboardRef = useRef(onTriggerSoundboard);
   soundboardRef.current = onTriggerSoundboard;
+  const clipRef = useRef(onTriggerClip);
+  clipRef.current = onTriggerClip;
 
   // Dynamic system tray tooltip & corner badge dot
   useEffect(() => {
@@ -178,6 +187,19 @@ export function useDesktopTrayAndShortcuts(params: DesktopTrayAndShortcutsParams
             }
           }).catch(() => {});
         }
+
+        const clipAcc = toTauriAccelerator(clipShortcut) || 'Alt+F10';
+        if (
+          clipAcc !== muteAcc &&
+          clipAcc !== deafenAcc &&
+          clipAcc !== soundboardAcc &&
+          clipAcc !== overlayAcc &&
+          clipAcc !== interactiveOverlayAcc
+        ) {
+          await register(clipAcc, (e) => {
+            if (e.state === 'Pressed') clipRef.current?.();
+          }).catch(() => {});
+        }
       } catch {
         // ignore outside desktop capabilities
       }
@@ -189,5 +211,5 @@ export function useDesktopTrayAndShortcuts(params: DesktopTrayAndShortcutsParams
         .then(({ unregisterAll }) => unregisterAll())
         .catch(() => {});
     };
-  }, [isTauri, isAuthenticated, globalMuteShortcut, globalDeafenShortcut, soundboardShortcut, interactiveOverlayShortcut]);
+  }, [isTauri, isAuthenticated, globalMuteShortcut, globalDeafenShortcut, soundboardShortcut, interactiveOverlayShortcut, clipShortcut]);
 }

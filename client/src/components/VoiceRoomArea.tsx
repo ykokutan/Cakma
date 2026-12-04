@@ -693,6 +693,13 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
   const [liveBitrateKbps, setLiveBitrateKbps] = useState<number>(10000);
   const [userContextMenu, setUserContextMenu] = useState<{ user: any; x: number; y: number } | null>(null);
   const [clipBufferEnabled, setClipBufferEnabled] = useState(false);
+  const [clipBufferSeconds, setClipBufferSeconds] = useState<30 | 60>(() => {
+    try {
+      return localStorage.getItem('dc_clip_buffer_seconds') === '60' ? 60 : 30;
+    } catch {
+      return 30;
+    }
+  });
   const [clipBufferedSeconds, setClipBufferedSeconds] = useState(0);
   const [isSharingClip, setIsSharingClip] = useState(false);
   const clipRecorderRef = useRef<StreamClipRecorderHandle | null>(null);
@@ -724,7 +731,7 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
       setClipBufferedSeconds(0);
       return;
     }
-    const handle = createStreamClipRecorder(activeClipStream, 30, (secs) => {
+    const handle = createStreamClipRecorder(activeClipStream, clipBufferSeconds, (secs) => {
       setClipBufferedSeconds(secs);
     });
     const started = handle.start();
@@ -740,7 +747,7 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
         clipRecorderRef.current = null;
       }
     };
-  }, [clipBufferEnabled, activeClipStream]);
+  }, [clipBufferEnabled, activeClipStream, clipBufferSeconds]);
 
   useEffect(() => {
     if (!clipBufferEnabled || clipBufferedSeconds <= 0) return;
@@ -750,11 +757,32 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
         const blob = clipRecorderRef.current?.captureBlob();
         if (!blob) return;
         downloadClipBlob(blob, 'cakma-stream-clip');
-        appToast('Anlık Tekrar (Alt+C) klibi indirildi!', 'success');
+        appToast(`Anlık Tekrar (${clipBufferSeconds}s) klibi indirildi!`, 'success');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, [clipBufferEnabled, clipBufferedSeconds, clipBufferSeconds]);
+
+  useEffect(() => {
+    const onGlobalCaptureClip = () => {
+      if (!clipBufferEnabled) {
+        appToast('Klip yakalamak için yayın klip tamponunu açık konuma getirin.', 'info');
+        return;
+      }
+      const blob = clipRecorderRef.current?.captureBlob();
+      if (!blob) {
+        appToast('Henüz kaydedilecek klip tamponu oluşmadı.', 'info');
+        return;
+      }
+      setPendingClipTrimBlob(blob);
+      appToast('Anlık klip yakalandı! Kırpıp paylaşabilirsiniz.', 'success');
+      import('@tauri-apps/api/event')
+        .then(({ emit }) => emit('overlay-clip-captured', { seconds: clipBufferedSeconds }))
+        .catch(() => {});
+    };
+    window.addEventListener('cakma-capture-clip', onGlobalCaptureClip);
+    return () => window.removeEventListener('cakma-capture-clip', onGlobalCaptureClip);
   }, [clipBufferEnabled, clipBufferedSeconds]);
 
   const handleShareClipToRoom = () => {
@@ -1414,8 +1442,22 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                   <Scissors className="w-3.5 h-3.5 text-amber-400" />
                   <span>{t(language, 'streamClipBuffer')}:</span>
                   <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-black/30 border border-white/10 text-amber-300">
-                    {clipBufferEnabled ? `${clipBufferedSeconds}s / 30s` : 'Kapalı'}
+                    {clipBufferEnabled ? `${clipBufferedSeconds}s / ${clipBufferSeconds}s` : 'Kapalı'}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: 30 | 60 = clipBufferSeconds === 30 ? 60 : 30;
+                      setClipBufferSeconds(next);
+                      try {
+                        localStorage.setItem('dc_clip_buffer_seconds', String(next));
+                      } catch {}
+                    }}
+                    className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-cyan-200 transition"
+                    title="Klip tampon süresini 30 sn / 60 sn arasında değiştir (Global kısayol: Alt+F10)"
+                  >
+                    {clipBufferSeconds}s Modu
+                  </button>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -1440,9 +1482,9 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                         return;
                       }
                       downloadClipBlob(blob, 'cakma-stream-clip');
-                      appToast('30 saniyelik klip indirildi!', 'success');
+                      appToast(`${clipBufferSeconds} saniyelik klip indirildi!`, 'success');
                     }}
-                    title="Son 30 saniyeyi indir (Kısayol: Alt+C)"
+                    title={`Son ${clipBufferSeconds} saniyeyi indir (Kısayol: Alt+C · Global: Alt+F10)`}
                     className="px-2.5 py-1 rounded-lg font-semibold border border-amber-400/40 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1.5"
                   >
                     <Download className="w-3 h-3" />

@@ -285,7 +285,9 @@ export function subscribeNativeCallActions(handlers: {
   onAccept: (callId?: string) => void;
   onDecline: (callId?: string) => void;
 }): () => void {
-  if (typeof window === 'undefined') return () => {};
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {};
+  }
   const listener = (ev: Event) => {
     const custom = ev as CustomEvent<{ action?: string; callId?: string }>;
     const action = custom?.detail?.action;
