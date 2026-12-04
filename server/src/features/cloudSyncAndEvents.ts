@@ -1058,6 +1058,193 @@ export function registerCloudSyncAndEvents(
     }
   );
 
+  // Resumable Chunked Upload Endpoints (Init -> Part PUT -> Complete -> S3/R2 or Disk)
+  interface ChunkedUploadSession {
+    uploadId: string;
+    ownerLower: string;
+    ownerUsername: string;
+    ownerRole: string;
+    fileName: string;
+    mimeType: string;
+    totalSize: number;
+    totalChunks: number;
+    sha256?: string;
+    chunkDir: string;
+    received: Set<number>;
+    createdAt: number;
+  }
+  const chunkedSessions = new Map<string, ChunkedUploadSession>();
+  const CHUNK_PART_BYTES = 1024 * 1024;
+  if (context) {
+    const chunkPruner = setInterval(() => {
+      const cutoff = Date.now() - 60 * 60_000;
+      for (const [id, sess] of chunkedSessions.entries()) {
+        if (sess.createdAt < cutoff) {
+          chunkedSessions.delete(id);
+          fs.promises.rm(sess.chunkDir, { recursive: true, force: true }).catch(() => {});
+        }
+      }
+    }, 10 * 60_000);
+    chunkPruner.unref?.();
+  }
+
+  app.post('/api/upload/chunked/init', requireAuth, express.json({ limit: '64kb' }), async (req, res) => {
+    const authUser = (req as AuthenticatedRequest).authUser!;
+    const { fileName, mimeType, totalSize, totalChunks, sha256 } = req.body || {};
+    const cleanName = typeof fileName === 'string' ? fileName.trim() : '';
+    const sizeNum = Number(totalSize);
+    const chunksNum = Number(totalChunks);
+    const cleanMime =
+      typeof mimeType === 'string' && mimeType.trim()
+        ? mimeType.trim()
+        : 'application/octet-stream';
+
+    if (
+      !cleanName ||
+      !Number.isFinite(sizeNum) ||
+      sizeNum <= 0 ||
+      !Number.isInteger(chunksNum) ||
+      chunksNum < 1 ||
+      chunksNum > 512
+    ) {
+      return res.status(400).json({ ok: false, error: 'Geçersiz parçalı yükleme başlangıcı.' });
+    }
+
+    const maxMb = context?.getMaxUploadSizeMb ? context.getMaxUploadSizeMb() : 5;
+    const safety = validateAttachmentSafety(
+      { name: cleanName, size: sizeNum, type: cleanMime },
+      maxMb
+    );
+    if (!safety.ok) {
+      return res.status(400).json({
+        ok: false,
+        error: safety.error || 'Dosya güvenlik kontrolünden geçemedi.',
+      });
+    }
+
+    const uploadId = `chk-${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
+    const chunkDir = path.join(uploadsDir, '.chunks', uploadId);
+    try {
+      await fs.promises.mkdir(chunkDir, { recursive: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'Geçici parça klasörü oluşturulamadı.' });
+    }
+
+    chunkedSessions.set(uploadId, {
+      uploadId,
+      ownerLower: authUser.username.toLowerCase(),
+      ownerUsername: authUser.username,
+      ownerRole: authUser.role,
+      fileName: cleanName,
+      mimeType: cleanMime,
+      totalSize: sizeNum,
+      totalChunks: chunksNum,
+      sha256: typeof sha256 === 'string' ? sha256.trim().toLowerCase() : undefined,
+      chunkDir,
+      received: new Set(),
+      createdAt: Date.now(),
+    });
+
+    return res.json({
+      ok: true,
+      uploadId,
+      chunkSize: CHUNK_PART_BYTES,
+      receivedChunks: [],
+    });
+  });
+
+  app.put(
+    '/api/upload/chunked/:uploadId/:chunkIndex',
+    requireAuth,
+    express.raw({ type: ['application/octet-stream', 'application/json'], limit: '4mb' }),
+    async (req, res) => {
+      const authUser = (req as AuthenticatedRequest).authUser!;
+      const uploadId = String(req.params.uploadId || '').trim();
+      const idx = Number(req.params.chunkIndex);
+      const sess = chunkedSessions.get(uploadId);
+      if (!sess || sess.ownerLower !== authUser.username.toLowerCase()) {
+        return res.status(404).json({ ok: false, error: 'Parçalı yükleme oturumu bulunamadı.' });
+      }
+      if (!Number.isInteger(idx) || idx < 0 || idx >= sess.totalChunks) {
+        return res.status(400).json({ ok: false, error: 'Geçersiz parça indeksi.' });
+      }
+
+      let partBuf: Buffer;
+      if (Buffer.isBuffer(req.body)) {
+        const ct = String(req.headers['content-type'] || '').toLowerCase();
+        if (ct.includes('application/json')) {
+          try {
+            const parsed = JSON.parse(req.body.toString('utf8')) as { data?: string };
+            partBuf = Buffer.from(String(parsed?.data || ''), 'base64');
+          } catch {
+            partBuf = Buffer.alloc(0);
+          }
+        } else {
+          partBuf = req.body;
+        }
+      } else {
+        partBuf = Buffer.alloc(0);
+      }
+
+      if (partBuf.length === 0) {
+        return res.status(400).json({ ok: false, error: 'Boş yükleme parçası.' });
+      }
+
+      await fs.promises.writeFile(path.join(sess.chunkDir, `part-${idx}`), partBuf);
+      sess.received.add(idx);
+      return res.json({
+        ok: true,
+        chunkIndex: idx,
+        receivedChunks: Array.from(sess.received).sort((a, b) => a - b),
+      });
+    }
+  );
+
+  app.post('/api/upload/chunked/:uploadId/complete', requireAuth, async (req, res) => {
+    const authUser = (req as AuthenticatedRequest).authUser!;
+    const uploadId = String(req.params.uploadId || '').trim();
+    const sess = chunkedSessions.get(uploadId);
+    if (!sess || sess.ownerLower !== authUser.username.toLowerCase()) {
+      return res.status(404).json({ ok: false, error: 'Parçalı yükleme oturumu bulunamadı.' });
+    }
+    if (sess.received.size !== sess.totalChunks) {
+      return res.status(400).json({
+        ok: false,
+        error: `Eksik parçalar var (${sess.received.size}/${sess.totalChunks}).`,
+        receivedChunks: Array.from(sess.received).sort((a, b) => a - b),
+      });
+    }
+
+    try {
+      const parts: Buffer[] = [];
+      for (let i = 0; i < sess.totalChunks; i++) {
+        parts.push(await fs.promises.readFile(path.join(sess.chunkDir, `part-${i}`)));
+      }
+      const combined = Buffer.concat(parts);
+      if (sess.sha256) {
+        const digest = crypto.createHash('sha256').update(combined).digest('hex').toLowerCase();
+        if (digest !== sess.sha256) {
+          return res.status(400).json({ ok: false, error: 'Dosya bütünlük (SHA-256) doğrulaması başarısız.' });
+        }
+      }
+
+      const result = await persistVerifiedUpload({
+        name: sess.fileName,
+        mimeType: sess.mimeType,
+        buffer: combined,
+        username: sess.ownerUsername,
+        role: sess.ownerRole,
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ ok: false, error: result.error });
+      }
+      return res.json({ ok: true, attachment: result.attachment });
+    } finally {
+      chunkedSessions.delete(uploadId);
+      fs.promises.rm(sess.chunkDir, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
   app.get('/uploads/:filename', async (req, res) => {
     const sessionToken = extractSessionToken(req);
     const queryMt = typeof req.query?.mt === 'string' ? req.query.mt.trim() : '';

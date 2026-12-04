@@ -91,27 +91,57 @@ function deriveSigningKey(secretAccessKey: string, dateStamp: string, region: st
 
 export function resolveEffectiveMediaS3Config(cfg?: SystemConfig | null): ResolvedMediaS3Config {
   const shareBackup = cfg?.mediaS3UseBackupCredentials !== false;
-  const endpoint = String((shareBackup ? cfg?.backupS3Endpoint : cfg?.mediaS3Endpoint) || cfg?.mediaS3Endpoint || '')
+  const endpoint = String(
+    (shareBackup ? cfg?.backupS3Endpoint : cfg?.mediaS3Endpoint) ||
+      cfg?.mediaS3Endpoint ||
+      process.env.S3_ENDPOINT ||
+      ''
+  )
     .trim()
     .replace(/\/+$/, '');
-  const bucket = String(cfg?.mediaS3Bucket || (shareBackup ? cfg?.backupS3Bucket : '') || '')
+  const bucket = String(
+    cfg?.mediaS3Bucket || (shareBackup ? cfg?.backupS3Bucket : '') || process.env.S3_BUCKET || ''
+  )
     .trim()
     .replace(/^\/+|\/+$/g, '');
   const region =
-    String((shareBackup ? cfg?.backupS3Region : cfg?.mediaS3Region) || cfg?.mediaS3Region || 'auto').trim() || 'auto';
+    String(
+      (shareBackup ? cfg?.backupS3Region : cfg?.mediaS3Region) ||
+        cfg?.mediaS3Region ||
+        process.env.S3_REGION ||
+        'auto'
+    ).trim() || 'auto';
   const accessKeyId = String(
-    (shareBackup ? cfg?.backupS3AccessKey : cfg?.mediaS3AccessKey) || cfg?.mediaS3AccessKey || ''
+    (shareBackup ? cfg?.backupS3AccessKey : cfg?.mediaS3AccessKey) ||
+      cfg?.mediaS3AccessKey ||
+      process.env.S3_ACCESS_KEY_ID ||
+      ''
   ).trim();
   const secretAccessKey = String(
-    (shareBackup ? cfg?.backupS3SecretKey : cfg?.mediaS3SecretKey) || cfg?.mediaS3SecretKey || ''
+    (shareBackup ? cfg?.backupS3SecretKey : cfg?.mediaS3SecretKey) ||
+      cfg?.mediaS3SecretKey ||
+      process.env.S3_SECRET_ACCESS_KEY ||
+      ''
   ).trim();
-  const rawPrefix = String(cfg?.mediaS3Prefix ?? 'uploads/').trim().replace(/^\/+/, '');
+  const rawPrefix = String(cfg?.mediaS3Prefix ?? process.env.S3_PREFIX ?? 'uploads/')
+    .trim()
+    .replace(/^\/+/, '');
   const prefix = rawPrefix ? (rawPrefix.endsWith('/') ? rawPrefix : `${rawPrefix}/`) : '';
-  const publicBaseUrl = String(cfg?.mediaS3PublicBaseUrl || '').trim().replace(/\/+$/, '');
+  const publicBaseUrl = String(cfg?.mediaS3PublicBaseUrl || process.env.S3_PUBLIC_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
   const minSizeBytes = Math.max(0, Math.floor((Number(cfg?.mediaS3MinSizeKb) || 0) * 1024));
+  const envConfigured = Boolean(
+    process.env.S3_ENDPOINT &&
+      process.env.S3_BUCKET &&
+      process.env.S3_ACCESS_KEY_ID &&
+      process.env.S3_SECRET_ACCESS_KEY
+  );
 
   return {
-    enabled: Boolean(cfg?.mediaS3Enabled && endpoint && bucket && accessKeyId && secretAccessKey),
+    enabled: Boolean(
+      (cfg?.mediaS3Enabled || envConfigured) && endpoint && bucket && accessKeyId && secretAccessKey
+    ),
     endpoint,
     bucket,
     region,

@@ -46,7 +46,9 @@ export interface NativeVideoFramePacket {
   seq: number;
   width: number;
   height: number;
+  pixelFormat: 'jpeg' | 'rgba';
   jpegBytes: Uint8Array;
+  rgbaBytes?: Uint8Array;
 }
 
 interface NativeCaptureStartResult {
@@ -71,8 +73,18 @@ interface StreamControlHandle {
   audioEnabled: boolean;
   appAudioOnly: boolean;
   captureBackend: string;
+  transportPipeline: 'webcodecs-raw' | 'canvas-jpeg';
   stopAll: () => void;
   updateVideo: (opts: { maxWidth?: number; maxHeight?: number; fps: number }) => Promise<void>;
+}
+
+export function supportsWebCodecsTrackGenerator(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as {
+    VideoFrame?: unknown;
+    MediaStreamTrackGenerator?: unknown;
+  };
+  return typeof w.VideoFrame === 'function' && typeof w.MediaStreamTrackGenerator === 'function';
 }
 
 const nativeStreamHandles = new WeakMap<MediaStream, StreamControlHandle>();
@@ -104,11 +116,37 @@ export function parseNativeVideoPacket(raw: ArrayBuffer | Uint8Array | number[])
 
   if (bytes.byteLength <= 8) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  // Detect RAW1 binary header: 'R','A','W','1' + seq(u32 LE) + width(u16 LE) + height(u16 LE)
+  if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x41 &&
+    bytes[2] === 0x57 &&
+    bytes[3] === 0x31
+  ) {
+    const seq = view.getUint32(4, true);
+    const width = view.getUint16(8, true);
+    const height = view.getUint16(10, true);
+    const expectedRgba = width * height * 4;
+    if (expectedRgba > 0 && bytes.byteLength === 12 + expectedRgba) {
+      const rgbaBytes = bytes.subarray(12);
+      return {
+        seq,
+        width,
+        height,
+        pixelFormat: 'rgba',
+        jpegBytes: new Uint8Array(0),
+        rgbaBytes,
+      };
+    }
+  }
+
   const seq = view.getUint32(0, true);
   const width = view.getUint16(4, true);
   const height = view.getUint16(6, true);
   const jpegBytes = bytes.subarray(8);
-  return { seq, width, height, jpegBytes };
+  return { seq, width, height, pixelFormat: 'jpeg', jpegBytes };
 }
 
 function parseRawFloat32AudioBytes(raw: ArrayBuffer | Uint8Array | number[]): Float32Array | null {
@@ -340,6 +378,7 @@ export async function startNativeDesktopStream(
   opts: NativeDesktopCaptureOptions
 ): Promise<MediaStream> {
   const { invoke } = await import('@tauri-apps/api/core');
+  const preferRawFrames = supportsWebCodecsTrackGenerator();
   const started = await invoke<NativeCaptureStartResult>('start_native_capture', {
     target: buildTargetPayload(source),
     maxWidth: opts.maxWidth ?? null,
@@ -347,6 +386,7 @@ export async function startNativeDesktopStream(
     fps: Math.max(5, Math.min(60, Math.round(opts.fps || 30))),
     audioEnabled: opts.audioEnabled,
     appAudioOnly: opts.appAudioOnly,
+    preferRawFrames,
   });
 
   const sessionId = started.session_id;
@@ -456,6 +496,10 @@ export async function startNativeDesktopStream(
     audioEnabled: opts.audioEnabled,
     appAudioOnly: opts.appAudioOnly,
     captureBackend: started.capture_backend || 'gdi-dwm',
+    transportPipeline:
+      preferRawFrames && started.capture_backend === 'wgc-d3d11' && generatorWriter
+        ? 'webcodecs-raw'
+        : 'canvas-jpeg',
     stopAll: () => stopAll(false),
     updateVideo: async ({ maxWidth, maxHeight, fps }) => {
       currentFps = Math.max(5, Math.min(60, Math.round(fps || 30)));
@@ -482,6 +526,32 @@ export async function startNativeDesktopStream(
         lastSeq = pkt.seq;
         currentWidth = pkt.width || currentWidth;
         currentHeight = pkt.height || currentHeight;
+
+        if (pkt.pixelFormat === 'rgba' && pkt.rgbaBytes && generatorWriter) {
+          const rgbaCopy = new Uint8Array(pkt.rgbaBytes.byteLength);
+          rgbaCopy.set(pkt.rgbaBytes);
+          const FrameCtor = VideoFrame as unknown as new (
+            data: BufferSource,
+            init: {
+              format: 'RGBA';
+              codedWidth: number;
+              codedHeight: number;
+              timestamp: number;
+            }
+          ) => VideoFrame;
+          const frame = new FrameCtor(rgbaCopy, {
+            format: 'RGBA',
+            codedWidth: currentWidth,
+            codedHeight: currentHeight,
+            timestamp: Math.round(performance.now() * 1000),
+          });
+          try {
+            await generatorWriter.write(frame);
+          } finally {
+            frame.close();
+          }
+          continue;
+        }
 
         const copyBuf = new Uint8Array(pkt.jpegBytes.byteLength);
         copyBuf.set(pkt.jpegBytes);

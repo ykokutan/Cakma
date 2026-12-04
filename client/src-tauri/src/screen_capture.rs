@@ -132,11 +132,66 @@ pub(crate) fn pack_video_frame_packet(
     packet
 }
 
+pub(crate) fn pack_raw_rgba_frame_packet(
+    seq: u32,
+    width: u16,
+    height: u16,
+    rgba_bytes: &[u8],
+) -> Vec<u8> {
+    let mut packet = Vec::with_capacity(12 + rgba_bytes.len());
+    packet.extend_from_slice(b"RAW1");
+    packet.extend_from_slice(&seq.to_le_bytes());
+    packet.extend_from_slice(&width.to_le_bytes());
+    packet.extend_from_slice(&height.to_le_bytes());
+    packet.extend_from_slice(rgba_bytes);
+    packet
+}
+
+pub(crate) fn convert_bgra_to_rgba_scaled(
+    src_w: u32,
+    src_h: u32,
+    bgra: &[u8],
+    max_w: Option<u32>,
+    max_h: Option<u32>,
+) -> Result<(u16, u16, Vec<u8>), String> {
+    let expected = (src_w as usize) * (src_h as usize) * 4;
+    if bgra.len() < expected || src_w < 2 || src_h < 2 {
+        return Err("Geçersiz BGRA kare boyutu".to_string());
+    }
+    let (dst_w, dst_h) = compute_scaled_capture_dims(src_w, src_h, max_w, max_h);
+    let mut rgba = vec![0u8; (dst_w as usize) * (dst_h as usize) * 4];
+    if dst_w == src_w && dst_h == src_h {
+        for (dst, src) in rgba.chunks_exact_mut(4).zip(bgra[..expected].chunks_exact(4)) {
+            dst[0] = src[2];
+            dst[1] = src[1];
+            dst[2] = src[0];
+            dst[3] = 255;
+        }
+    } else {
+        for y in 0..dst_h {
+            let sy = ((y as u64 * src_h as u64) / dst_h as u64) as usize;
+            let src_row_off = sy * (src_w as usize) * 4;
+            let dst_row_off = (y as usize) * (dst_w as usize) * 4;
+            for x in 0..dst_w {
+                let sx = ((x as u64 * src_w as u64) / dst_w as u64) as usize;
+                let s_idx = src_row_off + sx * 4;
+                let d_idx = dst_row_off + (x as usize) * 4;
+                rgba[d_idx] = bgra[s_idx + 2];
+                rgba[d_idx + 1] = bgra[s_idx + 1];
+                rgba[d_idx + 2] = bgra[s_idx];
+                rgba[d_idx + 3] = 255;
+            }
+        }
+    }
+    Ok((dst_w as u16, dst_h as u16, rgba))
+}
+
 struct LatestFrameState {
     seq: u32,
     width: u16,
     height: u16,
     jpeg: Vec<u8>,
+    is_raw: bool,
     ended: bool,
 }
 
@@ -1326,6 +1381,7 @@ pub async fn start_native_capture(
     fps: Option<u32>,
     audio_enabled: Option<bool>,
     app_audio_only: Option<bool>,
+    prefer_raw_frames: Option<bool>,
 ) -> Result<NativeCaptureStartResult, String> {
     #[cfg(target_os = "windows")]
     {
@@ -1338,6 +1394,7 @@ pub async fn start_native_capture(
         let init_max_h = max_height.unwrap_or(0);
         let want_audio = audio_enabled.unwrap_or(false);
         let only_app_audio = app_audio_only.unwrap_or(true);
+        let want_raw = prefer_raw_frames.unwrap_or(false);
 
         let (mon_x, mon_y, mon_w, mon_h, resolved_w, resolved_h) = if source_type == "window" {
             let h = hwnd.ok_or_else(|| "Pencere ID eksik".to_string())?;
@@ -1382,6 +1439,7 @@ pub async fn start_native_capture(
                 width: resolved_w as u16,
                 height: resolved_h as u16,
                 jpeg: Vec::new(),
+                is_raw: false,
                 ended: false,
             }),
             Condvar::new(),
@@ -1450,21 +1508,32 @@ pub async fn start_native_capture(
                 let opt_w = (mw > 0).then_some(mw);
                 let opt_h = (mh > 0).then_some(mh);
 
-                let mut frame_res: Option<Result<(u16, u16, Vec<u8>), String>> = None;
+                let mut frame_res: Option<Result<(u16, u16, Vec<u8>, bool), String>> = None;
 
                 if let Some(ref mut wgc) = wgc_opt {
                     match wgc.capture_next_bgra() {
                         Ok(Some((bw, bh, bgra))) => {
                             wgc_warmup_empty = 0;
                             wgc_consecutive_err = 0;
-                            frame_res = Some(scratch.encode_bgra_slice_to_jpeg(
-                                bw,
-                                bh,
-                                &bgra,
-                                opt_w,
-                                opt_h,
-                                adaptive_quality,
-                            ));
+                            if want_raw {
+                                frame_res = Some(
+                                    convert_bgra_to_rgba_scaled(bw, bh, &bgra, opt_w, opt_h)
+                                        .map(|(w, h, buf)| (w, h, buf, true)),
+                                );
+                            } else {
+                                frame_res = Some(
+                                    scratch
+                                        .encode_bgra_slice_to_jpeg(
+                                            bw,
+                                            bh,
+                                            &bgra,
+                                            opt_w,
+                                            opt_h,
+                                            adaptive_quality,
+                                        )
+                                        .map(|(w, h, jpg)| (w, h, jpg, false)),
+                                );
+                            }
                         }
                         Ok(None) => {
                             if seq == 0 {
@@ -1484,7 +1553,7 @@ pub async fn start_native_capture(
                 }
 
                 if wgc_opt.is_none() && frame_res.is_none() {
-                    frame_res = Some(if thread_source_type == "window" {
+                    let gdi_res = if thread_source_type == "window" {
                         match hwnd {
                             Some(h) => scratch.capture_window(h, opt_w, opt_h, adaptive_quality, true),
                             None => Err("WINDOW_CLOSED".to_string()),
@@ -1500,12 +1569,13 @@ pub async fn start_native_capture(
                             adaptive_quality,
                             true,
                         )
-                    });
+                    };
+                    frame_res = Some(gdi_res.map(|(w, h, jpg)| (w, h, jpg, false)));
                 }
 
                 if let Some(res) = frame_res {
                     match res {
-                        Ok((w, h, jpg)) => {
+                        Ok((w, h, jpg, is_raw_frame)) => {
                             seq = seq.wrapping_add(1);
                             let (lk, cv) = &*thread_signal;
                             if let Ok(mut st) = lk.lock() {
@@ -1513,12 +1583,15 @@ pub async fn start_native_capture(
                                 st.width = w;
                                 st.height = h;
                                 st.jpeg = jpg;
+                                st.is_raw = is_raw_frame;
                                 cv.notify_all();
                             }
-                            adaptive_quality = compute_adaptive_jpeg_quality(
-                                tick_start.elapsed().as_millis(),
-                                target_fps,
-                            );
+                            if !is_raw_frame {
+                                adaptive_quality = compute_adaptive_jpeg_quality(
+                                    tick_start.elapsed().as_millis(),
+                                    target_fps,
+                                );
+                            }
                         }
                         Err(ref code) if code == "WINDOW_CLOSED" => {
                             let (lk, cv) = &*thread_signal;
@@ -1564,7 +1637,15 @@ pub async fn start_native_capture(
 
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (target, max_width, max_height, fps, audio_enabled, app_audio_only);
+        let _ = (
+            target,
+            max_width,
+            max_height,
+            fps,
+            audio_enabled,
+            app_audio_only,
+            prefer_raw_frames,
+        );
         Err("Yerel ekran yakalama yalnızca Windows'ta desteklenir.".to_string())
     }
 }
@@ -1626,7 +1707,11 @@ pub async fn poll_native_capture_frame(
             return Ok(tauri::ipc::Response::new(Vec::new()));
         }
 
-        let packet = pack_video_frame_packet(guard.seq, guard.width, guard.height, &guard.jpeg);
+        let packet = if guard.is_raw {
+            pack_raw_rgba_frame_packet(guard.seq, guard.width, guard.height, &guard.jpeg)
+        } else {
+            pack_video_frame_packet(guard.seq, guard.width, guard.height, &guard.jpeg)
+        };
         Ok(tauri::ipc::Response::new(packet))
     })
     .await
@@ -1721,6 +1806,29 @@ mod screen_capture_tests {
         assert_eq!(compute_adaptive_jpeg_quality(20, 60), 62);
         assert_eq!(compute_adaptive_jpeg_quality(15, 30), 82);
         assert_eq!(compute_adaptive_jpeg_quality(25, 30), 72);
+    }
+
+    #[test]
+    fn converts_bgra_to_rgba_and_packs_raw1_frame_packet() {
+        use super::{convert_bgra_to_rgba_scaled, pack_raw_rgba_frame_packet};
+        // 2x2 BGRA buffer: B=10, G=20, R=30, A=0 -> RGBA: R=30, G=20, B=10, A=255
+        let bgra = [
+            10, 20, 30, 0,
+            40, 50, 60, 0,
+            70, 80, 90, 0,
+            100, 110, 120, 0,
+        ];
+        let (w, h, rgba) = convert_bgra_to_rgba_scaled(2, 2, &bgra, None, None).unwrap();
+        assert_eq!((w, h), (2, 2));
+        assert_eq!(&rgba[0..4], &[30, 20, 10, 255]);
+        assert_eq!(&rgba[4..8], &[60, 50, 40, 255]);
+
+        let pkt = pack_raw_rgba_frame_packet(9, w, h, &rgba);
+        assert_eq!(&pkt[0..4], b"RAW1");
+        assert_eq!(u32::from_le_bytes([pkt[4], pkt[5], pkt[6], pkt[7]]), 9);
+        assert_eq!(u16::from_le_bytes([pkt[8], pkt[9]]), 2);
+        assert_eq!(u16::from_le_bytes([pkt[10], pkt[11]]), 2);
+        assert_eq!(pkt.len(), 12 + rgba.len());
     }
 
     #[cfg(target_os = "windows")]

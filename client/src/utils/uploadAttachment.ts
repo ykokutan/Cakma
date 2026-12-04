@@ -213,7 +213,97 @@ export async function uploadBinaryWithProgress(
   }
 }
 
-/** Compress (for raster images) and upload a browser `File` via streaming binary endpoint. */
+export const CHUNKED_UPLOAD_THRESHOLD_BYTES = 4 * 1024 * 1024;
+export const CHUNKED_UPLOAD_PART_BYTES = 1024 * 1024;
+
+export async function uploadFileChunked(
+  host: string,
+  params: { name: string; type: string; blob: Blob },
+  opts: UploadProgressOptions = {}
+): Promise<MessageAttachment> {
+  const totalSize = params.blob.size;
+  const totalChunks = Math.max(1, Math.ceil(totalSize / CHUNKED_UPLOAD_PART_BYTES));
+
+  const initResp = await authFetch(host, '/api/upload/chunked/init', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: opts.signal,
+    body: JSON.stringify({
+      fileName: params.name,
+      mimeType: params.type || 'application/octet-stream',
+      totalSize,
+      totalChunks,
+    }),
+  });
+  const initJson = (await initResp.json().catch(() => null)) as {
+    ok?: boolean;
+    uploadId?: string;
+    error?: string;
+  } | null;
+  if (!initResp.ok || !initJson?.ok || !initJson.uploadId) {
+    throw new Error(initJson?.error || `"${params.name}" parçalı yükleme başlatılamadı.`);
+  }
+
+  const uploadId = initJson.uploadId;
+  const startAt = Date.now();
+  let uploadedBytes = 0;
+
+  for (let idx = 0; idx < totalChunks; idx++) {
+    if (opts.signal?.aborted) {
+      throw new DOMException('Yükleme iptal edildi.', 'AbortError');
+    }
+    const start = idx * CHUNKED_UPLOAD_PART_BYTES;
+    const end = Math.min(totalSize, start + CHUNKED_UPLOAD_PART_BYTES);
+    const slice = params.blob.slice(start, end);
+
+    let lastErr: Error | null = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const partResp = await authFetch(host, `/api/upload/chunked/${encodeURIComponent(uploadId)}/${idx}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          signal: opts.signal,
+          body: slice,
+        });
+        if (!partResp.ok) {
+          const errBody = (await partResp.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(errBody?.error || `Parça ${idx + 1}/${totalChunks} yüklenemedi.`);
+        }
+        lastErr = null;
+        break;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') throw err;
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, 250 * attempt));
+        }
+      }
+    }
+    if (lastErr) throw lastErr;
+
+    uploadedBytes += end - start;
+    const elapsedSec = Math.max(0.1, (Date.now() - startAt) / 1000);
+    const pct = Math.min(99, Math.round((uploadedBytes / Math.max(1, totalSize)) * 100));
+    opts.onProgress?.(pct, uploadedBytes / elapsedSec);
+  }
+
+  const completeResp = await authFetch(host, `/api/upload/chunked/${encodeURIComponent(uploadId)}/complete`, {
+    method: 'POST',
+    signal: opts.signal,
+  });
+  const completeJson = (await completeResp.json().catch(() => null)) as {
+    ok?: boolean;
+    attachment?: MessageAttachment;
+    error?: string;
+  } | null;
+  if (!completeResp.ok || !completeJson?.ok || !completeJson.attachment) {
+    throw new Error(completeJson?.error || `"${params.name}" tamamlanamadı.`);
+  }
+  opts.onProgress?.(100);
+  return completeJson.attachment;
+}
+
+/** Compress (for raster images) and upload a browser `File` via streaming or chunked endpoint. */
 export async function uploadAttachmentFile(
   host: string,
   file: File,
@@ -231,13 +321,25 @@ export async function uploadAttachmentFile(
       throw new Error(`"${file.name}" çok büyük! Lütfen ${maxMb}MB'dan küçük dosyalar yükleyin.`);
     }
     const bytes = dataUrlToBytes(optimized.dataUrl);
+    const imageBlob = new Blob([bytes as BlobPart], { type: optimized.type });
+    if (imageBlob.size > CHUNKED_UPLOAD_THRESHOLD_BYTES) {
+      return uploadFileChunked(host, { name: optimized.name, type: optimized.type, blob: imageBlob }, opts);
+    }
     return uploadBinaryWithProgress(
       host,
       {
         name: optimized.name,
         type: optimized.type,
-        blob: new Blob([bytes as BlobPart], { type: optimized.type }),
+        blob: imageBlob,
       },
+      opts
+    );
+  }
+
+  if (file.size > CHUNKED_UPLOAD_THRESHOLD_BYTES && file.size <= maxMb * 1024 * 1024) {
+    return uploadFileChunked(
+      host,
+      { name: file.name, type: file.type || 'application/octet-stream', blob: file },
       opts
     );
   }

@@ -590,6 +590,11 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
                         {nativeStreamMeta.captureBackend === 'wgc-d3d11' ? 'GPU WGC' : 'GDI'}
                       </div>
                     )}
+                    {nativeStreamMeta?.transportPipeline === 'webcodecs-raw' && (
+                      <div className="px-2 py-1 rounded-full bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[10px] font-mono font-bold backdrop-blur-md">
+                        WebCodecs RAW
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
