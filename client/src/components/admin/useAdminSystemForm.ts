@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AdminDashboardData } from './adminTypes';
 import type { FloatingSaveDiffItem } from '../ui/WorkspaceShell';
 
@@ -341,7 +341,17 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
     dedicated: true,
     backups: false,
   });
-  const [isSystemDirty, setIsSystemDirty] = useState<boolean>(false);
+  const [isSystemDirty, setIsSystemDirtyState] = useState<boolean>(false);
+  const isDirtyRef = useRef<boolean>(false);
+  const lastSyncedSnapshotRef = useRef<string>('');
+
+  const setIsSystemDirty = useCallback((next: boolean) => {
+    isDirtyRef.current = next;
+    if (!next) {
+      lastSyncedSnapshotRef.current = '';
+    }
+    setIsSystemDirtyState(next);
+  }, []);
 
   const syncFromServer = useCallback((cfg: NonNullable<AdminDashboardData['systemConfig']>) => {
     setSysRegEnabled(cfg.registrationEnabled);
@@ -421,17 +431,20 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
   }, []);
 
   useEffect(() => {
-    if (systemConfig && !isSystemDirty) {
-      syncFromServer(systemConfig);
-    }
+    if (!systemConfig || isDirtyRef.current) return;
+    const serialized = JSON.stringify(systemConfig);
+    if (serialized === lastSyncedSnapshotRef.current) return;
+    lastSyncedSnapshotRef.current = serialized;
+    syncFromServer(systemConfig);
   }, [systemConfig, isSystemDirty, syncFromServer]);
 
   const discardChanges = useCallback(() => {
     if (systemConfig) {
+      lastSyncedSnapshotRef.current = JSON.stringify(systemConfig);
       syncFromServer(systemConfig);
     }
     setIsSystemDirty(false);
-  }, [systemConfig, syncFromServer]);
+  }, [systemConfig, syncFromServer, setIsSystemDirty]);
 
   const buildPayload = useCallback((): SystemConfigUpdatePayload => {
     const bannedWords = sysGlobalBannedWordsText

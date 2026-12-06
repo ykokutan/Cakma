@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v2.3.0 - Latest */}
+        {/* v2.4.0 - Latest */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-300">v2.3.0 — Medya Stüdyosu, Çekiliş &amp; Takım Bölücü, Ortak Defter &amp; Sunucu Otomasyonu</span>
+            <span className="text-xs font-bold text-emerald-300">v2.4.0 — Spatial Glass 2.0 Yönetim Konsolu &amp; Ayarlar Yenilemesi</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Ortak Spatial Glass 2.0 Çalışma Alanı:</span> Kullanıcı Ayarları ve Sistem Yönetim Konsolu; sol kategorize ray, breadcrumb üst çubuk, canlı arama ve <code className="text-emerald-200">ESC</code> kapatma deneyimiyle tam ekran çalışma alanına taşındı.</li>
+            <li><span className="text-white font-semibold">Kullanıcı Ayarları 2.0 (8 Kategori):</span> 8 temiz kategori + üst alt-sekmeler, hedef kartı vurgulayan canlı arama, <code className="text-emerald-200">JSON Profil Yedeği</code> dışa/içe aktarma, bulut eşitleme ve kategori bazlı varsayılana sıfırlama eklendi.</li>
+            <li><span className="text-white font-semibold">Sistem Yönetim Kokpiti &amp; Komut Paleti:</span> 7 lazy modül, modül içi <code className="text-emerald-200">Ctrl+K</code> Komut Paleti, <code className="text-emerald-200">Hazır Bulunuşluk (Readiness)</code> taraması, Canlı Log Akışı duraklatma ve 3 katmanlı Alt-Admin yetkileri (<code className="text-emerald-200">Süper Admin / Operatör / Moderatör</code>) geldi.</li>
+            <li><span className="text-white font-semibold">Yapılandırma Farkı &amp; Geri Alma (Rollback):</span> Gizli alanları maskeleyen canlı Diff Kaydet çubuğu ve son 15 yapılandırma değişikliğini tek tıkla geri yükleyebilen Revizyon Geçmişi eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v2.3.0 */}
+        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-200">v2.3.0 — Medya Stüdyosu, Çekiliş &amp; Takım Bölücü, Ortak Defter &amp; Sunucu Otomasyonu</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/60 font-semibold">Arşiv</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Ses, Yayın &amp; Medya Stüdyosu:</span> Çoklu Yayın 2×2 Izgarasında her yayına tek tıkla <code className="text-emerald-200">Odakla</code>, <code className="text-emerald-200">15s / 30s</code> Anlık Yayın Geri Sarma (<code className="text-emerald-200">0.5x / 1x / 1.5x</code>) ve oy sıralamalı <code className="text-emerald-200">Ortak DJ Kuyruğu &amp; Vote-Skip</code> eklendi.</li>

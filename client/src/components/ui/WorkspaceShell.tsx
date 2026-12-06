@@ -230,8 +230,9 @@ export const WorkspaceFloatingSaveBar: React.FC<{
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[min(740px,calc(100vw-2rem))] animate-spring-in">
-      {showDiff && diffs && diffs.length > 0 && (
+    <div className="fixed bottom-4 inset-x-4 z-[60] flex justify-center pointer-events-none">
+      <div className="w-full max-w-[740px] pointer-events-auto animate-spring-in">
+        {showDiff && diffs && diffs.length > 0 && (
         <div className="mb-2 rounded-2xl bg-[#0c101b]/95 border border-amber-400/35 backdrop-blur-2xl p-3.5 shadow-2xl max-h-56 overflow-y-auto space-y-1.5">
           <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1">
             Değişiklik Farkı ({diffs.length})
@@ -299,6 +300,7 @@ export const WorkspaceFloatingSaveBar: React.FC<{
             </button>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

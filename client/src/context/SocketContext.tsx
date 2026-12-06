@@ -4822,7 +4822,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Admin Methods
-  const fetchAdminData = async () => {
+  const fetchAdminData = useCallback(async () => {
     socket?.emit('admin_request_data');
 
     // Also fetch dedicated server registry & master licenses directly from master server
@@ -4881,7 +4881,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       }
     } catch {}
-  };
+  }, [socket, currentServerHost]);
 
   const adminChangeRole = (targetUsername: string, newRole: 'admin' | 'user') => {
     socket?.emit('admin_change_role', { targetUsername, newRole });
