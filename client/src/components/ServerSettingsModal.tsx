@@ -27,6 +27,7 @@ import {
   FileJson,
   Bot,
   Image as ImageIcon,
+  Search,
   Webhook,
   GripVertical,
   RotateCcw,
@@ -39,6 +40,16 @@ import {
   Sparkles as OnboardingSparklesIcon,
   Workflow as AutomationWorkflowIcon,
 } from 'lucide-react';
+import {
+  WorkspaceFloatingSaveBar,
+  WorkspaceShell,
+  WorkspaceStatusBadge,
+  type WorkspaceNavGroup,
+} from './ui/WorkspaceShell';
+import {
+  computeServerOverviewDiff,
+  extractServerBaselineSnapshot,
+} from '../utils/serverSettingsDiff';
 
 const WebhooksTab = lazy(() =>
   import('./server/WebhooksTab').then((m) => ({ default: m.WebhooksTab }))
@@ -199,27 +210,70 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
     setRolePerms(r.permissions);
   };
 
-  // Members Tab Search
+  // Members Tab Search & Sidebar Nav Filter
   const [memberSearch, setMemberSearch] = useState('');
+  const [navSearch, setNavSearch] = useState('');
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [draggingRoleId, setDraggingRoleId] = useState<string | null>(null);
   const [dragOverRoleId, setDragOverRoleId] = useState<string | null>(null);
 
-  const isOverviewDirty =
-    name !== server.name ||
-    icon !== (server.icon || '💬') ||
-    bannerGradient !== (server.bannerGradient || BANNER_THEMES[0].class) ||
-    bannerImage !== (server.bannerImage || '') ||
-    description !== (server.description || '') ||
-    isPublic !== (server.isPublic !== false) ||
-    category !== (server.category || 'community') ||
-    bitrateKbps !== (server.bitrateKbps || 128) ||
-    sfuMode !== (server.sfuMode || 'auto') ||
-    afkChannelId !== (server.afkChannelId || '') ||
-    afkTimeoutMinutes !== (server.afkTimeoutMinutes || 15) ||
-    voiceRegion !== (server.voiceRegion || 'tr-istanbul') ||
-    verificationLevel !== (server.verificationLevel || 'low') ||
-    autoModEnabled !== (server.autoModEnabled ?? true);
+  const baselineSnapshot = extractServerBaselineSnapshot(server, BANNER_THEMES[0].class);
+  const currentSnapshot = {
+    name,
+    icon,
+    bannerGradient,
+    bannerImage,
+    description,
+    isPublic,
+    category,
+    tags: tagsText
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+      .slice(0, 6),
+    systemChannelId,
+    defaultNotification,
+    vanityCode,
+    welcomeEnabled,
+    welcomeChannelId,
+    welcomeMessage,
+    autoRoleId,
+    bitrateKbps,
+    sfuMode,
+    afkChannelId,
+    afkTimeoutMinutes,
+    voiceRegion,
+    verificationLevel,
+    autoModEnabled,
+  };
+  const overviewDiffs = computeServerOverviewDiff(baselineSnapshot, currentSnapshot);
+  const isOverviewDirty = overviewDiffs.length > 0;
+
+  const handleDiscardOverview = () => {
+    setName(baselineSnapshot.name);
+    setIcon(baselineSnapshot.icon);
+    setBannerGradient(baselineSnapshot.bannerGradient);
+    setBannerImage(baselineSnapshot.bannerImage);
+    setDescription(baselineSnapshot.description);
+    setIsPublic(baselineSnapshot.isPublic);
+    setCategory(baselineSnapshot.category);
+    setTagsText(baselineSnapshot.tags.join(', '));
+    setSystemChannelId(baselineSnapshot.systemChannelId);
+    setDefaultNotification(baselineSnapshot.defaultNotification);
+    setVanityCode(baselineSnapshot.vanityCode);
+    setWelcomeEnabled(baselineSnapshot.welcomeEnabled);
+    setWelcomeChannelId(baselineSnapshot.welcomeChannelId);
+    setWelcomeMessage(baselineSnapshot.welcomeMessage);
+    setAutoRoleId(baselineSnapshot.autoRoleId);
+    setBitrateKbps(baselineSnapshot.bitrateKbps);
+    setSfuMode(baselineSnapshot.sfuMode);
+    setAfkChannelId(baselineSnapshot.afkChannelId);
+    setAfkTimeoutMinutes(baselineSnapshot.afkTimeoutMinutes);
+    setVoiceRegion(baselineSnapshot.voiceRegion);
+    setVerificationLevel(baselineSnapshot.verificationLevel);
+    setAutoModEnabled(baselineSnapshot.autoModEnabled);
+    setConfirmCloseOpen(false);
+  };
 
   const handleRequestClose = () => {
     if (isOverviewDirty) {
@@ -308,7 +362,9 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
 
   const handleCopyInvite = () => {
     const inviteUrl = `https://ses.yahyakemalokutan.com/c/${vanityCode.trim() || server.id}`;
-    navigator.clipboard.writeText(inviteUrl);
+    try {
+      void navigator.clipboard?.writeText(inviteUrl)?.catch(() => {});
+    } catch {}
     setCopiedInvite(true);
     setTimeout(() => setCopiedInvite(false), 2000);
   };
@@ -485,22 +541,229 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
       setDragOverRoleId(null);
     };
 
+  const tabTitles: Record<typeof activeTab, string> = {
+    overview: 'Genel Bakış & Tema',
+    voice: 'Ses Kalitesi & WebRTC',
+    roles: 'Roller & Yetkiler',
+    members: 'Üye Yönetimi',
+    welcome: 'Karşılama & Auto-Rol',
+    onboarding: t(language, 'serverOnboarding'),
+    security: 'Güvenlik & Anti-Raid',
+    audit_mod: t(language, 'serverAuditLog'),
+    automation: t(language, 'automationRules'),
+    scheduled: t(language, 'scheduledMessages'),
+    webhooks: t(language, 'tabWebhooks'),
+    snapshot_feeds: 'Yedekleme, Snapshot & RSS',
+    backup: 'Yedek & Şablon',
+    danger: 'Tehlikeli Bölge',
+  };
+
+  const allNavGroups: Array<{
+    title: string;
+    items: Array<WorkspaceNavGroup['items'][number] & { keywords: string }>;
+  }> = [
+    {
+      title: 'Sunucu Kimliği & Ses',
+      items: [
+        {
+          id: 'overview',
+          label: 'Genel Bakış & Tema',
+          icon: Settings,
+          keywords: 'genel bakış ad simge kapak banner keşfet kategori etiket davet vanity',
+        },
+        {
+          id: 'voice',
+          label: 'Ses Kalitesi & WebRTC',
+          icon: Radio,
+          badge: { text: `${bitrateKbps}k`, tone: 'emerald' },
+          keywords: 'ses bitrate opus sfu p2p afk bölge boost livekit',
+        },
+      ],
+    },
+    {
+      title: 'Topluluk & Üyeler',
+      items: [
+        {
+          id: 'roles',
+          label: 'Roller & Yetkiler',
+          icon: Shield,
+          badge: { text: String(server.roles?.length || 0), tone: 'neutral' },
+          keywords: 'rol yetki izin hiyerarşi renk',
+        },
+        {
+          id: 'members',
+          label: 'Üye Yönetimi',
+          icon: Users,
+          badge: { text: String(server.members?.length || 0), tone: 'neutral' },
+          keywords: 'üye at kick yasak rol ata davet',
+        },
+        {
+          id: 'welcome',
+          label: 'Karşılama & Auto-Rol',
+          icon: Bot,
+          keywords: 'karşılama hoş geldin otorol auto rol sistem mesajı',
+        },
+        {
+          id: 'onboarding',
+          label: t(language, 'serverOnboarding'),
+          icon: OnboardingSparklesIcon,
+          keywords: 'onboarding kurallar tarama karşılama doğrulama',
+        },
+      ],
+    },
+    {
+      title: 'Güvenlik & Denetim',
+      items: [
+        {
+          id: 'security',
+          label: 'Güvenlik & Anti-Raid',
+          icon: Lock,
+          keywords: 'güvenlik anti raid moderasyon oto mod link doğrulama',
+        },
+        {
+          id: 'audit_mod',
+          label: t(language, 'serverAuditLog'),
+          icon: AuditClipboardIcon,
+          keywords: 'denetim günlüğü log mod kayıt',
+        },
+      ],
+    },
+    {
+      title: 'Otomasyon, Yedek & Entegrasyon',
+      items: [
+        {
+          id: 'automation',
+          label: t(language, 'automationRules'),
+          icon: AutomationWorkflowIcon,
+          keywords: 'otomasyon kural bot tetikleyici',
+        },
+        {
+          id: 'scheduled',
+          label: t(language, 'scheduledMessages'),
+          icon: ScheduledClockIcon,
+          keywords: 'zamanlanmış mesaj hatırlatma tekrar',
+        },
+        {
+          id: 'webhooks',
+          label: t(language, 'tabWebhooks'),
+          icon: Webhook,
+          keywords: 'webhook discord github forgejo gitea entegrasyon',
+        },
+        {
+          id: 'snapshot_feeds',
+          label: 'Yedekleme, Snapshot & RSS',
+          icon: FileJson,
+          keywords: 'snapshot rss atom besleme zamanlama arşiv',
+        },
+        {
+          id: 'backup',
+          label: 'Yedek & Şablon',
+          icon: FileJson,
+          keywords: 'json yedek indir içe aktar geri yükle şablon',
+        },
+      ],
+    },
+  ];
+
+  const normalizedNavQ = navSearch.trim().toLowerCase();
+  const navGroups: WorkspaceNavGroup[] = allNavGroups
+    .map((g) => ({
+      title: g.title,
+      items: normalizedNavQ
+        ? g.items.filter(
+            (it) =>
+              it.label.toLowerCase().includes(normalizedNavQ) ||
+              it.keywords.toLowerCase().includes(normalizedNavQ)
+          )
+        : g.items,
+    }))
+    .filter((g) => g.items.length > 0);
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fade-in"
-      onClick={handleRequestClose}
-    >
-      <div
-        ref={modalRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${server.name} Sunucu Ayarları`}
-        className="relative w-full max-w-4xl spatial-modal-shell rounded-[28px] flex overflow-hidden h-[620px] text-white animate-spring-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Unsaved Changes Exit Guard */}
-        {confirmCloseOpen && (
-          <div className="absolute top-0 inset-x-0 z-30 px-5 py-3 bg-[#1b1710]/95 backdrop-blur-xl border-b border-amber-400/40 flex flex-wrap items-center justify-between gap-2 animate-fade-in">
+    <WorkspaceShell
+      modalRef={modalRef}
+      ariaLabel={`${server.name} Sunucu Ayarları`}
+      accent="indigo"
+      brandTitle={name || server.name}
+      brandSubtitle="Sunucu Ayarları"
+      brandIcon={
+        <div className="w-9 h-9 rounded-2xl bg-white/10 border border-white/15 overflow-hidden flex items-center justify-center shrink-0">
+          {isImageAvatar(icon) ? (
+            <img src={icon} alt={name} className="w-full h-full object-cover" />
+          ) : (
+            <span className="text-lg">{icon || '💬'}</span>
+          )}
+        </div>
+      }
+      navGroups={navGroups}
+      activeNavId={activeTab}
+      onSelectNav={(id) => setActiveTab(id as typeof activeTab)}
+      sidebarTopSlot={
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={navSearch}
+            onChange={(e) => {
+              const val = e.target.value;
+              setNavSearch(val);
+              const q = val.trim().toLowerCase();
+              if (q) {
+                const hit = allNavGroups
+                  .flatMap((g) => g.items)
+                  .find(
+                    (it) =>
+                      it.label.toLowerCase().includes(q) ||
+                      it.keywords.toLowerCase().includes(q)
+                  );
+                if (hit) setActiveTab(hit.id as typeof activeTab);
+              }
+            }}
+            placeholder="Sunucu ayarı ara..."
+            className="w-full pl-8 pr-7 py-2 rounded-xl bg-black/35 border border-white/10 text-xs text-white placeholder:text-white/35 outline-none focus:border-indigo-400"
+          />
+          {navSearch && (
+            <button
+              type="button"
+              onClick={() => setNavSearch('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-white/45 hover:text-white"
+              aria-label="Aramayı temizle"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      }
+      sidebarFooterSlot={
+        isOwner ? (
+          <button
+            type="button"
+            onClick={() => setActiveTab('danger')}
+            className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition ${
+              activeTab === 'danger'
+                ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/30'
+                : 'text-rose-400 hover:text-rose-200 hover:bg-rose-500/15 border border-rose-500/20'
+            }`}
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>Sunucuyu Sil</span>
+          </button>
+        ) : undefined
+      }
+      breadcrumbs={['Sunucu Ayarları', tabTitles[activeTab]]}
+      headerActionsSlot={
+        <div className="flex items-center gap-2">
+          {boostSummary.tier > 0 && (
+            <WorkspaceStatusBadge tone="amber" text={`Boost Seviye ${boostSummary.tier}`} />
+          )}
+          {isOverviewDirty && (
+            <WorkspaceStatusBadge tone="amber" text={`${overviewDiffs.length} değişiklik`} />
+          )}
+        </div>
+      }
+      topBannerSlot={
+        confirmCloseOpen ? (
+          <div className="px-5 py-3 bg-[#1b1710]/95 backdrop-blur-xl border-b border-amber-400/40 flex flex-wrap items-center justify-between gap-2 animate-fade-in">
             <span className="text-xs font-semibold text-amber-200 flex items-center gap-2">
               <RotateCcw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>Kaydedilmemiş sunucu ayarları var. Kaydetmeden çıkmak istiyor musunuz?</span>
@@ -522,240 +785,29 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
               </button>
             </div>
           </div>
-        )}
-
-        {/* Close Button */}
-        <button
-          onClick={handleRequestClose}
-          className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition z-20"
-          title="Kapat"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        {/* Left Navigation Sidebar */}
-        <div className="w-64 bg-white/[0.02] border-r border-white/[0.08] p-5 flex flex-col justify-between shrink-0">
-          <div className="space-y-4">
-            {/* Server Badge Header */}
-            <div className="flex items-center gap-3 px-2">
-              <div className="w-10 h-10 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-xl shadow">
-                {icon}
-              </div>
-              <div className="truncate min-w-0">
-                <div className="text-xs font-bold text-white truncate">{name}</div>
-                <div className="text-[10px] text-white/40">Sunucu Ayarları</div>
-              </div>
-            </div>
-
-            {/* Navigation Tabs */}
-            <nav className="space-y-1 max-h-[420px] overflow-y-auto pr-1">
-              <button
-                type="button"
-                onClick={() => setActiveTab('overview')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'overview'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Settings className="w-4 h-4" />
-                <span>Genel Bakış & Tema</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('voice')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'voice'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Radio className="w-4 h-4 text-emerald-400" />
-                <span>Ses Kalitesi & WebRTC</span>
-                <span className="ml-auto text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
-                  {bitrateKbps}k
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('onboarding')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'onboarding'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <OnboardingSparklesIcon className="w-4 h-4 text-indigo-400" />
-                <span className="truncate">{t(language, 'serverOnboarding')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('scheduled')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'scheduled'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <ScheduledClockIcon className="w-4 h-4 text-sky-400" />
-                <span className="truncate">{t(language, 'scheduledMessages')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('automation')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'automation'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <AutomationWorkflowIcon className="w-4 h-4 text-emerald-400" />
-                <span className="truncate">{t(language, 'automationRules')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('audit_mod')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'audit_mod'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <AuditClipboardIcon className="w-4 h-4 text-amber-400" />
-                <span className="truncate">{t(language, 'serverAuditLog')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('snapshot_feeds')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'snapshot_feeds'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <FileJson className="w-4 h-4 text-amber-400" />
-                <span className="truncate">Yedek, Akış &amp; Zamanlama</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('security')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'security'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Lock className="w-4 h-4 text-purple-400" />
-                <span>Güvenlik & Moderasyon</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('roles')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'roles'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Shield className="w-4 h-4 text-amber-400" />
-                <span>Roller & Yetkiler</span>
-                <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-white/80">
-                  {server.roles?.length || 0}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('members')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'members'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Users className="w-4 h-4 text-cyan-400" />
-                <span>Üye Yönetimi</span>
-                <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-white/80">
-                  {server.members?.length || 0}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('welcome')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'welcome'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Bot className="w-4 h-4 text-amber-400" />
-                <span>Karşılama & Auto-Rol</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('webhooks')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'webhooks'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Webhook className="w-4 h-4 text-cyan-400" />
-                <span>{t(language, 'tabWebhooks')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('backup')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'backup'
-                    ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <FileJson className="w-4 h-4 text-emerald-400" />
-                <span>Yedek & Şablon</span>
-              </button>
-            </nav>
+        ) : undefined
+      }
+      floatingBarSlot={
+        <WorkspaceFloatingSaveBar
+          visible={isOverviewDirty}
+          changeCount={overviewDiffs.length}
+          diffs={overviewDiffs}
+          title="Kaydedilmemiş sunucu değişiklikleri var"
+          onReset={handleDiscardOverview}
+          onSave={() => handleSaveSettings()}
+          saveLabel="Ayarları Kaydet"
+          resetLabel="Geri Al"
+        />
+      }
+      onClose={handleRequestClose}
+    >
+      <div className="space-y-6">
+        {saveSuccess && (
+          <div className="p-3 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-fade-in shadow-lg">
+            <Check className="w-4 h-4 shrink-0" />
+            <span>Sunucu ayarları ve ses iletim parametreleri başarıyla güncellendi!</span>
           </div>
-
-          {/* Danger Zone Tab */}
-          {isOwner && (
-            <div className="pt-4 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => setActiveTab('danger')}
-                className={`w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'danger'
-                    ? 'bg-red-500 text-white shadow-lg shadow-red-500/30'
-                    : 'text-red-400 hover:text-red-300 hover:bg-red-500/10'
-                }`}
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Sunucuyu Sil</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Content Area */}
-        <div className="flex-1 p-8 overflow-y-auto">
-          {saveSuccess && (
-            <div className="mb-4 p-3 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-fade-in shadow-lg">
-              <Check className="w-4 h-4 shrink-0" />
-              <span>Sunucu ayarları ve ses iletim parametreleri başarıyla güncellendi!</span>
-            </div>
-          )}
+        )}
 
           {/* 1. OVERVIEW & THEME TAB */}
           {activeTab === 'overview' && (
@@ -2055,8 +2107,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
               </div>
             </div>
           )}
-        </div>
       </div>
-    </div>
+    </WorkspaceShell>
   );
 };
