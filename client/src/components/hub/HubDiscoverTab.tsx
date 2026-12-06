@@ -26,6 +26,7 @@ import {
 } from '../../utils/exploreHelpers';
 import { WorkspaceCard, WorkspaceSectionHeader } from '../ui/WorkspaceShell';
 import { HubServerPreviewDrawer } from './HubServerPreviewDrawer';
+import { AdSlot } from '../ads/AdSlot';
 
 const CATEGORY_GRADIENTS: Record<ServerCategory, string> = {
   gaming: 'from-violet-600/80 via-fuchsia-600/60 to-rose-600/70',
@@ -258,6 +259,9 @@ export const HubDiscoverTab: React.FC<HubDiscoverTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* Sponsored Placement (v3.1.0) */}
+      <AdSlot slot="discover_spotlight" variant="spotlight" />
 
       {/* Search, Filters & Tag Chips */}
       <WorkspaceCard>

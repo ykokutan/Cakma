@@ -1,7 +1,7 @@
 export type LegalDocumentId = 'terms' | 'privacy' | 'kvkk' | 'community' | 'cookies';
 
 export const LEGAL_DOCUMENTS_VERSION = '1.1.0';
-export const LEGAL_LAST_UPDATED = '25 Kasım 2026';
+export const LEGAL_LAST_UPDATED = '6 Aralık 2026';
 
 export interface LegalSection {
   heading: string;
@@ -163,9 +163,10 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         ],
       },
       {
-        heading: '6. Üçüncü Taraf Hizmetler ve Alt İşleyenler',
+        heading: '6. Üçüncü Taraf Hizmetler, Sponsorluklar ve Alt İşleyenler',
         paragraphs: [
           'Platform temel olarak kendi barındırılan altyapı üzerinde çalışır. E-posta OTP doğrulamaları yapılandırılmış SMTP/Mail Relay üzerinden iletilir; harici bağlantı önizlemeleri SSRF korumalı sunucu vekili aracılığıyla yalnızca URL başlık bilgisi çeker.',
+          'Platform üzerinde gösterilebilen "Sponsorlu" / "Reklam" kartları davranışsal profilleme olmaksızın bağlamsal olarak sunulur ve yalnızca anonim kampanya gösterim/tıklama sayısı sayılır. İsteğe bağlı üçüncü parti reklam ağları (Web için Google AdSense, Android için Google AdMob) yalnızca kullanıcının Ayarlar → Güvenlik → Üçüncü Parti Reklam Onayı üzerinden açık rıza vermesi hâlinde etkinleştirilir; Tauri masaüstü sürümünde hiçbir zaman 3. parti reklam SDK\'sı çalıştırılmaz.',
         ],
       },
       {
@@ -229,9 +230,9 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         ],
       },
       {
-        heading: '5. Kişisel Verilerin Aktarılması',
+        heading: '5. Kişisel Verilerin Aktarılması ve Reklam Tercihleri',
         paragraphs: [
-          'Kişisel verileriniz pazarlama veya veri ticareti amacıyla üçüncü kişilere aktarılmaz. Yalnızca kendi seçtiğiniz iletişim muhataplarıyla paylaşılan içerikler ilgili sunucu/sohbet katılımcılarına iletilir ve e-posta OTP gönderimleri için yetkili mail aktarım sunucusuna sınırlı aktarım yapılır.',
+          'Kişisel verileriniz veri ticareti amacıyla üçüncü kişilere aktarılmaz. İletişim muhataplarıyla paylaşılan içerikler yalnızca ilgili sunucu/sohbet katılımcılarına iletilir ve e-posta OTP gönderimleri yetkili mail aktarım sunucusundan geçirilir. Üçüncü parti reklam sağlayıcıları (Google AdSense/AdMob) varsayılan olarak kapalıdır ve yalnızca KVKK açık rızası verilmesi durumunda Web/Android istemcilerinde devreye alınır.',
         ],
       },
       {
@@ -354,9 +355,9 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         ],
       },
       {
-        heading: '5. Reklam ve Üçüncü Taraf Takip Çerezlerinin Bulunmaması',
+        heading: '5. Yerli Sponsorluklar ve Üçüncü Taraf Reklam Çerezleri',
         paragraphs: [
-          'Çakma bünyesinde Google Analytics, reklam pikseli, davranışsal takip çerezi veya üçüncü taraf veri toplayıcı SDK\'lar bulunmamaktadır.',
+          'Platformun yerleşik "Sponsorlu / Reklam" kartları takip çerezi kullanmaz. Kullanıcı Ayarlar → Güvenlik üzerinden Google AdSense / AdMob için açık rıza (`cakma_ad_third_party_consent_v1 = granted`) vermediği sürece Web veya Android üzerinde hiçbir üçüncü taraf reklam çerezi veya cihaz reklam kimliği (AAID) çağrılmaz; masaüstü uygulamasında üçüncü parti reklam ağları tamamen devre dışıdır.',
         ],
       },
       {

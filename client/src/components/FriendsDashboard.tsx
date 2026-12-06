@@ -3,6 +3,7 @@ import { useSocket } from '../context/SocketContext';
 import { AvatarView } from './AvatarView';
 import { appConfirm } from '../utils/appDialogs';
 import { FriendUser, User } from '../types';
+import { AdSlot } from './ads/AdSlot';
 import {
   Users,
   UserPlus,
@@ -624,6 +625,8 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
               ))}
             </div>
           )}
+
+          <AdSlot slot="friends_sidebar" variant="sidebar" />
 
           {(onOpenExplore || onOpenCreateServer) && (
             <div className="mt-auto pt-4 border-t border-white/[0.07] space-y-2">

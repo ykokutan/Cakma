@@ -1,7 +1,12 @@
-import React from 'react';
-import { Download, KeyRound, Lock, QrCode, ShieldAlert, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { Download, KeyRound, Lock, Megaphone, QrCode, ShieldAlert, Sparkles } from 'lucide-react';
 import type { User } from '../../types';
 import { downloadTwoFactorBackupCodes } from '../../utils/sessionAndSecurityHelpers';
+import {
+  type AdConsentPreference,
+  getThirdPartyAdConsent,
+  setThirdPartyAdConsent,
+} from '../../utils/adEngine';
 import { AccountSecuritySection } from './AccountSecuritySection';
 import { ActiveSessionsCard } from './ActiveSessionsCard';
 import { PasswordChangeCard } from './PasswordChangeCard';
@@ -71,6 +76,14 @@ export const SettingsSecurityTab: React.FC<SettingsSecurityTabProps> = ({
   onUnblockUser,
   highlightCardId,
 }) => {
+  const [adConsent, setAdConsent] = useState<AdConsentPreference>(() => getThirdPartyAdConsent());
+
+  const handleToggleAdConsent = (granted: boolean) => {
+    const next: AdConsentPreference = granted ? 'granted' : 'denied';
+    setThirdPartyAdConsent(next);
+    setAdConsent(next);
+  };
+
   return (
     <div className="space-y-5">
       <WorkspaceSectionHeader
@@ -322,6 +335,41 @@ export const SettingsSecurityTab: React.FC<SettingsSecurityTabProps> = ({
           </div>
 
           <PasswordChangeCard />
+
+          {/* KVKK 3rd-Party Ad Consent Card */}
+          <WorkspaceCard
+            cardId="privacy-ads-consent"
+            highlighted={highlightCardId === 'privacy-ads-consent'}
+            title="Üçüncü Parti Reklam & SDK Onayı (KVKK)"
+            icon={<Megaphone className="w-4 h-4 text-amber-400" />}
+            headerRight={
+              <WorkspaceStatusBadge
+                text={adConsent === 'granted' ? 'Onaylı (AdSense/AdMob)' : 'Kapalı (Yerli Bağlamsal)'}
+                tone={adConsent === 'granted' ? 'amber' : 'emerald'}
+              />
+            }
+          >
+            <div className="space-y-3 text-xs text-white/70 leading-relaxed">
+              <p>
+                Çakma'daki <strong className="text-white">Sponsorlu / Reklam</strong> kartları davranışsal takip yapmadan bağlamsal olarak sunulur (Adminler ve aktif VIP/Dedicated lisans sahipleri tamamen reklamsızdır). Web üzerinde Google AdSense veya Android APK üzerinde AdMob yalnızca aşağıdaki açık rızanız etkinse yüklenir; masaüstü (Tauri) sürümünde 3. parti reklam SDK'ları hiçbir zaman çalıştırılmaz.
+              </p>
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-black/30 border border-white/10 cursor-pointer">
+                <div>
+                  <div className="font-bold text-white">Üçüncü Parti Reklam Ağlarına Açık Rıza Ver</div>
+                  <div className="text-[11px] text-white/50 mt-0.5">
+                    Kapalıyken (varsayılan) yalnızca çerezsiz yerli sponsor kartları gösterilir.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={adConsent === 'granted'}
+                  onChange={(e) => handleToggleAdConsent(e.target.checked)}
+                  className="accent-amber-500 w-4 h-4 shrink-0"
+                  aria-label="Üçüncü Parti Reklam Ağlarına Açık Rıza Ver"
+                />
+              </label>
+            </div>
+          </WorkspaceCard>
 
           <WorkspaceCard
             cardId="security-blocked"

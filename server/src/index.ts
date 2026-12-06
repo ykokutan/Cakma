@@ -193,6 +193,10 @@ import {
   ConfigRevisionStore,
   registerAdminOperationsRoutes,
 } from './features/adminOperationsService.js';
+import {
+  AdsStore,
+  registerAdsRoutes,
+} from './features/adsService.js';
 import { registerRemoteAssistSocketHandlers } from './features/remoteAssistSocketHandlers.js';
 import { registerSystemAdminSocketHandlers } from './features/systemAdminSocketHandlers.js';
 import { RedisRealtimeBus } from './utils/redisRealtimeBus.js';
@@ -1966,6 +1970,15 @@ registerAdminOperationsRoutes(app, {
   emitToAdmins,
   getEffectiveLiveKitConfig,
   getEffectiveTurnUrl: () => (systemConfig?.turnUrl || process.env.TURN_URL || '').trim(),
+});
+const adsStore = new AdsStore(path.join(getPersistentDir(), 'ads_config.json'));
+registerAdsRoutes(app, {
+  store: adsStore,
+  requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
+  verifySessionTokenWithMeta,
+  getAccount: (usernameLower) => registeredAccounts.get(usernameLower),
+  getLicenses: () => issuedLicenses.values(),
+  addAuditLog,
 });
 registerWebhooksAndTemplatesRoutes(app, {
   verifySessionTokenWithMeta,

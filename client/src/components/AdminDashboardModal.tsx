@@ -66,6 +66,9 @@ const AdminLicensesTab = lazy(() =>
 const AdminStoreTab = lazy(() =>
   import('./admin/AdminStoreTab').then((m) => ({ default: m.AdminStoreTab }))
 );
+const AdminAdsTab = lazy(() =>
+  import('./admin/AdminAdsTab').then((m) => ({ default: m.AdminAdsTab }))
+);
 const AdminBroadcastTab = lazy(() =>
   import('./admin/AdminBroadcastTab').then((m) => ({ default: m.AdminBroadcastTab }))
 );
@@ -158,7 +161,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
 
   const [activeTab, setActiveTab] = useState<AdminModuleTabId>('overview');
   const [securitySubTab, setSecuritySubTab] = useState<'logs' | 'reports'>('logs');
-  const [infraSubTab, setInfraSubTab] = useState<'dedicated' | 'licenses' | 'store'>('dedicated');
+  const [infraSubTab, setInfraSubTab] = useState<'dedicated' | 'licenses' | 'store' | 'ads'>('dedicated');
   const [opsSubTab, setOpsSubTab] = useState<'broadcast' | 'tools'>('broadcast');
   const [inspectUsername, setInspectUsername] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -412,6 +415,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
         ? 'Lisans Yönetimi'
         : infraSubTab === 'store'
         ? 'Mağaza & Fiyatlandırma'
+        : infraSubTab === 'ads'
+        ? 'Reklam & Sponsorluk'
         : 'Dedicated Düğümler',
     ops: opsSubTab === 'tools' ? 'Raporlar & Disk' : 'Sistem Duyurusu',
   };
@@ -697,6 +702,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
                           icon: ShoppingBag,
                           badge: storeForm.fields.storeIsOpen ? 'Açık' : 'Kapalı',
                         },
+                        {
+                          id: 'ads',
+                          label: 'Reklam & Sponsorluk',
+                          icon: Megaphone,
+                        },
                       ]
                     : []),
                 ]}
@@ -727,6 +737,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
 
               {infraSubTab === 'store' && canManageStore && (
                 <AdminStoreTab form={storeForm} onUpdateStoreSettings={adminUpdateStoreSettings} />
+              )}
+
+              {infraSubTab === 'ads' && canManageStore && (
+                <AdminAdsTab onNotify={notify} />
               )}
             </div>
           )}
@@ -789,7 +803,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
           setActiveTab(tab);
           if (tab === 'security' && (subTab === 'logs' || subTab === 'reports')) {
             setSecuritySubTab(subTab);
-          } else if (tab === 'infra' && (subTab === 'dedicated' || subTab === 'licenses' || subTab === 'store')) {
+          } else if (
+            tab === 'infra' &&
+            (subTab === 'dedicated' || subTab === 'licenses' || subTab === 'store' || subTab === 'ads')
+          ) {
             setInfraSubTab(subTab);
           } else if (tab === 'ops' && (subTab === 'broadcast' || subTab === 'tools')) {
             setOpsSubTab(subTab);

@@ -53,6 +53,7 @@ import {
 import type { VerifiedProviderId } from '../types';
 import { LegalDocumentsModal } from './LegalDocumentsModal';
 import { LEGAL_DOCUMENTS_VERSION, type LegalDocumentId } from '../data/legalDocuments';
+import { AdSlot } from './ads/AdSlot';
 
 interface AuthModalProps {
   onClose: () => void;
@@ -678,7 +679,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
                       <div className="flex items-center gap-2">
                         <span className="text-lg font-extrabold tracking-tight text-white">Çakma</span>
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/25 border border-indigo-400/35 text-indigo-200">
-                          v3.0.0
+                          v3.1.0
                         </span>
                       </div>
                       <p className="text-[11px] text-white/55">Spatial Glass 2.0 · Ses &amp; Topluluk</p>
@@ -743,7 +744,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
                 </div>
               </div>
 
-              <div className="pt-4 relative z-10">{renderServerWidget(false)}</div>
+              <div className="pt-4 relative z-10 space-y-3">
+                <AdSlot slot="auth_showcase" variant="compact" />
+                {renderServerWidget(false)}
+              </div>
             </aside>
           )}
 

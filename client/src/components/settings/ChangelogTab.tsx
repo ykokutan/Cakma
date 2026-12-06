@@ -15,11 +15,24 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v3.0.0 - Latest */}
-        <div className="p-3.5 rounded-xl bg-gradient-to-br from-indigo-500/[0.12] via-cyan-500/[0.06] to-amber-500/[0.05] border border-indigo-400/35 space-y-2">
+        {/* v3.1.0 - Latest */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-amber-500/[0.12] via-indigo-500/[0.08] to-emerald-500/[0.06] border border-amber-400/35 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-amber-200">v3.1.0 — Yerli Sponsorluk &amp; AdSense / AdMob Altyapısı</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-100 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-200 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Yerli Sponsorluk Motoru (3 Slot):</span> Keşfet &amp; Sunucu Merkezi (<code className="text-amber-200">discover_spotlight</code>), Arkadaşlar sağ sütunu (<code className="text-amber-200">friends_sidebar</code>) ve Giriş Vitrini (<code className="text-amber-200">auth_showcase</code>) alanlarına <code className="text-amber-200">Sponsorlu / Reklam</code> etiketli, oturum içi kapatılabilir cam kartlar eklendi.</li>
+            <li><span className="text-white font-semibold">Admin Reklam &amp; Sponsorluk Stüdyosu:</span> Kampanya CRUD, canlı önizleme, gösterim/tıklama/CTR analitiği, Google AdSense (Web) + Google AdMob (Android) yapılandırması ve otomatik <code className="text-amber-200">/ads.txt</code> / <code className="text-amber-200">/app-ads.txt</code> servisi eklendi.</li>
+            <li><span className="text-white font-semibold">Otomatik Reklamsız Deneyim &amp; KVKK Uyumu:</span> Adminler ve aktif VIP/Dedicated lisans sahipleri otomatik reklamsız olur; 3. parti AdSense/AdMob betikleri yalnızca kullanıcının Ayarlar → Güvenlik içindeki açık KVKK rızasıyla yüklenir ve Tauri masaüstünde asla çalışmaz.</li>
+          </ul>
+        </div>
+
+        {/* v3.0.0 */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-indigo-500/[0.08] via-cyan-500/[0.05] to-transparent border border-indigo-400/25 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-indigo-200">v3.0.0 — Spatial Glass 2.0 Complete Edition</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-100 font-semibold">Yeni</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-zinc-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-200 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Sunucu Ayarları Workspace 2.0:</span> Sunucu ayarları <code className="text-indigo-200">WorkspaceShell</code> altında 4 temiz gruba ayrıldı; canlı sekme arama, Boost seviye rozetleri ve canlı Diff Kaydet çubuğu eklendi.</li>

@@ -99,6 +99,7 @@ const SETTINGS_SEARCH_INDEX: SearchIndexEntry[] = [
   { id: 's-sec-passkey', label: 'Passkey & WebAuthn / E2EE', categoryLabel: 'Güvenlik', category: 'security', subTab: 'auth', cardId: 'security-passkey', kw: 'passkey webauthn parmak izi doğrulama biometric e2ee kasa kvkk' },
   { id: 's-sec-qr', label: 'QR / Eşleştirme ile Cihaz Onayla', categoryLabel: 'Güvenlik', category: 'security', subTab: 'auth', cardId: 'security-qr', kw: 'qr kod cihaz eşleştirme' },
   { id: 's-sec-sess', label: 'Aktif Oturumlar & Şifre Değiştirme', categoryLabel: 'Güvenlik', category: 'security', subTab: 'sessions', cardId: 'security-sessions', kw: 'şifre oturum gizlilik engellenen' },
+  { id: 's-sec-ads', label: 'Üçüncü Parti Reklam & SDK Onayı (KVKK)', categoryLabel: 'Güvenlik', category: 'security', subTab: 'sessions', cardId: 'privacy-ads-consent', kw: 'reklam sponsorluk kvkk adsense admob çerez gizlilik onay' },
   { id: 's-app-lang', label: 'Uygulama Dili', categoryLabel: 'Görünüm', category: 'appearance', cardId: 'appearance-language', kw: 'dil language türkçe english français deutsch' },
   { id: 's-app-theme', label: 'Tema, Özel Tema & Cam Efekti', categoryLabel: 'Görünüm', category: 'appearance', cardId: 'appearance-themes', kw: 'tema görünüm cam font blur oled neon' },
   { id: 's-app-a11y', label: 'Erişilebilirlik & Yüksek Kontrast', categoryLabel: 'Görünüm', category: 'appearance', cardId: 'appearance-accessibility', kw: 'erişilebilirlik yüksek kontrast renk körlüğü dar monitör motion' },
@@ -432,7 +433,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
     }
   };
 
-  const [appVersion, setAppVersion] = useState<string>('3.0.0');
+  const [appVersion, setAppVersion] = useState<string>('3.1.0');
   const [keywordInput, setKeywordInput] = useState('');
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocumentId | null>(null);
   const [updateProgress, setUpdateProgress] = useState<{

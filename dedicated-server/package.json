@@ -1,6 +1,6 @@
 {
   "name": "voice-dedicated-server",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "type": "module",
   "description": "Licensed Standalone Dedicated Voice & Chat Server (TeamSpeak-Style Self-Hosted)",
   "main": "src/index.ts",

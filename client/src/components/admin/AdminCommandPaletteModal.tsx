@@ -170,6 +170,14 @@ export const AdminCommandPaletteModal: React.FC<AdminCommandPaletteModalProps> =
         onExecute: () => onNavigateModule('infra'),
       },
       {
+        id: 'mod-ads',
+        label: 'Altyapı → Reklam & Sponsorluk Stüdyosu',
+        group: 'Modüller',
+        requiredPerm: 'manage_store',
+        keywords: 'reklam sponsorluk adsense admob ads.txt kampanya ctr',
+        onExecute: () => onNavigateModule('infra', 'ads'),
+      },
+      {
         id: 'mod-ops',
         label: 'Sistem Duyurusu & Disk / Raporlar',
         group: 'Modüller',

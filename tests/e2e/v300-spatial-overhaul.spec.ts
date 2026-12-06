@@ -7,7 +7,7 @@ test.describe('Çakma v3.0.0 Spatial Glass 2.0 Yenileme Paketi', () => {
 
     // 1. Cinematic 2-Column AuthModal Studio + v3.0.0 badge
     await page.goto('/');
-    await expect(page.getByText('v3.0.0').first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
     await expect(page.getByText('Spatial Glass 2.0 · Ses & Topluluk').first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
