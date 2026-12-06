@@ -432,7 +432,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
     }
   };
 
-  const [appVersion, setAppVersion] = useState<string>('2.5.0');
+  const [appVersion, setAppVersion] = useState<string>('3.0.0');
   const [keywordInput, setKeywordInput] = useState('');
   const [legalModalDoc, setLegalModalDoc] = useState<LegalDocumentId | null>(null);
   const [updateProgress, setUpdateProgress] = useState<{

@@ -6,7 +6,7 @@ test.describe('Çakma v2.3.0 Özellik Testleri', () => {
     page.on('pageerror', (err) => pageErrors.push(err));
 
     await page.goto('/');
-    await expect(page.getByText(/^v2\.\d+\.\d+$/).first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

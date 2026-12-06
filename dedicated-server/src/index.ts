@@ -654,7 +654,7 @@ app.get('/api/dedicated/telemetry', (_req, res) => {
   res.json({
     ok: true,
     serverName: config.serverName,
-    version: '2.5.0',
+    version: '3.0.0',
     uptimeSeconds: Math.round(process.uptime()),
     memoryRssMb: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
     memoryHeapMb: Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10,
@@ -753,7 +753,7 @@ app.post('/api/translate', express.json({ limit: '64kb' }), async (req, res) => 
       normalizedSource
     )}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(rawText)}`;
     const upstream = await fetch(gtxUrl, {
-      headers: { 'User-Agent': 'CakmaDedicated/2.5.0' },
+      headers: { 'User-Agent': 'CakmaDedicated/3.0.0' },
       signal: AbortSignal.timeout(5000),
     });
     if (!upstream.ok) {

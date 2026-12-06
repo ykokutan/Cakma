@@ -678,7 +678,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
                       <div className="flex items-center gap-2">
                         <span className="text-lg font-extrabold tracking-tight text-white">Çakma</span>
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/25 border border-indigo-400/35 text-indigo-200">
-                          v2.5.0
+                          v3.0.0
                         </span>
                       </div>
                       <p className="text-[11px] text-white/55">Spatial Glass 2.0 · Ses &amp; Topluluk</p>

@@ -6,7 +6,7 @@ test.describe('Çakma v2.5.0 Keşfet & Sunucu Merkezi', () => {
     page.on('pageerror', (err) => pageErrors.push(err));
 
     await page.goto('/');
-    await expect(page.getByText('v2.5.0').first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

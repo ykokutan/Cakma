@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v2.5.0 - Latest */}
-        <div className="p-3.5 rounded-xl bg-indigo-500/[0.08] border border-indigo-400/30 space-y-2">
+        {/* v3.0.0 - Latest */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-indigo-500/[0.12] via-cyan-500/[0.06] to-amber-500/[0.05] border border-indigo-400/35 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-indigo-200">v3.0.0 — Spatial Glass 2.0 Complete Edition</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-100 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-200 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Sunucu Ayarları Workspace 2.0:</span> Sunucu ayarları <code className="text-indigo-200">WorkspaceShell</code> altında 4 temiz gruba ayrıldı; canlı sekme arama, Boost seviye rozetleri ve canlı Diff Kaydet çubuğu eklendi.</li>
+            <li><span className="text-white font-semibold">Lisans Mağazası Workspace 2.0:</span> Karşılaştırma matrisi, alt cüzdan bakiyesi kartı, güvenli pano kopyalama ve Tauri masaüstü <code className="text-indigo-200">top-9</code> başlık uyumlu süre uzatma deneyimi geldi.</li>
+            <li><span className="text-white font-semibold">Sinematik Giriş &amp; Sosyal Paket:</span> 2 sütunlu <code className="text-indigo-200">AuthModal</code> vitrini, cam kartlı <code className="text-indigo-200">Arkadaşlar</code> panosu ve <code className="text-indigo-200">UserProfileModal</code> yenilendi.</li>
+            <li><span className="text-white font-semibold">2 Sütunlu Canlı Yayın Stüdyosu &amp; Ses Sahnesi:</span> <code className="text-indigo-200">GoLiveModal</code> canlı önizleme + ayar stüdyosu olarak ayrıldı, <code className="text-indigo-200">Ses Odası</code> başlığı, konuşmacı halkaları ve alt kontrol barı Spatial Glass 2.0 tasarımına yükseltildi.</li>
+          </ul>
+        </div>
+
+        {/* v2.5.0 */}
+        <div className="p-3.5 rounded-xl bg-indigo-500/[0.07] border border-indigo-400/25 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-indigo-300">v2.5.0 — Spatial Glass 2.0 Keşfet &amp; Sunucu Merkezi</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/25 text-indigo-200 font-semibold">Yeni</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-zinc-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Birleşik Keşfet &amp; Sunucu Merkezi:</span> Sunucu Ekle/Bağlan ve Keşfet&amp;Rehber tek <code className="text-indigo-200">WorkspaceShell</code> altında birleşti; masaüstünde pencere sürükleme/küçültme/kapatma başlık çubuğu açık kalır.</li>
