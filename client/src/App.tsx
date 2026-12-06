@@ -23,13 +23,13 @@ const UserProfileModal = lazy(() => import('./components/UserProfileModal').then
 const DownloadAppModal = lazy(() => import('./components/DownloadAppModal').then((m) => ({ default: m.DownloadAppModal })));
 const QuickSwitcherModal = lazy(() => import('./components/QuickSwitcherModal').then((m) => ({ default: m.QuickSwitcherModal })));
 const KeyboardShortcutsModal = lazy(() => import('./components/KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal })));
-const CreateServerModal = lazy(() => import('./components/CreateServerModal').then((m) => ({ default: m.CreateServerModal })));
+const ServerHubModal = lazy(() => import('./components/ServerHubModal').then((m) => ({ default: m.ServerHubModal })));
+import type { ServerHubTabId } from './components/ServerHubModal';
 const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
 const AdminDashboardModal = lazy(() => import('./components/AdminDashboardModal').then((m) => ({ default: m.AdminDashboardModal })));
 const LicenseStoreModal = lazy(() => import('./components/LicenseStoreModal').then((m) => ({ default: m.LicenseStoreModal })));
 const ServerSettingsModal = lazy(() => import('./components/ServerSettingsModal').then((m) => ({ default: m.ServerSettingsModal })));
 const ConnectionDiagnosticsModal = lazy(() => import('./components/ConnectionDiagnosticsModal').then((m) => ({ default: m.ConnectionDiagnosticsModal })));
-const ExploreModal = lazy(() => import('./components/ExploreModal').then((m) => ({ default: m.ExploreModal })));
 const LegalDocumentsModal = lazy(() => import('./components/LegalDocumentsModal').then((m) => ({ default: m.LegalDocumentsModal })));
 const ShareTargetPickerModal = lazy(() =>
   import('./components/modals/ShareTargetPickerModal').then((m) => ({ default: m.ShareTargetPickerModal }))
@@ -193,8 +193,7 @@ const MainLayout: React.FC = () => {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState(false);
   const [isStoreOpen, setIsStoreOpen] = useState(false);
-  const [isCreateServerOpen, setIsCreateServerOpen] = useState(false);
-  const [isExploreOpen, setIsExploreOpen] = useState(false);
+  const [serverHubTab, setServerHubTab] = useState<ServerHubTabId | null>(null);
   const [isDownloadOpen, setIsDownloadOpen] = useState(false);
   const [selectedProfileUser, setSelectedProfileUser] = useState<User | null>(null);
   const [sharedPayload, setSharedPayload] = useState<AndroidSharedPayload | null>(null);
@@ -214,7 +213,7 @@ const MainLayout: React.FC = () => {
 
   useEffect(() => {
     if (isAuthenticated && shouldAutoOpenExplore) {
-      setIsExploreOpen(true);
+      setServerHubTab('discover');
       consumeAutoOpenExplore();
     }
   }, [isAuthenticated, shouldAutoOpenExplore, consumeAutoOpenExplore]);
@@ -408,8 +407,8 @@ const MainLayout: React.FC = () => {
         } md:relative md:flex md:gap-2.5 h-full shrink-0`}
       >
         <ServerSidebar
-          onOpenCreateServer={() => { setIsCreateServerOpen(true); setIsMobileNavOpen(false); }}
-          onOpenExplore={() => { setIsExploreOpen(true); setIsMobileNavOpen(false); }}
+          onOpenCreateServer={() => { setServerHubTab('create'); setIsMobileNavOpen(false); }}
+          onOpenExplore={() => { setServerHubTab('discover'); setIsMobileNavOpen(false); }}
           onOpenDownload={() => { setIsDownloadOpen(true); setIsMobileNavOpen(false); }}
         />
 
@@ -459,8 +458,8 @@ const MainLayout: React.FC = () => {
             onToggleChannelsCollapsed={toggleChannelsCollapsed}
             onOpenProfile={(user) => setSelectedProfileUser(user)}
             onOpenMobileNav={() => setIsMobileNavOpen(true)}
-            onOpenExplore={() => setIsExploreOpen(true)}
-            onOpenCreateServer={() => setIsCreateServerOpen(true)}
+            onOpenExplore={() => setServerHubTab('discover')}
+            onOpenCreateServer={() => setServerHubTab('create')}
           />
         </Suspense>
       </div>
@@ -517,14 +516,17 @@ const MainLayout: React.FC = () => {
           <LicenseStoreModal onClose={() => setIsStoreOpen(false)} />
         )}
 
-        <ExploreModal
-          isOpen={isExploreOpen}
-          onClose={() => setIsExploreOpen(false)}
-          onOpenCreateServer={() => {
-            setIsExploreOpen(false);
-            setIsCreateServerOpen(true);
-          }}
-        />
+        {serverHubTab && (
+          <ServerHubModal
+            isOpen={true}
+            initialTab={serverHubTab}
+            onClose={() => setServerHubTab(null)}
+            onOpenSettings={() => {
+              setServerHubTab(null);
+              setIsSettingsOpen(true);
+            }}
+          />
+        )}
 
         <DownloadAppModal
           isOpen={isDownloadOpen}
@@ -536,10 +538,6 @@ const MainLayout: React.FC = () => {
             payload={sharedPayload}
             onClose={() => setSharedPayload(null)}
           />
-        )}
-
-        {isCreateServerOpen && (
-          <CreateServerModal onClose={() => setIsCreateServerOpen(false)} />
         )}
 
         {isServerSettingsOpen && activeServer && (
@@ -595,7 +593,7 @@ const MainLayout: React.FC = () => {
         onToggleMobileNav={() => setIsMobileNavOpen((prev) => !prev)}
         onOpenExplore={() => {
           setIsMobileNavOpen(false);
-          setIsExploreOpen(true);
+          setServerHubTab('discover');
         }}
         onOpenSettings={() => {
           setIsMobileNavOpen(false);
