@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { t } from '../utils/i18n';
+import { isTauriRuntime } from '../utils/authFetch';
 import { isUserServerOwner } from '../utils/serverIdentity';
 import {
   STATUS_EXPIRY_KEY,
@@ -337,7 +338,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
   };
 
   const handleCopyId = () => {
-    navigator.clipboard.writeText(user.id);
+    void navigator.clipboard?.writeText(user.id)?.catch(() => {});
     setCopiedId(true);
     setTimeout(() => setCopiedId(false), 2000);
   };
@@ -384,7 +385,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-fade-in"
+      className={`fixed inset-x-0 bottom-0 ${isTauriRuntime() ? 'top-9' : 'top-0'} z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xl animate-fade-in`}
       onClick={onClose}
     >
       <div
@@ -392,7 +393,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
         role="dialog"
         aria-modal="true"
         aria-label={`${user.username} Profili`}
-        className="relative w-full max-w-md max-h-[90vh] overflow-y-auto no-scrollbar rounded-[28px] spatial-modal-shell text-white animate-spring-in"
+        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto no-scrollbar rounded-[30px] border border-white/15 bg-[#090d16]/94 shadow-[0_24px_80px_rgba(0,0,0,0.75)] backdrop-blur-2xl text-white animate-spring-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Hidden File Inputs */}
@@ -500,7 +501,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
         </div>
 
         {/* Avatar & Badges Header */}
-        <div className="relative px-6 pb-6 pt-0 bg-neutral-900/80 backdrop-blur-xl">
+        <div className="relative px-6 pb-6 pt-0 bg-gradient-to-b from-[#0b101b]/90 via-[#090d16]/95 to-[#070a12]">
           <div className="flex justify-between items-end -mt-12 mb-4">
             {/* Avatar with Halo Indicator & Frame */}
             <div className="relative group/avatar">
@@ -681,25 +682,25 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
 
             {/* Mini Stats Strip */}
             <div className="grid grid-cols-3 gap-2">
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
-                <span className="text-[10px] text-white/45 flex items-center gap-1">
+              <div className="px-3 py-2 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-between">
+                <span className="text-[10px] text-white/55 flex items-center gap-1">
                   <Layers className="w-3 h-3 text-indigo-400" /> Sunucu
                 </span>
-                <span className="text-xs font-bold text-white/90">{mutualServers.length}</span>
+                <span className="text-xs font-extrabold text-white/95">{mutualServers.length}</span>
               </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
-                <span className="text-[10px] text-white/45 flex items-center gap-1">
+              <div className="px-3 py-2 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-between">
+                <span className="text-[10px] text-white/55 flex items-center gap-1">
                   <Users className="w-3 h-3 text-emerald-400" /> Arkadaş
                 </span>
-                <span className="text-xs font-bold text-white/90">
+                <span className="text-xs font-extrabold text-white/95">
                   {isMe ? friends.length : (user.friends?.length ?? mutualFriends.length)}
                 </span>
               </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
-                <span className="text-[10px] text-white/45 flex items-center gap-1">
+              <div className="px-3 py-2 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-between">
+                <span className="text-[10px] text-white/55 flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-amber-400" /> Rozet
                 </span>
-                <span className="text-xs font-bold text-white/90">{user.badges?.length || 0}</span>
+                <span className="text-xs font-extrabold text-white/95">{user.badges?.length || 0}</span>
               </div>
             </div>
 
@@ -1003,7 +1004,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
             {/* Bio / Hakkında & Social / Mutual Tabs */}
             {!isEditing ? (
               <div className="space-y-2.5 pt-1">
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/10">
+                <div className="flex items-center gap-1 p-1 rounded-2xl bg-white/[0.04] border border-white/10">
                   {[
                     { id: 'about', label: 'Hakkında' },
                     { id: 'servers', label: `${isMe ? 'Sunucular' : 'Ortak Sunucular'} (${mutualServers.length})` },
@@ -1013,10 +1014,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
                       key={tab.id}
                       type="button"
                       onClick={() => setProfileTab(tab.id as 'about' | 'servers' | 'friends')}
-                      className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold transition ${
+                      className={`flex-1 py-1.5 px-2.5 rounded-xl text-[11px] font-semibold transition ${
                         profileTab === tab.id
-                          ? 'bg-white/15 text-white shadow-sm'
-                          : 'text-white/50 hover:text-white/80'
+                          ? 'bg-indigo-500/25 border border-indigo-400/35 text-white shadow-sm'
+                          : 'text-white/55 hover:text-white/90 hover:bg-white/[0.04]'
                       }`}
                     >
                       {tab.label}

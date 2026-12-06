@@ -148,19 +148,25 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-transparent select-none">
-      {/* Top Navbar */}
-      <header className="h-14 px-4 sm:px-6 border-b border-white/[0.06] flex items-center justify-between shrink-0 bg-white/[0.02] backdrop-blur-2xl shadow-sm overflow-x-auto no-scrollbar">
+      {/* Top Navbar — Spatial Glass 2.0 */}
+      <header className="min-h-14 py-2 px-4 sm:px-6 border-b border-white/[0.07] flex items-center justify-between gap-3 shrink-0 bg-gradient-to-r from-white/[0.03] via-indigo-500/[0.03] to-white/[0.02] backdrop-blur-2xl shadow-sm overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 pr-3 sm:pr-4 border-r border-white/10 font-bold text-sm text-white shrink-0">
-            <Users className="w-5 h-5 text-white/70" />
+          <div className="flex items-center gap-2.5 pr-3 sm:pr-4 border-r border-white/10 font-bold text-sm text-white shrink-0">
+            <div className="w-7 h-7 rounded-xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
+              <Users className="w-4 h-4" />
+            </div>
             <span>Arkadaşlar</span>
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-[10px] font-bold text-emerald-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              {onlineFriends.length}
+            </span>
           </div>
 
           {/* Segmented Spatial Capsule Tabs */}
-          <div className="spatial-capsule p-1 rounded-full flex items-center gap-0.5 text-xs font-semibold shrink-0">
+          <div className="spatial-capsule p-1 rounded-full flex items-center gap-0.5 text-xs font-semibold shrink-0 border border-white/10 bg-white/[0.03]">
             <button
               onClick={() => setActiveTab('online')}
-              className={`px-3 py-1 rounded-full transition ${
+              className={`px-3 py-1.5 rounded-full transition ${
                 activeTab === 'online'
                   ? 'bg-white/15 text-white shadow-sm'
                   : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
@@ -171,7 +177,7 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('all')}
-              className={`px-3 py-1 rounded-full transition ${
+              className={`px-3 py-1.5 rounded-full transition ${
                 activeTab === 'all'
                   ? 'bg-white/15 text-white shadow-sm'
                   : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
@@ -182,7 +188,7 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('pending')}
-              className={`relative px-3 py-1 rounded-full transition ${
+              className={`relative px-3 py-1.5 rounded-full transition ${
                 activeTab === 'pending'
                   ? 'bg-white/15 text-white shadow-sm'
                   : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
@@ -190,7 +196,7 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
             >
               <span>Bekleyen</span>
               {pendingCount > 0 && (
-                <span className="ml-1.5 px-1.5 py-0.2 rounded-full bg-red-500 text-white text-[10px] font-bold">
+                <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">
                   {pendingCount}
                 </span>
               )}
@@ -198,10 +204,10 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('add')}
-              className={`px-3 py-1 rounded-full font-bold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-full font-bold transition flex items-center gap-1.5 ${
                 activeTab === 'add'
-                  ? 'ui-accent-soft shadow-sm'
-                  : 'text-emerald-400 hover:bg-emerald-500/10'
+                  ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 shadow-sm'
+                  : 'text-emerald-400 hover:bg-emerald-500/15'
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
@@ -209,6 +215,31 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
             </button>
           </div>
         </div>
+
+        {(onOpenExplore || onOpenCreateServer) && (
+          <div className="hidden md:flex items-center gap-2 shrink-0">
+            {onOpenCreateServer && (
+              <button
+                type="button"
+                onClick={onOpenCreateServer}
+                className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/12 border border-white/10 text-white/85 text-xs font-semibold flex items-center gap-1.5 transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Sunucu Oluştur</span>
+              </button>
+            )}
+            {onOpenExplore && (
+              <button
+                type="button"
+                onClick={onOpenExplore}
+                className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 text-xs font-semibold flex items-center gap-1.5 transition"
+              >
+                <Compass className="w-3.5 h-3.5" />
+                <span>Keşfet</span>
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Main 2-Column Spatial Body */}
@@ -253,60 +284,65 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
         )}
         {/* ADD FRIEND TAB */}
         {activeTab === 'add' ? (
-          <div className="max-w-xl space-y-6 animate-fade-in">
-            <div className="space-y-1">
-              <h2 className="text-lg font-bold text-white tracking-tight uppercase">
-                Arkadaş Ekle
-              </h2>
-              <p className="text-xs text-white/50">
-                Kullanıcı adını girerek Discord & TeamSpeak ağındaki arkadaşlarınıza istek gönderebilirsiniz.
-              </p>
-            </div>
-
-            <form
-              onSubmit={handleSendRequest}
-              className="relative flex items-center p-2 rounded-2xl bg-black/40 border border-white/15 focus-within:border-emerald-500 shadow-xl transition"
-            >
-              <input
-                type="text"
-                value={addUsernameInput}
-                onChange={(e) => setAddUsernameInput(e.target.value)}
-                placeholder="Arkadaş olarak eklemek istediğiniz kullanıcı adı..."
-                className="flex-1 bg-transparent px-3 text-sm text-white placeholder-white/30 outline-none"
-              />
-              <button
-                type="submit"
-                disabled={!addUsernameInput.trim() || isSubmitting}
-                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-30 text-white text-xs font-bold transition shadow-lg shadow-emerald-500/30 flex items-center gap-1.5"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? 'Gönderiliyor...' : 'İstek Gönder'}</span>
-              </button>
-            </form>
-
-            {/* Feedback alert */}
-            {feedback && (
-              <div
-                className={`p-3 rounded-2xl border text-xs flex items-center gap-2.5 animate-fade-in ${
-                  feedback.type === 'success'
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                    : 'bg-red-500/10 border-red-500/30 text-red-300'
-                }`}
-              >
-                {feedback.type === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                ) : (
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-                )}
-                <span>{feedback.message}</span>
+          <div className="max-w-2xl space-y-5 animate-fade-in">
+            <div className="p-6 rounded-3xl bg-gradient-to-br from-emerald-500/10 via-white/[0.03] to-cyan-500/10 border border-emerald-400/20 shadow-xl space-y-4">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                  <UserPlus className="w-3 h-3" />
+                  Sosyal Ağ
+                </div>
+                <h2 className="text-lg font-extrabold text-white tracking-tight">
+                  Arkadaş Ekle
+                </h2>
+                <p className="text-xs text-white/60 leading-relaxed">
+                  Kullanıcı adını girerek Çakma ağındaki arkadaşlarına anında istek gönderebilirsin.
+                </p>
               </div>
-            )}
 
-            <div className="pt-6 border-t border-white/10 flex items-center gap-4 text-white/40 text-xs">
-              <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
-              <span>
-                İpucu: Arkadaşınız çevrimdışı olsa bile kullanıcı adını yazarak istek gönderebilirsiniz.
-              </span>
+              <form
+                onSubmit={handleSendRequest}
+                className="relative flex flex-col sm:flex-row sm:items-center gap-2 p-2 rounded-2xl bg-black/45 border border-white/15 focus-within:border-emerald-400/70 shadow-xl transition"
+              >
+                <input
+                  type="text"
+                  value={addUsernameInput}
+                  onChange={(e) => setAddUsernameInput(e.target.value)}
+                  placeholder="Arkadaş olarak eklemek istediğiniz kullanıcı adı..."
+                  className="flex-1 bg-transparent px-3 py-1.5 text-sm text-white placeholder-white/35 outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!addUsernameInput.trim() || isSubmitting}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-35 text-black text-xs font-extrabold transition shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-1.5"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>{isSubmitting ? 'Gönderiliyor...' : 'İstek Gönder'}</span>
+                </button>
+              </form>
+
+              {feedback && (
+                <div
+                  className={`p-3 rounded-2xl border text-xs flex items-center gap-2.5 animate-fade-in ${
+                    feedback.type === 'success'
+                      ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-200'
+                      : 'bg-rose-500/12 border-rose-500/30 text-rose-200'
+                  }`}
+                >
+                  {feedback.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                  )}
+                  <span>{feedback.message}</span>
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-white/10 flex items-center gap-3 text-white/50 text-xs">
+                <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  İpucu: Arkadaşın çevrimdışı olsa bile kullanıcı adını yazarak istek gönderebilirsin.
+                </span>
+              </div>
             </div>
           </div>
         ) : activeTab === 'pending' ? (
@@ -443,18 +479,18 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {filteredFriends.map((friend) => (
                   <div
                     key={friend.username}
                     onClick={() => handleFriendClick(friend)}
-                    className="group flex items-center justify-between p-2.5 px-3 rounded-2xl bg-white/[0.04] border border-white/5 hover:bg-white/[0.08] cursor-pointer transition"
+                    className="group flex items-center justify-between p-3 px-3.5 rounded-2xl bg-white/[0.035] border border-white/[0.08] hover:bg-white/[0.08] hover:border-white/15 cursor-pointer transition shadow-sm"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="relative shrink-0">
                         <div
-                          className={`w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-lg overflow-hidden ${
-                            (friend as any).isSpeaking ? 'ios-halo' : ''
+                          className={`w-10 h-10 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-center text-lg overflow-hidden ${
+                            (friend as any).isSpeaking ? 'ring-2 ring-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.45)]' : ''
                           }`}
                         >
                           <AvatarView avatar={friend.avatar} alt={friend.username} fallback="👤" className="w-full h-full object-cover" />
@@ -529,19 +565,20 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
         </div>
 
         {/* Şu An Aktif — Sağ Spatial Panel */}
-        <aside className="hidden xl:flex xl:w-80 shrink-0 border-l border-white/[0.06] bg-white/[0.015] flex-col p-5 overflow-y-auto gap-3">
+        <aside className="hidden xl:flex xl:w-80 shrink-0 border-l border-white/[0.07] bg-white/[0.02] backdrop-blur-xl flex-col p-5 overflow-y-auto gap-3.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-white/75">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-white/75 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               Şu An Aktif
             </h3>
-            <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[10px] font-bold text-white/60">
+            <span className="px-2 py-0.5 rounded-full bg-white/[0.07] border border-white/[0.1] text-[10px] font-bold text-white/70">
               {activeNowUsers.length}
             </span>
           </div>
 
           {activeNowUsers.length === 0 ? (
-            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.07] text-center space-y-1.5">
-              <div className="text-xs font-semibold text-white/70">Şimdilik sessiz...</div>
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.08] text-center space-y-1.5">
+              <div className="text-xs font-semibold text-white/75">Şimdilik sessiz...</div>
               <p className="text-[11px] text-white/45 leading-relaxed">
                 Bir arkadaşın ses odasına girdiğinde veya bir oyun başlattığında canlı kartı burada görünür.
               </p>
@@ -552,10 +589,10 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
                 <div
                   key={u.id}
                   onClick={() => onOpenProfile(u)}
-                  className="p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition cursor-pointer space-y-2"
+                  className="p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] hover:border-white/15 transition cursor-pointer space-y-2 shadow-sm"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-full bg-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                    <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
                       <AvatarView avatar={u.avatar} alt={u.username} fallback="👤" className="w-full h-full object-cover" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -585,6 +622,42 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {(onOpenExplore || onOpenCreateServer) && (
+            <div className="mt-auto pt-4 border-t border-white/[0.07] space-y-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">
+                Hızlı Sunucu İşlemleri
+              </div>
+              <div className="grid grid-cols-1 gap-2">
+                {onOpenExplore && (
+                  <button
+                    type="button"
+                    onClick={onOpenExplore}
+                    className="w-full p-2.5 rounded-2xl bg-indigo-500/12 hover:bg-indigo-500/20 border border-indigo-400/25 text-left transition flex items-center gap-2.5"
+                  >
+                    <Compass className="w-4 h-4 text-indigo-300 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white">Sunucuları Keşfet</div>
+                      <div className="text-[10px] text-white/50 truncate">Topluluklar & davet bağlantıları</div>
+                    </div>
+                  </button>
+                )}
+                {onOpenCreateServer && (
+                  <button
+                    type="button"
+                    onClick={onOpenCreateServer}
+                    className="w-full p-2.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-left transition flex items-center gap-2.5"
+                  >
+                    <Plus className="w-4 h-4 text-emerald-300 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white">Yeni Sunucu Kur</div>
+                      <div className="text-[10px] text-white/50 truncate">Sesli & E2EE oda stüdyosu</div>
+                    </div>
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </aside>
