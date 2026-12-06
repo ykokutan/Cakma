@@ -14,7 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import { AvatarView } from '../AvatarView';
-import type { User } from '../../types';
+import type { AdminTier, User } from '../../types';
+import { ADMIN_TIER_META, resolveClientAdminTier } from '../../utils/adminPermissions';
 import type { AdminDashboardData, RequestAdminDialogFn } from './adminTypes';
 import { authFetch } from '../../utils/authFetch';
 
@@ -24,6 +25,9 @@ interface AdminUsersTabProps {
   currentServerHost: string;
   fetchAdminData: () => void;
   onChangeRole: (targetUsername: string, newRole: 'admin' | 'user') => void;
+  onSetAdminTier?: (targetUsername: string, adminTier: AdminTier) => void;
+  canManageRoles?: boolean;
+  initialInspectUsername?: string | null;
   onKickUser: (targetSocketId: string, reason?: string) => void;
   onUpdateWallet: (targetUsername: string, amount: number, mode?: 'set' | 'add') => void;
   onBanUser: (targetUsername: string, reason?: string, durationMinutes?: number) => void;
@@ -44,6 +48,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   currentServerHost,
   fetchAdminData,
   onChangeRole,
+  onSetAdminTier,
+  canManageRoles = true,
+  initialInspectUsername,
   onKickUser,
   onUpdateWallet,
   onBanUser,
@@ -59,7 +66,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   const [userFilter, setUserFilter] = useState<'all' | 'online' | 'banned' | 'admin'>('all');
   const [page, setPage] = useState(1);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
-  const [inspectedUsername, setInspectedUsername] = useState<string | null>(null);
+  const [inspectedUsername, setInspectedUsername] = useState<string | null>(initialInspectUsername || null);
+  useEffect(() => {
+    if (initialInspectUsername) {
+      setInspectedUsername(initialInspectUsername);
+    }
+  }, [initialInspectUsername]);
   const [drawerTab, setDrawerTab] = useState<'summary' | 'sessions' | 'connections' | 'activity'>('summary');
   const [revokingSocketId, setRevokingSocketId] = useState<string | null>(null);
 
@@ -734,9 +746,37 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   </td>
                   <td className="px-4 py-3 align-middle whitespace-nowrap">
                     {u.role === 'admin' ? (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold text-[10px] border border-amber-500/30">
-                        YÖNETİCİ
-                      </span>
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold text-[10px] border border-amber-500/30">
+                          YÖNETİCİ
+                        </span>
+                        {(() => {
+                          const effTier = resolveClientAdminTier(u) || 'super_admin';
+                          const meta = ADMIN_TIER_META[effTier];
+                          const cls =
+                            meta.tone === 'amber'
+                              ? 'bg-amber-500/15 text-amber-200 border-amber-400/35'
+                              : meta.tone === 'sky'
+                              ? 'bg-sky-500/15 text-sky-200 border-sky-400/35'
+                              : 'bg-emerald-500/15 text-emerald-200 border-emerald-400/35';
+                          return canManageRoles && onSetAdminTier ? (
+                            <select
+                              aria-label={`${u.username} yönetici profili`}
+                              value={effTier}
+                              onChange={(e) => onSetAdminTier(u.username, e.target.value as AdminTier)}
+                              className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold bg-[#0c111e] outline-none ${cls}`}
+                            >
+                              <option value="super_admin">Süper Admin</option>
+                              <option value="operator">Operatör</option>
+                              <option value="moderator">Moderatör</option>
+                            </select>
+                          ) : (
+                            <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold ${cls}`}>
+                              {meta.shortLabel}
+                            </span>
+                          );
+                        })()}
+                      </div>
                     ) : (
                       <span className="px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 font-medium text-[10px]">
                         KULLANICI
@@ -789,23 +829,24 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         Detay
                       </button>
 
-                      {u.role === 'admin' ? (
-                        <button
-                          type="button"
-                          onClick={() => onChangeRole(u.username, 'user')}
-                          className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[10px] font-medium transition whitespace-nowrap"
-                        >
-                          Standart Yap
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onChangeRole(u.username, 'admin')}
-                          className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-black text-[10px] font-bold transition border border-amber-500/30 whitespace-nowrap"
-                        >
-                          Yönetici Yap
-                        </button>
-                      )}
+                      {canManageRoles &&
+                        (u.role === 'admin' ? (
+                          <button
+                            type="button"
+                            onClick={() => onChangeRole(u.username, 'user')}
+                            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[10px] font-medium transition whitespace-nowrap"
+                          >
+                            Standart Yap
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onChangeRole(u.username, 'admin')}
+                            className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-black text-[10px] font-bold transition border border-amber-500/30 whitespace-nowrap"
+                          >
+                            Yönetici Yap
+                          </button>
+                        ))}
 
                       <button
                         type="button"

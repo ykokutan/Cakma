@@ -1,4 +1,5 @@
 import type {
+  AdminTier,
   AuditLog,
   ContentReport,
   DedicatedServerInfo,
@@ -15,6 +16,7 @@ export interface AdminRegisteredUser {
   username: string;
   email: string;
   role: 'admin' | 'user';
+  adminTier?: AdminTier;
   avatar: string;
   status: string;
   createdAt: string;
@@ -23,6 +25,28 @@ export interface AdminRegisteredUser {
   bannedReason?: string;
   bannedUntil?: number | null;
   twoFactorEnabled?: boolean;
+}
+
+export interface SystemConfigRevisionSummary {
+  id: string;
+  createdAt: string;
+  author: string;
+  summary: string;
+  changedKeys: string[];
+  changes: Array<{ key: string; before: string; after: string }>;
+}
+
+export interface SystemReadinessReport {
+  score: number;
+  status: 'healthy' | 'warning' | 'critical';
+  checkedAt: string;
+  checks: Array<{
+    id: string;
+    label: string;
+    status: 'pass' | 'warn' | 'fail';
+    detail: string;
+    targetSection: 'general' | 'security' | 'email' | 'media' | 'backup';
+  }>;
 }
 
 export interface AdminActiveSession {

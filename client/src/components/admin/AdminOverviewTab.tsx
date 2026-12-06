@@ -23,6 +23,7 @@ import {
 } from '../../utils/adminHelpers';
 import { AdminStorageAndWebhooksCard } from './AdminStorageAndWebhooksCard';
 import { AdminWatchdogCard } from './AdminWatchdogCard';
+import { AdminReadinessCard } from './AdminReadinessCard';
 import type { Socket } from 'socket.io-client';
 
 interface MetricSnapshot {
@@ -50,6 +51,7 @@ interface AdminOverviewTabProps {
   socket?: Socket | null;
   formatUptime: (seconds?: number) => string;
   onGoToSystemTab: () => void;
+  onGoToSystemSection?: (section: 'general' | 'security' | 'email' | 'media' | 'backup') => void;
   onServerMuteUser: (targetUserId: string, muted?: boolean, deafened?: boolean) => void;
   onKickUser: (targetSocketId: string, reason?: string) => void;
   onRequestDialog: RequestAdminDialogFn;
@@ -261,6 +263,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   socket,
   formatUptime,
   onGoToSystemTab,
+  onGoToSystemSection,
   onServerMuteUser,
   onKickUser,
   onRequestDialog,
@@ -809,6 +812,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           </div>
         </div>
       )}
+
+      <AdminReadinessCard
+        currentServerHost={currentServerHost}
+        onGoToSection={(sec) => {
+          if (onGoToSystemSection) onGoToSystemSection(sec);
+          else onGoToSystemTab();
+        }}
+      />
 
       <AdminWatchdogCard currentServerHost={currentServerHost} />
 

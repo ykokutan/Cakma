@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Search, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Pause, Play, Radio, Search, Trash2 } from 'lucide-react';
+import type { AuditLog } from '../../types';
 import type { AdminDashboardData, RequestAdminDialogFn } from './adminTypes';
 import {
   AuditDateRange,
@@ -25,8 +26,23 @@ export const AdminLogsTab: React.FC<AdminLogsTabProps> = ({
   const [logTypeFilter, setLogTypeFilter] = useState<'all' | 'info' | 'warn' | 'voice' | 'auth' | 'security'>('all');
   const [dateRange, setDateRange] = useState<AuditDateRange>('all');
   const [page, setPage] = useState(1);
+  const [liveStreamEnabled, setLiveStreamEnabled] = useState(true);
+  const [pausedSnapshot, setPausedSnapshot] = useState<AuditLog[] | null>(null);
 
-  const allLogs = adminData?.auditLogs || [];
+  const liveLogs = adminData?.auditLogs || [];
+  const allLogs = liveStreamEnabled ? liveLogs : pausedSnapshot ?? liveLogs;
+  const bufferedWhilePaused =
+    !liveStreamEnabled && pausedSnapshot ? Math.max(0, liveLogs.length - pausedSnapshot.length) : 0;
+
+  const toggleLiveStream = () => {
+    if (liveStreamEnabled) {
+      setPausedSnapshot(liveLogs);
+      setLiveStreamEnabled(false);
+    } else {
+      setPausedSnapshot(null);
+      setLiveStreamEnabled(true);
+    }
+  };
   const filteredLogs = useMemo(() => {
     const byDate = filterAuditLogsByDateRange(allLogs, dateRange);
     return byDate.filter((log) => {
@@ -70,6 +86,30 @@ export const AdminLogsTab: React.FC<AdminLogsTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleLiveStream}
+            className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition ${
+              liveStreamEnabled
+                ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                : 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+            }`}
+            title="Canlı Socket log akışını duraklat veya devam ettir"
+          >
+            {liveStreamEnabled ? (
+              <>
+                <Radio className="w-3.5 h-3.5 animate-pulse" />
+                <span>Canlı Akış</span>
+                <Pause className="w-3 h-3 opacity-70" />
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5" />
+                <span>Duraklatıldı{bufferedWhilePaused > 0 ? ` (+${bufferedWhilePaused})` : ''}</span>
+              </>
+            )}
+          </button>
+
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-white/40 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input

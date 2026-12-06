@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { User, AvatarFrameId, NameGradientId, Server, ServerCategory, DiscoverableServerSummary, ServerInvite, Channel, GroupDmRoom, ForumPostMeta, LfgPostData, GiveawayData, Message, ThreadMessage, AuditLog, SystemStats, DedicatedServerInfo, IssuedLicense, StoreSettings, MessageAttachment, FriendRequest, FriendUser, ServerRole, ServerMember, ServerPermission, UserActivity, PollData, UserConnectionRecord, WatchTogetherState, MiniGameState, MemberLevelData, ServerAnalyticsData, ScreenShareSettings, ViewerStreamQuality, ScreenShareStats, ScreenShareLaserPoint, RemoteAssistPermissions, RemoteMonitorInfo, RemoteAssistAnnotationStroke, DirectScreenShareOptions, DirectCallQualityStats } from '../types';
+import { User, AdminTier, AvatarFrameId, NameGradientId, Server, ServerCategory, DiscoverableServerSummary, ServerInvite, Channel, GroupDmRoom, ForumPostMeta, LfgPostData, GiveawayData, Message, ThreadMessage, AuditLog, SystemStats, DedicatedServerInfo, IssuedLicense, StoreSettings, MessageAttachment, FriendRequest, FriendUser, ServerRole, ServerMember, ServerPermission, UserActivity, PollData, UserConnectionRecord, WatchTogetherState, MiniGameState, MemberLevelData, ServerAnalyticsData, ScreenShareSettings, ViewerStreamQuality, ScreenShareStats, ScreenShareLaserPoint, RemoteAssistPermissions, RemoteMonitorInfo, RemoteAssistAnnotationStroke, DirectScreenShareOptions, DirectCallQualityStats } from '../types';
 import { playSynthesizedSound } from '../utils/soundEffects';
 import { playTeamSpeakChime, sendDesktopNotification, requestDesktopNotificationPermission, SoundPackType } from '../utils/tsSoundEffects';
 import { getOrCreateE2eeKeyPair, isE2eeCiphertext } from '../utils/e2ee';
@@ -3579,7 +3579,23 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
 
     newSocket.on('admin_new_log', (log: AuditLog) => {
-      setAdminData(prev => prev ? { ...prev, auditLogs: [log, ...prev.auditLogs] } : null);
+      setAdminData((prev) => {
+        if (!prev) return null;
+        if (prev.auditLogs.some((l) => l.id === log.id)) return prev;
+        return { ...prev, auditLogs: [log, ...prev.auditLogs].slice(0, 300) };
+      });
+    });
+
+    newSocket.on('admin_live_log', (log: AuditLog) => {
+      setAdminData((prev) => {
+        if (!prev) return null;
+        if (prev.auditLogs.some((l) => l.id === log.id)) return prev;
+        return { ...prev, auditLogs: [log, ...prev.auditLogs].slice(0, 300) };
+      });
+    });
+
+    newSocket.on('admin_system_config_rolled_back', () => {
+      newSocket.emit('admin_request_data');
     });
 
     newSocket.on('admin_action_success', (msg: string) => {
@@ -4869,6 +4885,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const adminChangeRole = (targetUsername: string, newRole: 'admin' | 'user') => {
     socket?.emit('admin_change_role', { targetUsername, newRole });
+  };
+
+  const adminSetAdminTier = (targetUsername: string, adminTier: AdminTier) => {
+    socket?.emit('admin_set_admin_tier', { targetUsername, adminTier });
   };
 
   const adminKickUser = (targetSocketId: string, reason?: string) => {
@@ -8264,6 +8284,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       adminData,
       fetchAdminData,
       adminChangeRole,
+      adminSetAdminTier,
       adminKickUser,
       adminDeleteChannel,
       adminBroadcastAnnouncement,

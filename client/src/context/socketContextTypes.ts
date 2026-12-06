@@ -3,6 +3,7 @@ import type { SpatialPoint } from '../utils/spatialAudioEngine';
 import type { VoiceFxPreset } from '../utils/voiceFxChain';
 import type {
   User,
+  AdminTier,
   AvatarFrameId,
   NameGradientId,
   Server,
@@ -535,6 +536,7 @@ export interface SocketContextType {
     };
   }) => void;
   adminChangeRole: (targetUsername: string, newRole: 'admin' | 'user') => void;
+  adminSetAdminTier: (targetUsername: string, adminTier: AdminTier) => void;
   adminKickUser: (targetSocketId: string, reason?: string) => void;
   adminDeleteChannel: (serverId: string, channelId: string) => void;
   adminBroadcastAnnouncement: (message: string, options?: { target?: 'all' | 'admins' | 'server'; serverId?: string; pinBanner?: boolean }) => void;
