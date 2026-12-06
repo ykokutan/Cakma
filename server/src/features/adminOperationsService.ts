@@ -173,14 +173,38 @@ export function computeSystemReadiness(
   ctx: {
     storageEngine: string;
     adminsWithout2faCount: number;
+    effectiveLiveKit?: { enabled: boolean; url: string; apiKey: string; apiSecret: string };
+    effectiveTurnUrl?: string;
   }
 ): SystemReadinessReport {
-  const hasMail = Boolean(
-    (cfg.smtpHost && cfg.smtpHost.trim() && cfg.smtpPort) ||
-      (cfg.mailRelayUrl && cfg.mailRelayUrl.trim())
-  );
-  const sfuConfigured = !cfg.sfuEnabled || Boolean(cfg.livekitUrl && cfg.livekitApiKey && cfg.livekitApiSecret);
-  const hasTurn = Boolean(cfg.turnUrl && cfg.turnUrl.trim());
+  const effectiveMailRelayUrl = (cfg.mailRelayUrl || process.env.MAIL_RELAY_URL || '').trim();
+  const effectiveSmtpHost = (cfg.smtpHost || process.env.SMTP_HOST || '').trim();
+  const effectiveSmtpPort = cfg.smtpPort || Number(process.env.SMTP_PORT) || 587;
+  const hasMail = Boolean((effectiveSmtpHost && effectiveSmtpPort) || effectiveMailRelayUrl);
+
+  const effectiveSfuEnabled =
+    ctx.effectiveLiveKit !== undefined ? ctx.effectiveLiveKit.enabled : cfg.sfuEnabled !== false;
+  const effectiveLiveKitUrl = (
+    ctx.effectiveLiveKit?.url ||
+    cfg.livekitUrl ||
+    process.env.LIVEKIT_URL ||
+    'http://127.0.0.1:7880'
+  ).trim();
+  const effectiveLiveKitKey = (
+    ctx.effectiveLiveKit?.apiKey ??
+    ((cfg.livekitApiKey || '').trim() || (process.env.LIVEKIT_API_KEY || '').trim())
+  ).trim();
+  const effectiveLiveKitSecret = (
+    ctx.effectiveLiveKit?.apiSecret ??
+    ((cfg.livekitApiSecret || '').trim() || (process.env.LIVEKIT_API_SECRET || '').trim())
+  ).trim();
+  const sfuConfigured = !effectiveSfuEnabled || Boolean(effectiveLiveKitUrl && effectiveLiveKitKey && effectiveLiveKitSecret);
+
+  const effectiveTurnUrl = (
+    ctx.effectiveTurnUrl ??
+    ((cfg.turnUrl || '').trim() || (process.env.TURN_URL || '').trim())
+  ).trim();
+  const hasTurn = Boolean(effectiveTurnUrl);
   const hasBackups = Boolean(cfg.autoBackupEnabled || cfg.backupS3Enabled);
 
   const checks: SystemReadinessCheck[] = [
@@ -189,20 +213,20 @@ export function computeSystemReadiness(
       label: 'E-posta / SMTP veya Mail Relay',
       status: hasMail ? 'pass' : 'warn',
       detail: hasMail
-        ? cfg.mailRelayUrl
+        ? effectiveMailRelayUrl
           ? 'HTTP Mail Relay aktif yapılandırıldı.'
-          : `SMTP sunucusu (${cfg.smtpHost}:${cfg.smtpPort || 587}) hazır.`
+          : `SMTP sunucusu (${effectiveSmtpHost}:${effectiveSmtpPort}) hazır.`
         : 'SMTP veya Mail Relay ayarlanmamış; şifre sıfırlama ve e-posta doğrulama çalışmaz.',
       targetSection: 'email',
     },
     {
       id: 'livekit',
       label: 'LiveKit SFU Medya Altyapısı',
-      status: !cfg.sfuEnabled ? 'pass' : sfuConfigured ? 'pass' : 'fail',
-      detail: !cfg.sfuEnabled
+      status: !effectiveSfuEnabled ? 'pass' : sfuConfigured ? 'pass' : 'fail',
+      detail: !effectiveSfuEnabled
         ? 'Küçük odalar için P2P WebRTC aktif (SFU kapalı).'
         : sfuConfigured
-        ? `LiveKit SFU hazır (${cfg.livekitUrl}).`
+        ? `LiveKit SFU hazır (${effectiveLiveKitUrl}).`
         : 'SFU etkin fakat LiveKit URL, API Key veya Secret eksik!',
       targetSection: 'media',
     },
@@ -211,7 +235,7 @@ export function computeSystemReadiness(
       label: 'TURN NAT Geçiş Sunucusu',
       status: hasTurn ? 'pass' : 'warn',
       detail: hasTurn
-        ? `TURN aktarma yapılandırıldı (${cfg.turnUrl}).`
+        ? `TURN aktarma yapılandırıldı (${effectiveTurnUrl}).`
         : 'Özel TURN sunucusu tanımlı değil; sıkı NAT arkasındaki kullanıcılar seste zorlanabilir.',
       targetSection: 'media',
     },
@@ -291,12 +315,16 @@ export function registerAdminOperationsRoutes(
     getAuditLogs: () => AuditLog[];
     addAuditLog: (action: string, details: string, type?: 'info' | 'warn' | 'voice' | 'auth') => void;
     emitToAdmins: (event: string, payload: unknown) => void;
+    getEffectiveLiveKitConfig?: () => { enabled: boolean; url: string; apiKey: string; apiSecret: string };
+    getEffectiveTurnUrl?: () => string;
   }
 ): void {
   app.get('/api/admin/readiness', deps.requireAdminPermission('view_overview'), (_req, res) => {
     const report = computeSystemReadiness(deps.getSystemConfig(), {
       storageEngine: deps.getStorageEngineInfo().engine,
       adminsWithout2faCount: deps.getAdminsWithout2faCount(),
+      effectiveLiveKit: deps.getEffectiveLiveKitConfig ? deps.getEffectiveLiveKitConfig() : undefined,
+      effectiveTurnUrl: deps.getEffectiveTurnUrl ? deps.getEffectiveTurnUrl() : undefined,
     });
     res.json({ ok: true, report });
   });

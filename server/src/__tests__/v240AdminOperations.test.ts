@@ -182,5 +182,33 @@ describe('v2.4.0 Admin Operations, RBAC & Revisions', () => {
     const lkCheck = report.checks.find((c) => c.id === 'livekit');
     assert.equal(lkCheck?.status, 'fail');
     assert.equal(lkCheck?.targetSection, 'media');
+
+    const envBackedCfg = makeBaseSystemConfig({
+      sfuEnabled: true,
+      livekitUrl: '',
+      livekitApiKey: 'lk_configured',
+      livekitApiSecret: 'sec_configured',
+    });
+    const defaultUrlReport = computeSystemReadiness(envBackedCfg, {
+      storageEngine: 'sqlite',
+      adminsWithout2faCount: 0,
+    });
+    const defaultUrlLk = defaultUrlReport.checks.find((c) => c.id === 'livekit');
+    assert.equal(defaultUrlLk?.status, 'pass');
+    assert.ok(defaultUrlLk?.detail.includes('http://127.0.0.1:7880'));
+
+    const ctxReport = computeSystemReadiness(makeBaseSystemConfig({ sfuEnabled: true }), {
+      storageEngine: 'sqlite',
+      adminsWithout2faCount: 0,
+      effectiveLiveKit: {
+        enabled: true,
+        url: 'http://127.0.0.1:7880',
+        apiKey: 'lk_env',
+        apiSecret: 'sec_env',
+      },
+      effectiveTurnUrl: 'turn:turn.example.com:3478',
+    });
+    assert.equal(ctxReport.checks.find((c) => c.id === 'livekit')?.status, 'pass');
+    assert.equal(ctxReport.checks.find((c) => c.id === 'turn')?.status, 'pass');
   });
 });

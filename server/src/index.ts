@@ -1964,6 +1964,8 @@ registerAdminOperationsRoutes(app, {
   getAuditLogs: () => auditLogs,
   addAuditLog,
   emitToAdmins,
+  getEffectiveLiveKitConfig,
+  getEffectiveTurnUrl: () => (systemConfig?.turnUrl || process.env.TURN_URL || '').trim(),
 });
 registerWebhooksAndTemplatesRoutes(app, {
   verifySessionTokenWithMeta,
