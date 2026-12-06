@@ -5,6 +5,7 @@ import {
   ArrowRightLeft,
   Check,
   CheckCircle2,
+  Compass,
   Eye,
   EyeOff,
   Globe,
@@ -43,6 +44,7 @@ import { TwoFactorForm } from './auth/TwoFactorForm';
 import { ForgotPasswordForm } from './auth/ForgotPasswordForm';
 import { QrLoginPanel } from './auth/QrLoginPanel';
 import { isWebAuthnSupported, loginWithPasskey } from '../utils/webauthn';
+import { isTauriRuntime } from '../utils/authFetch';
 import {
   fetchOAuthProviders,
   runOAuthPopupAndPoll,
@@ -631,17 +633,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
 
   const outerClass = forced
     ? 'relative w-full h-full overflow-y-auto flex justify-center p-3 sm:p-6'
-    : 'fixed inset-0 z-50 bg-black/70 backdrop-blur-2xl overflow-y-auto flex justify-center p-4';
+    : `fixed inset-x-0 bottom-0 ${isTauriRuntime() ? 'top-9' : 'top-0'} z-50 bg-black/75 backdrop-blur-2xl overflow-y-auto flex justify-center p-4`;
 
   return (
     <div className={outerClass}>
       {/* Ambient background orbs in forced mode */}
       {forced && (
         <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
-          <div className="auth-orb-float absolute -top-24 -left-24 w-80 h-80 rounded-full bg-rose-500/15 blur-3xl" />
+          <div className="auth-orb-float absolute -top-24 -left-24 w-96 h-96 rounded-full bg-indigo-500/15 blur-3xl" />
           <div
-            className="auth-orb-float absolute -bottom-28 -right-24 w-96 h-96 rounded-full bg-teal-500/10 blur-3xl"
+            className="auth-orb-float absolute -bottom-28 -right-24 w-96 h-96 rounded-full bg-emerald-500/12 blur-3xl"
             style={{ animationDelay: '-5.5s' }}
+          />
+          <div
+            className="auth-orb-float absolute top-1/3 left-1/2 w-72 h-72 rounded-full bg-rose-500/10 blur-3xl"
+            style={{ animationDelay: '-2.5s' }}
           />
         </div>
       )}
@@ -652,14 +658,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
         aria-modal="true"
         aria-label={heroTitle}
         className={`relative my-auto w-full ${
-          forced ? 'max-w-[920px]' : 'max-w-[460px]'
-        } spatial-modal-shell rounded-[28px] overflow-hidden animate-spring-in`}
+          forced ? 'max-w-[1040px]' : 'max-w-[480px]'
+        } bg-[#070b15]/92 border border-white/12 shadow-[0_32px_90px_-16px_rgba(0,0,0,0.85)] backdrop-blur-2xl rounded-[28px] overflow-hidden animate-spring-in`}
       >
         <div className={forced ? 'grid grid-cols-1 lg:grid-cols-12' : 'flex flex-col'}>
           {/* Left Hero Showcase Panel (Desktop forced mode) */}
           {forced && (
-            <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 border-r border-white/[0.08] bg-gradient-to-br from-white/[0.05] via-transparent to-black/25 relative overflow-hidden">
-              <div className="space-y-6 relative z-10">
+            <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 border-r border-white/[0.08] bg-gradient-to-br from-indigo-500/[0.08] via-black/20 to-emerald-500/[0.06] relative overflow-hidden">
+              <div className="space-y-5 relative z-10">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <img
@@ -671,19 +677,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-lg font-extrabold tracking-tight text-white">Çakma</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold ui-accent-soft">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/25 border border-indigo-400/35 text-indigo-200">
                           v2.5.0
                         </span>
                       </div>
-                      <p className="text-[11px] text-white/50">Ses &amp; Topluluk Platformu</p>
+                      <p className="text-[11px] text-white/55">Spatial Glass 2.0 · Ses &amp; Topluluk</p>
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] font-semibold text-white/75">
-                    <Sparkles className="w-3 h-3 text-rose-400" />
-                    Yeni Nesil İletişim
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-semibold text-white/80">
+                    <Sparkles className="w-3 h-3 text-amber-400" />
+                    Yeni Nesil İletişim Stüdyosu
                   </div>
                   <h1 className="text-2xl font-extrabold text-white tracking-tight leading-snug">
                     {heroTitle}
@@ -691,32 +697,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
                   <p className="text-xs text-white/60 leading-relaxed">{heroSubtitle}</p>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {[
                     {
                       icon: Headphones,
-                      title: '48kHz Stüdyo Ses & Hibrit SFU',
-                      desc: 'Düşük gecikmeli Opus DSP ses motoru ve akıllı oda ölçekleme.',
+                      title: '48 kHz LiveKit SFU & 3D Ses',
+                      desc: 'AudioWorklet gürültü filtresi, kişi başı EQ ve hibrit P2P/SFU motoru.',
                       tint: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/25',
                     },
                     {
                       icon: Monitor,
-                      title: '1-e-1 Görüşme & Uzaktan Yardım',
-                      desc: 'P2P ekran paylaşımı, kamera ve güvenli uzaktan kontrol.',
+                      title: '60 FPS Yayın, WASAPI & Uzaktan Yardım',
+                      desc: 'Pencere bazlı ses yakalama ve izinli canlı masaüstü kontrolü.',
                       tint: 'text-sky-300 bg-sky-500/15 border-sky-500/25',
                     },
                     {
                       icon: ShieldCheck,
-                      title: '2FA, E2EE & E-Posta OTP',
-                      desc: 'Uçtan uca şifreli DM ve katmanlı hesap doğrulama.',
+                      title: 'E2EE DM, Passkey, 2FA & QR Giriş',
+                      desc: 'Donanım/TOTP koruması ve tek taramada güvenli cihaz eşleştirme.',
                       tint: 'text-rose-300 bg-rose-500/15 border-rose-500/25',
+                    },
+                    {
+                      icon: Compass,
+                      title: 'Keşfet Merkezi & Ortak Çalışma Araçları',
+                      desc: 'Ortak Kod Defteri, DJ kuyruğu, Dedicated Ping ve masaüstü/Android eşitleme.',
+                      tint: 'text-indigo-300 bg-indigo-500/15 border-indigo-500/25',
                     },
                   ].map((feat) => {
                     const Icon = feat.icon;
                     return (
                       <div
                         key={feat.title}
-                        className="p-3 rounded-2xl bg-white/[0.04] border border-white/10 flex items-start gap-3"
+                        className="p-2.5 rounded-2xl bg-black/30 border border-white/[0.08] flex items-start gap-3"
                       >
                         <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${feat.tint}`}>
                           <Icon className="w-4 h-4" />
@@ -731,12 +743,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, forced = false })
                 </div>
               </div>
 
-              <div className="pt-5 relative z-10">{renderServerWidget(false)}</div>
+              <div className="pt-4 relative z-10">{renderServerWidget(false)}</div>
             </aside>
           )}
 
           {/* Right Form Panel */}
-          <div className={forced ? 'lg:col-span-7 p-5 sm:p-7 flex flex-col justify-between' : 'p-5 sm:p-6 flex flex-col'}>
+          <div className={forced ? 'lg:col-span-7 p-5 sm:p-7 flex flex-col justify-between bg-black/20' : 'p-5 sm:p-6 flex flex-col'}>
             <div>
               {/* Compact Top Controls Bar */}
               <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.07]">
