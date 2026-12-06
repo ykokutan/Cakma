@@ -184,7 +184,7 @@ export const HubGuideTab: React.FC<HubGuideTabProps> = ({
 
   const handleCopyCommand = (cmd: string) => {
     try {
-      void navigator.clipboard?.writeText(cmd);
+      void navigator.clipboard?.writeText(cmd)?.catch(() => {});
     } catch {}
     setCopiedCmd(cmd);
     window.setTimeout(() => {

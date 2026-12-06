@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v2.4.0 - Latest */}
+        {/* v2.5.0 - Latest */}
+        <div className="p-3.5 rounded-xl bg-indigo-500/[0.08] border border-indigo-400/30 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-indigo-300">v2.5.0 — Spatial Glass 2.0 Keşfet &amp; Sunucu Merkezi</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/25 text-indigo-200 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Birleşik Keşfet &amp; Sunucu Merkezi:</span> Sunucu Ekle/Bağlan ve Keşfet&amp;Rehber tek <code className="text-indigo-200">WorkspaceShell</code> altında birleşti; masaüstünde pencere sürükleme/küçültme/kapatma başlık çubuğu açık kalır.</li>
+            <li><span className="text-white font-semibold">Canlı Önizlemeli Sunucu Oluşturma Stüdyosu:</span> Özel görsel yükleme, açıklama, kapak gradyanı, keşfet etiketleri, canlı kart + sol çubuk önizlemesi ve şablon kanal ağacı eklendi.</li>
+            <li><span className="text-white font-semibold">Topluluk Spotlight &amp; Detay Çekmecesi:</span> Öne çıkan topluluk vitrini, popüler etiket filtreleri ve katılmadan önce kanallarla kuralları gösteren yan önizleme çekmecesi geldi.</li>
+            <li><span className="text-white font-semibold">Bağlantı &amp; Ping Merkezi + Etkileşimli Rehber:</span> Pano yapıştırmalı davet doğrulama, <code className="text-indigo-200">/api/health</code> canlı Ping &amp; Favori Dedicated sunucu kayıtları ve tek tıkla kopyalanabilir Slash Komut kataloğu eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v2.4.0 */}
         <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-emerald-300">v2.4.0 — Spatial Glass 2.0 Yönetim Konsolu &amp; Ayarlar Yenilemesi</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Yeni</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-300 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Ortak Spatial Glass 2.0 Çalışma Alanı:</span> Kullanıcı Ayarları ve Sistem Yönetim Konsolu; sol kategorize ray, breadcrumb üst çubuk, canlı arama ve <code className="text-emerald-200">ESC</code> kapatma deneyimiyle tam ekran çalışma alanına taşındı.</li>
