@@ -16,6 +16,14 @@ export interface DiscoverableServerSummary {
   textChannelCount: number;
   voiceChannelCount: number;
   channelPreview: Array<{ id: string; name: string; type: 'text' | 'voice' | 'announcement' | 'forum' | 'stage' | 'wiki' | 'kanban' }>;
+  rules?: string[];
+  publicChannels?: Array<{
+    id: string;
+    name: string;
+    type: 'text' | 'voice' | 'announcement' | 'forum' | 'stage' | 'wiki' | 'kanban';
+    topic?: string;
+    activeVoiceCount?: number;
+  }>;
   bitrateKbps: number;
   sfuMode: 'auto' | 'p2p' | 'sfu';
   isJoined: boolean;
@@ -72,11 +80,16 @@ export function buildDiscoverableServerSummaries(
 
       let onlineCount = 0;
       let voiceActiveCount = 0;
+      const voiceCountByChannel = new Map<string, number>();
       for (const u of uniqueOnlineUsers) {
         if (isUserMemberOfServer(u, srv)) {
           onlineCount++;
           if (u.currentVoiceChannelId && voiceChannelIds.has(u.currentVoiceChannelId)) {
             voiceActiveCount++;
+            voiceCountByChannel.set(
+              u.currentVoiceChannelId,
+              (voiceCountByChannel.get(u.currentVoiceChannelId) || 0) + 1
+            );
           }
         }
       }
@@ -92,6 +105,23 @@ export function buildDiscoverableServerSummaries(
         name: c.name,
         type: c.type,
       }));
+
+      const publicChannels = channels
+        .filter((c) => !c.isPrivate && !c.isTempCreatorChannel && !c.password)
+        .slice(0, 12)
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          type: c.type,
+          ...(c.topic ? { topic: c.topic } : {}),
+          ...(c.type === 'voice' || c.type === 'stage'
+            ? { activeVoiceCount: voiceCountByChannel.get(c.id) || 0 }
+            : {}),
+        }));
+
+      const rules = Array.isArray(srv.rules)
+        ? srv.rules.map((r) => String(r || '').trim()).filter(Boolean).slice(0, 6)
+        : [];
 
       const isJoined = currentUser ? isUserMemberOfServer(currentUser, srv) : false;
       const isOwner = Boolean(currentUser && isServerOwner(currentUser, srv));
@@ -111,6 +141,8 @@ export function buildDiscoverableServerSummaries(
         textChannelCount: textChannels.length,
         voiceChannelCount: channels.filter((c) => c.type === 'voice' || c.type === 'stage').length,
         channelPreview,
+        rules,
+        publicChannels,
         bitrateKbps: srv.bitrateKbps || 128,
         sfuMode: srv.sfuMode || 'auto',
         isJoined,

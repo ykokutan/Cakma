@@ -6782,7 +6782,13 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     name: string,
     icon?: string,
     template?: 'empty' | 'gaming' | 'friends' | 'work' | 'community' | 'study',
-    options?: { isPublic?: boolean; category?: ServerCategory }
+    options?: {
+      isPublic?: boolean;
+      category?: ServerCategory;
+      description?: string;
+      bannerGradient?: string;
+      tags?: string[];
+    }
   ) => {
     if (!socket || !name.trim()) return;
     socket.emit('create_server', {
@@ -6791,6 +6797,9 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       template,
       isPublic: options?.isPublic,
       category: options?.category,
+      description: options?.description,
+      bannerGradient: options?.bannerGradient,
+      tags: options?.tags,
     });
   };
 

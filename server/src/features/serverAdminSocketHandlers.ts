@@ -280,17 +280,23 @@ export function registerServerAdminSocketHandlers(socket: Socket, deps: ServerAd
       template?: 'empty' | 'gaming' | 'friends' | 'work' | 'community' | 'study';
       isPublic?: boolean;
       category?: ServerCategory;
+      description?: string;
+      bannerGradient?: string;
+      tags?: unknown[];
     }>(rawPayload, {
       name: { type: 'string', required: true, minLen: 1, maxLen: 64 },
-      icon: { type: 'string', required: false, maxLen: 16 },
+      icon: { type: 'string', required: false },
       template: { type: 'string', required: false, enum: ['empty', 'gaming', 'friends', 'work', 'community', 'study'] },
       isPublic: { type: 'boolean', required: false },
       category: { type: 'string', required: false, maxLen: 32 },
+      description: { type: 'string', required: false, maxLen: 240 },
+      bannerGradient: { type: 'string', required: false, maxLen: 120 },
+      tags: { type: 'array', required: false, maxItems: 12 },
     });
     if (!check.ok) {
       return socket.emit('server_action_error', { message: check.error });
     }
-    const { name, icon, template, isPublic, category } = check.data;
+    const { name, icon, template, isPublic, category, description, bannerGradient, tags } = check.data;
     const ownerId = getPersistentUserId(user);
     const newServerId = `server-${Date.now()}`;
     const roles = getDefaultRoles();
@@ -340,14 +346,38 @@ export function registerServerAdminSocketHandlers(socket: Socket, deps: ServerAd
         ? category
         : tplDef?.category || 'community';
 
+    const trimmedIcon = typeof icon === 'string' ? icon.trim() : '';
+    const resolvedIcon =
+      trimmedIcon && (isSafeImageMedia(trimmedIcon) || isSafeEmojiOrShortIcon(trimmedIcon))
+        ? trimmedIcon
+        : tplDef?.icon || '⚡';
+    const resolvedDescription =
+      typeof description === 'string' && description.trim()
+        ? sanitizeText(description).trim().slice(0, 240)
+        : tplDef?.description || '';
+    const resolvedBannerGradient =
+      typeof bannerGradient === 'string' && /^[a-z0-9\-\s/:[\]%().]+$/i.test(bannerGradient.trim())
+        ? bannerGradient.trim().slice(0, 120)
+        : undefined;
+    const resolvedTags = Array.isArray(tags)
+      ? Array.from(
+          new Set(
+            tags
+              .map((t) => sanitizeText(String(t ?? '')).trim().toLowerCase().slice(0, 24))
+              .filter(Boolean)
+          )
+        ).slice(0, 6)
+      : [];
+
     const newServer: Server = {
       id: newServerId,
       name,
-      icon: icon || tplDef?.icon || '⚡',
-      description: tplDef?.description || '',
+      icon: resolvedIcon,
+      ...(resolvedBannerGradient ? { bannerGradient: resolvedBannerGradient } : {}),
+      description: resolvedDescription,
       isPublic: isPublic !== false,
       category: inferredCategory,
-      tags: [],
+      tags: resolvedTags,
       ownerId,
       bitrateKbps: 128,
       roles,

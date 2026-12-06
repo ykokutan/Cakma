@@ -705,6 +705,14 @@ export interface DiscoverableServerSummary {
   textChannelCount: number;
   voiceChannelCount: number;
   channelPreview: Array<{ id: string; name: string; type: 'text' | 'voice' | 'announcement' | 'forum' | 'stage' | 'wiki' | 'kanban' }>;
+  rules?: string[];
+  publicChannels?: Array<{
+    id: string;
+    name: string;
+    type: 'text' | 'voice' | 'announcement' | 'forum' | 'stage' | 'wiki' | 'kanban';
+    topic?: string;
+    activeVoiceCount?: number;
+  }>;
   bitrateKbps: number;
   sfuMode: 'auto' | 'p2p' | 'sfu';
   isJoined: boolean;

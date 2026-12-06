@@ -265,7 +265,13 @@ export interface SocketContextType {
     name: string,
     icon?: string,
     template?: 'empty' | 'gaming' | 'friends' | 'work' | 'community' | 'study',
-    options?: { isPublic?: boolean; category?: ServerCategory }
+    options?: {
+      isPublic?: boolean;
+      category?: ServerCategory;
+      description?: string;
+      bannerGradient?: string;
+      tags?: string[];
+    }
   ) => void;
   shouldAutoOpenExplore: boolean;
   consumeAutoOpenExplore: () => void;
