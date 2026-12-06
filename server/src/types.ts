@@ -2,6 +2,8 @@ export type UserStatus = 'online' | 'idle' | 'dnd' | 'offline';
 
 export type UserRole = 'admin' | 'user';
 
+export type AdminTier = 'super_admin' | 'operator' | 'moderator';
+
 export interface UserActivity {
   type: 'playing' | 'listening' | 'streaming' | 'custom';
   name: string;
@@ -88,6 +90,7 @@ export interface User {
   username: string;
   email?: string;
   role: UserRole;
+  adminTier?: AdminTier;
   avatar: string;
   status: UserStatus;
   currentVoiceChannelId?: string;
@@ -135,6 +138,7 @@ export interface RegisteredAccount {
   password: string;
   avatar: string;
   role: 'admin' | 'user';
+  adminTier?: AdminTier;
   createdAt: string;
   walletBalance: number;
   statusMessage?: string;

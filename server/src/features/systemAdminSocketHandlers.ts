@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { Server as SocketIOServer, Socket } from 'socket.io';
 import type {
+  AdminTier,
   AuditLog,
   Channel,
   ContentReport,
@@ -16,6 +17,13 @@ import type {
   UserConnectionRecord,
 } from '../types.js';
 import type { BannedIpRecord, ScheduledBackupInfo, SystemConfig } from '../storage.js';
+import {
+  type AdminPermission,
+  hasAdminPermission,
+  isValidAdminTier,
+  resolveAdminTier,
+} from '../utils/adminPermissions.js';
+import type { ConfigRevisionStore } from './adminOperationsService.js';
 import { extractBareEmail, maskEmail, type MailConfigInput, type MailSendResult } from '../utils/mailDelivery.js';
 import { isUserMemberOfServer } from '../utils/serverDiscovery.js';
 import { isServerOwner } from '../utils/serverIdentity.js';
@@ -106,6 +114,7 @@ export interface SystemAdminSocketDeps {
   onSystemAnnouncement?: (payload: { sender: string; message: string; timestamp: string }) => void;
   getMetricsSnapshot?: () => { current: Record<string, unknown>; liveHistory: unknown[] };
   queryMetricsHistory?: (range: 'live' | '1h' | '6h' | '24h') => unknown[];
+  configRevisionStore?: ConfigRevisionStore;
 }
 
 export function registerSystemAdminSocketHandlers(
@@ -168,7 +177,23 @@ export function registerSystemAdminSocketHandlers(
     onSystemAnnouncement,
     getMetricsSnapshot,
     queryMetricsHistory,
+    configRevisionStore,
   } = deps;
+
+  const requireSocketAdminPerm = (perm: AdminPermission): User | null => {
+    const requester = activeUsers.get(socket.id);
+    if (!requester || requester.role !== 'admin') {
+      socket.emit('admin_error', 'Yetkisiz erişim! Bu işlem için Sistem Yöneticisi olmalısınız.');
+      return null;
+    }
+    const acc = registeredAccounts.get(requester.username.toLowerCase());
+    const authCandidate = acc || requester;
+    if (!hasAdminPermission(authCandidate, perm)) {
+      socket.emit('admin_action_error', 'Bu işlem için yönetici yetki seviyeniz yetersiz.');
+      return null;
+    }
+    return requester;
+  };
 
   // Meeting Mode: Server-mute / unmute everyone in a voice channel
   socket.on('admin_mute_all_voice', ({ channelId, muted }: { channelId: string; muted: boolean }) => {
@@ -217,6 +242,7 @@ export function registerSystemAdminSocketHandlers(
         username: acc.username,
         email: acc.email,
         role: acc.role,
+        adminTier: acc.role === 'admin' ? resolveAdminTier(acc) || undefined : undefined,
         avatar: acc.avatar,
         status: Array.from(activeUsers.values()).some((u) => u.username === acc.username) ? 'online' : 'offline',
         createdAt: acc.createdAt,
@@ -346,9 +372,10 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Update Runtime System Configuration
   socket.on('admin_update_system_config', (nextCfg: Partial<SystemConfig>) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_system_config');
+    if (!requester) return;
     const systemConfig = deps.getSystemConfig();
+    const prevConfigSnapshot = JSON.parse(JSON.stringify(systemConfig)) as SystemConfig;
     if (typeof nextCfg.registrationEnabled === 'boolean') systemConfig.registrationEnabled = nextCfg.registrationEnabled;
     if (typeof nextCfg.inviteOnlyRegistration === 'boolean') systemConfig.inviteOnlyRegistration = nextCfg.inviteOnlyRegistration;
     if (typeof nextCfg.requireUniqueEmail === 'boolean') systemConfig.requireUniqueEmail = nextCfg.requireUniqueEmail;
@@ -451,6 +478,14 @@ export function registerSystemAdminSocketHandlers(
     }
 
     deps.saveSystemConfig(systemConfig);
+    if (configRevisionStore) {
+      configRevisionStore.recordRevision({
+        author: requester.username,
+        prevConfig: prevConfigSnapshot,
+        nextConfig: systemConfig,
+      });
+      emitToAdmins('admin_config_revisions_updated', configRevisionStore.listRevisions());
+    }
     io.emit('system_maintenance_status', {
       active: Boolean(systemConfig.maintenanceMode),
       message: systemConfig.maintenanceMessage || 'Sistem şu anda planlı bakım modundadır.',
@@ -467,8 +502,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Create / Delete Registration Invite Codes
   socket.on('admin_create_reg_invite', ({ maxUses, expiresHours }: { maxUses?: number; expiresHours?: number }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_system_config');
+    if (!requester) return;
     const systemConfig = deps.getSystemConfig();
     const code = crypto.randomBytes(4).toString('hex').toUpperCase();
     const list = systemConfig.registrationInvites || [];
@@ -488,8 +523,8 @@ export function registerSystemAdminSocketHandlers(
   });
 
   socket.on('admin_delete_reg_invite', ({ code }: { code: string }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_system_config');
+    if (!requester) return;
     const systemConfig = deps.getSystemConfig();
     systemConfig.registrationInvites = (systemConfig.registrationInvites || []).filter((i) => i.code !== code);
     deps.saveSystemConfig(systemConfig);
@@ -504,8 +539,8 @@ export function registerSystemAdminSocketHandlers(
     toEmail?: string;
     smtpConfig?: MailConfigInput;
   }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_system_config');
+    if (!requester) return;
     const systemConfig = deps.getSystemConfig();
     const target = (
       toEmail ||
@@ -542,8 +577,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Clear connection logs
   socket.on('admin_clear_connection_logs', () => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_roles');
+    if (!requester) return;
 
     connectionLogs.length = 0;
     saveConnectionLogs(connectionLogs);
@@ -553,8 +588,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Clear audit logs
   socket.on('admin_clear_audit_logs', () => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_roles');
+    if (!requester) return;
 
     auditLogs.length = 0;
     saveAuditLogs(auditLogs);
@@ -564,8 +599,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Update user wallet balance
   socket.on('admin_update_wallet', ({ targetUsername, amount, mode }: { targetUsername: string; amount: number; mode?: 'set' | 'add' }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_roles');
+    if (!requester) return;
 
     const acc = registeredAccounts.get((targetUsername || '').toLowerCase());
     if (!acc) {
@@ -597,8 +632,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Ban user account (supports permanent or temporary durationMinutes)
   socket.on('admin_ban_user', ({ targetUsername, reason, durationMinutes }: { targetUsername: string; reason?: string; durationMinutes?: number }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_moderation');
+    if (!requester) return;
 
     const acc = registeredAccounts.get((targetUsername || '').toLowerCase());
     if (!acc) {
@@ -630,8 +665,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Unban user account
   socket.on('admin_unban_user', ({ targetUsername }: { targetUsername: string }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_moderation');
+    if (!requester) return;
 
     const acc = registeredAccounts.get((targetUsername || '').toLowerCase());
     if (!acc) {
@@ -649,8 +684,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Reset user 2FA
   socket.on('admin_reset_user_2fa', ({ targetUsername }: { targetUsername: string }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_roles');
+    if (!requester) return;
 
     const acc = registeredAccounts.get((targetUsername || '').toLowerCase());
     if (!acc) {
@@ -668,8 +703,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Ban IP address
   socket.on('admin_ban_ip', ({ ip, reason, durationMinutes }: { ip: string; reason?: string; durationMinutes?: number }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_moderation');
+    if (!requester) return;
     const cleanIp = (ip || '').trim().slice(0, 64);
     if (!cleanIp) return socket.emit('admin_action_error', 'Geçerli bir IP adresi girin.');
     if (cleanIp === getClientIp(socket)) {
@@ -704,8 +739,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Unban IP address
   socket.on('admin_unban_ip', ({ ip }: { ip: string }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_moderation');
+    if (!requester) return;
     const cleanIp = (ip || '').trim();
     const nextIps = deps.getBannedIps().filter((b) => b.ip !== cleanIp);
     deps.setBannedIps(nextIps);
@@ -716,8 +751,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Full Backup Export
   socket.on('admin_export_full_backup', () => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_backups');
+    if (!requester) return;
     const bundle = exportAllDataBundle();
     addAuditLog('TAM_YEDEK_ALINDI', `${requester.username} tam sistem yedeğini dışa aktardı.`, 'info');
     socket.emit('admin_full_backup_response', bundle);
@@ -725,8 +760,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Full Backup Restore
   socket.on('admin_restore_full_backup', (bundle: unknown) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_backups');
+    if (!requester) return;
     try {
       const restoredFiles = importAllDataBundle(bundle);
       deps.setSystemConfig(deps.loadSystemConfig(defaultSystemConfig));
@@ -740,8 +775,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Trigger Scheduled Backup Now
   socket.on('admin_trigger_backup_now', () => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_backups');
+    if (!requester) return;
     try {
       const systemConfig = deps.getSystemConfig();
       const info = createScheduledBackup(systemConfig.maxBackupsToKeep || 7);
@@ -758,8 +793,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Restore Scheduled Backup
   socket.on('admin_restore_scheduled_backup', ({ filename }: { filename: string }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_backups');
+    if (!requester) return;
     try {
       const bundle = readScheduledBackup(filename);
       const restoredFiles = importAllDataBundle(bundle);
@@ -774,8 +809,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Delete Scheduled Backup
   socket.on('admin_delete_scheduled_backup', ({ filename }: { filename: string }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_backups');
+    if (!requester) return;
     if (deleteScheduledBackup(filename)) {
       addAuditLog('YEDEK_SILINDI', `${requester.username}, "${filename}" yedeğini sildi.`, 'info');
       socket.emit('admin_action_success', `"${filename}" yedeği silindi.`);
@@ -786,8 +821,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Test Webhook
   socket.on('admin_test_webhook', async () => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_system_config');
+    if (!requester) return;
     const ok = await sendAdminWebhook('test', 'Webhook Bağlantı Testi', `Yetkili ${requester.username} tarafından test bildirimi gönderildi.`);
     if (ok) {
       socket.emit('admin_action_success', 'Test webhook bildirimi başarıyla gönderildi.');
@@ -798,8 +833,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Bulk Purge Channel Messages
   socket.on('admin_purge_messages', ({ channelId, mode, count }: { channelId: string; mode: 'last_n' | 'all'; count?: number }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_servers');
+    if (!requester) return;
     if (!channelId) {
       return socket.emit('admin_action_error', 'Kanalda temizlenecek mesaj bulunamadı.');
     }
@@ -851,8 +886,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Reset user password
   socket.on('admin_reset_user_password', async ({ targetUsername, newPassword }: { targetUsername: string; newPassword: string }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_roles');
+    if (!requester) return;
 
     const acc = registeredAccounts.get((targetUsername || '').toLowerCase());
     if (!acc) {
@@ -871,8 +906,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Create channel in any server
   socket.on('admin_create_channel', ({ serverId, name, type }: { serverId: string; name: string; type: 'text' | 'voice' }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_servers');
+    if (!requester) return;
 
     const srv = servers.find((s) => s.id === serverId);
     if (!srv) {
@@ -898,8 +933,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Delete entire server (except default-server)
   socket.on('admin_delete_server', ({ serverId }: { serverId: string }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_servers');
+    if (!requester) return;
 
     if (serverId === 'default-server' || serverId === 'direct-messages') {
       return socket.emit('admin_action_error', 'Ana topluluk sunucusu silinemez.');
@@ -932,18 +967,24 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Change user role
   socket.on('admin_change_role', ({ targetUsername, newRole }: { targetUsername: string; newRole: 'admin' | 'user' }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_roles');
+    if (!requester) return;
 
     const acc = registeredAccounts.get(targetUsername.toLowerCase());
     if (acc) {
       acc.role = newRole;
+      if (newRole === 'admin' && !acc.adminTier) {
+        acc.adminTier = 'moderator';
+      } else if (newRole === 'user') {
+        acc.adminTier = undefined;
+      }
       saveAccounts(registeredAccounts);
       addAuditLog('YETKI_DEGISTIRILDI', `${targetUsername} kullanicisinin rolu [${newRole}] yapildi (Yetkili: ${requester.username})`, 'warn');
 
       for (const u of activeUsers.values()) {
         if (u.username.toLowerCase() === targetUsername.toLowerCase()) {
           u.role = newRole;
+          u.adminTier = acc.adminTier;
           emitUserUpdated(u);
           break;
         }
@@ -953,10 +994,46 @@ export function registerSystemAdminSocketHandlers(
     }
   });
 
+  // Admin: Change Sub-Admin Tier (Super Admin only)
+  socket.on('admin_set_admin_tier', ({ targetUsername, adminTier }: { targetUsername: string; adminTier: AdminTier }) => {
+    const requester = requireSocketAdminPerm('manage_users_roles');
+    if (!requester) return;
+    if (!isValidAdminTier(adminTier)) {
+      return socket.emit('admin_action_error', 'Geçersiz alt-admin yetki profili.');
+    }
+
+    const acc = registeredAccounts.get((targetUsername || '').toLowerCase());
+    if (!acc || acc.role !== 'admin') {
+      return socket.emit('admin_action_error', 'Hedef hesap yönetici rolünde değil.');
+    }
+
+    if (adminTier !== 'super_admin') {
+      const superAdmins = Array.from(registeredAccounts.values()).filter(
+        (a) => a.role === 'admin' && resolveAdminTier(a) === 'super_admin'
+      );
+      if (superAdmins.length <= 1 && superAdmins[0]?.username.toLowerCase() === acc.username.toLowerCase()) {
+        return socket.emit('admin_action_error', 'Sistemdeki son Süper Admin hesabının yetkisi düşürülemez.');
+      }
+    }
+
+    acc.adminTier = adminTier;
+    saveAccounts(registeredAccounts);
+    addAuditLog('ADMIN_SEVIYESI_DEGISTI', `${requester.username}, "${acc.username}" yönetici profilini [${adminTier}] olarak güncelledi.`, 'warn');
+
+    for (const u of activeUsers.values()) {
+      if (u.username.toLowerCase() === acc.username.toLowerCase()) {
+        u.adminTier = adminTier;
+        emitUserUpdated(u);
+      }
+    }
+
+    socket.emit('admin_action_success', `"${acc.username}" alt-admin profili "${adminTier}" olarak güncellendi.`);
+  });
+
   // Admin: Kick user
   socket.on('admin_kick_user', ({ targetSocketId, reason }: { targetSocketId: string; reason?: string }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_users_moderation');
+    if (!requester) return;
 
     const targetUser = activeUsers.get(targetSocketId);
     if (targetUser) {
@@ -974,8 +1051,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Delete Channel
   socket.on('admin_delete_channel', ({ serverId, channelId }: { serverId: string; channelId: string }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_servers');
+    if (!requester) return;
 
     const targetServer = servers.find((s) => s.id === serverId);
     if (!targetServer) return;
@@ -995,8 +1072,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: System Broadcast Announcement (supports targeted & pinned banner)
   socket.on('admin_broadcast_announcement', ({ message, target = 'all', serverId, pinBanner = false }: { message: string; target?: 'all' | 'admins' | 'server'; serverId?: string; pinBanner?: boolean }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_broadcast');
+    if (!requester) return;
     const cleanMsg = sanitizeText((message || '').trim()).slice(0, 500);
     if (!cleanMsg) return;
 
@@ -1039,8 +1116,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Clear Pinned Banner
   socket.on('admin_clear_pinned_banner', () => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_broadcast');
+    if (!requester) return;
     const systemConfig = deps.getSystemConfig();
     systemConfig.pinnedBanner = null;
     deps.saveSystemConfig(systemConfig);
@@ -1051,8 +1128,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Generate Dedicated Server Cryptographic License (Assigned to registered user)
   socket.on('admin_generate_license', ({ licensee, maxSlots, expireDays, tier, assignedUsername }: any) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_infrastructure');
+    if (!requester) return;
 
     const cleanLicensee = (licensee || 'Ozel Musteri').trim();
     const slots = Number(maxSlots) || 64;
@@ -1090,8 +1167,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Revoke License (İptal Et)
   socket.on('admin_revoke_license', ({ licenseId, reason }: any) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_infrastructure');
+    if (!requester) return;
 
     const lic = issuedLicenses.get(licenseId);
     if (lic) {
@@ -1116,8 +1193,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Extend License (Lisans Süresini Uzat / Tarih Ekle)
   socket.on('admin_extend_license', ({ licenseId, addDays }: { licenseId: string; addDays: number }) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_infrastructure');
+    if (!requester) return;
 
     const lic = issuedLicenses.get(licenseId);
     if (!lic) return;
@@ -1167,8 +1244,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Re-activate License (Yeniden Aktifleştir)
   socket.on('admin_activate_license', ({ licenseId }: any) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') return;
+    const requester = requireSocketAdminPerm('manage_infrastructure');
+    if (!requester) return;
 
     const lic = issuedLicenses.get(licenseId);
     if (lic) {
@@ -1182,11 +1259,8 @@ export function registerSystemAdminSocketHandlers(
 
   // Admin: Store Settings & Pricing Management (Mağaza Ayarları & Fiyatlandırma)
   socket.on('admin_update_store_settings', (newSettings: StoreSettings) => {
-    const requester = activeUsers.get(socket.id);
-    if (!requester || requester.role !== 'admin') {
-      socket.emit('admin_action_error', 'Mağaza ayarlarını güncellemek için yönetici yetkisi gereklidir.');
-      return;
-    }
+    const requester = requireSocketAdminPerm('manage_store');
+    if (!requester) return;
 
     if (!newSettings || typeof newSettings !== 'object') return;
 

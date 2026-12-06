@@ -4,6 +4,7 @@ import type { RegisteredAccount, User, UserBadge } from '../types.js';
 import type { SystemConfig } from '../storage.js';
 import { verifyTotpCode } from '../totp.js';
 import { parseCookieFromHeader } from '../utils/adminAuth.js';
+import { resolveAdminTier } from '../utils/adminPermissions.js';
 import { hashPasswordAsync, verifyPasswordAsync } from '../utils/authCrypto.js';
 import { maskEmail, type MailConfigInput, type MailSendResult } from '../utils/mailDelivery.js';
 import { validatePasswordAgainstPolicy } from '../utils/passwordPolicy.js';
@@ -82,6 +83,7 @@ export function buildSessionUser(
     username: acc.username,
     email: acc.email,
     role: acc.role,
+    adminTier: acc.role === 'admin' ? resolveAdminTier(acc) || undefined : undefined,
     avatar: acc.avatar,
     status: 'online',
     isMuted: false,

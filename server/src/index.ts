@@ -189,6 +189,10 @@ import {
   type AutomationEvaluationResult,
 } from './features/botsAndAutomationRoutes.js';
 import { MaintenanceService, registerMaintenanceRoutes } from './features/maintenanceService.js';
+import {
+  ConfigRevisionStore,
+  registerAdminOperationsRoutes,
+} from './features/adminOperationsService.js';
 import { registerRemoteAssistSocketHandlers } from './features/remoteAssistSocketHandlers.js';
 import { registerSystemAdminSocketHandlers } from './features/systemAdminSocketHandlers.js';
 import { RedisRealtimeBus } from './utils/redisRealtimeBus.js';
@@ -1207,6 +1211,7 @@ function addAuditLog(action: string, details: string, type: 'info' | 'warn' | 'v
 
   // Notify any active admin panels listening
   io.to('admins').emit('admin_new_log', newLog);
+  emitToAdmins('admin_live_log', newLog);
 }
 
 // User Connection & IP Logs
@@ -1939,6 +1944,26 @@ registerMaintenanceRoutes(app, {
   isMasterRequest,
   getSystemConfig: () => systemConfig,
   sendBackupWebhook: (title, details) => sendAdminWebhook('backups', title, details),
+});
+const configRevisionStore = new ConfigRevisionStore(
+  path.join(getPersistentDir(), 'config_revisions.json'),
+  15
+);
+registerAdminOperationsRoutes(app, {
+  requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
+  revisionStore: configRevisionStore,
+  getSystemConfig: () => systemConfig,
+  setSystemConfig: (cfg) => {
+    systemConfig = cfg;
+  },
+  saveSystemConfig,
+  getStorageEngineInfo,
+  getAdminsWithout2faCount: () =>
+    Array.from(registeredAccounts.values()).filter((a) => a.role === 'admin' && !a.twoFactorEnabled)
+      .length,
+  getAuditLogs: () => auditLogs,
+  addAuditLog,
+  emitToAdmins,
 });
 registerWebhooksAndTemplatesRoutes(app, {
   verifySessionTokenWithMeta,
@@ -4260,6 +4285,7 @@ io.on('connection', (socket: Socket) => {
     }),
     queryMetricsHistory: (range) =>
       range === 'live' ? maintenanceService.getHistory(60) : maintenanceService.getHistoryByRange(range),
+    configRevisionStore,
   });
 
   // ================= STORE & USER LICENSE EVENTS =================

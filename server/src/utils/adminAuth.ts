@@ -1,12 +1,18 @@
 import dns from 'node:dns';
 import net from 'node:net';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import type { RegisteredAccount } from '../types.js';
+import type { AdminTier, RegisteredAccount } from '../types.js';
+import {
+  type AdminPermission,
+  hasAdminPermission,
+  resolveAdminTier,
+} from './adminPermissions.js';
 
 export interface AuthenticatedRequest extends Request {
   authUser?: {
     username: string;
     role: 'admin' | 'user';
+    adminTier: AdminTier | null;
     account: RegisteredAccount;
   };
 }
@@ -187,6 +193,7 @@ export async function validateExternalWebhookUrl(
 export function createAuthMiddlewares(deps: AuthMiddlewareDeps): {
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
+  requireAdminPermission: (permission: AdminPermission) => RequestHandler;
   requireSelfOrAdmin: (paramName?: string) => RequestHandler;
 } {
   const resolveRequestAuth = (req: Request): AuthenticatedRequest['authUser'] | null => {
@@ -205,6 +212,7 @@ export function createAuthMiddlewares(deps: AuthMiddlewareDeps): {
     return {
       username: account.username,
       role: account.role,
+      adminTier: resolveAdminTier(account),
       account,
     };
   };
@@ -233,6 +241,25 @@ export function createAuthMiddlewares(deps: AuthMiddlewareDeps): {
     next();
   };
 
+  const requireAdminPermission = (permission: AdminPermission): RequestHandler => {
+    return (req: Request, res: Response, next: NextFunction) => {
+      const authUser = resolveRequestAuth(req);
+      if (!authUser) {
+        res.status(401).json({ ok: false, error: 'Oturum doğrulaması gerekli.' });
+        return;
+      }
+      if (!hasAdminPermission(authUser.account, permission)) {
+        res.status(403).json({
+          ok: false,
+          error: 'Bu işlem için yetki seviyeniz yetersizdir.',
+        });
+        return;
+      }
+      (req as AuthenticatedRequest).authUser = authUser;
+      next();
+    };
+  };
+
   const requireSelfOrAdmin = (paramName = 'username'): RequestHandler => {
     return (req: Request, res: Response, next: NextFunction) => {
       const authUser = resolveRequestAuth(req);
@@ -250,5 +277,5 @@ export function createAuthMiddlewares(deps: AuthMiddlewareDeps): {
     };
   };
 
-  return { requireAuth, requireAdmin, requireSelfOrAdmin };
+  return { requireAuth, requireAdmin, requireAdminPermission, requireSelfOrAdmin };
 }

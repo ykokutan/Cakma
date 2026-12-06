@@ -412,6 +412,35 @@ export function registerCloudSyncAndEvents(
         )
       ).slice(0, 30);
     }
+    if (raw.settingsSnapshot && typeof raw.settingsSnapshot === 'object' && !Array.isArray(raw.settingsSnapshot)) {
+      const stripForbiddenKeys = (obj: Record<string, unknown>, depth = 0): Record<string, unknown> => {
+        if (depth > 4) return {};
+        const clean: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(obj)) {
+          if (/(token|password|secret|privatekey|apikey)/i.test(k)) continue;
+          if (typeof v === 'string') {
+            clean[k] = v.slice(0, 4000);
+          } else if (typeof v === 'number' || typeof v === 'boolean' || v === null) {
+            clean[k] = v;
+          } else if (Array.isArray(v)) {
+            clean[k] = v.slice(0, 60);
+          } else if (v && typeof v === 'object') {
+            clean[k] = stripForbiddenKeys(v as Record<string, unknown>, depth + 1);
+          }
+        }
+        return clean;
+      };
+      const cleanedSnapshot = stripForbiddenKeys(raw.settingsSnapshot as Record<string, unknown>);
+      try {
+        if (JSON.stringify(cleanedSnapshot).length <= 32768) {
+          out.settingsSnapshot = cleanedSnapshot;
+        } else {
+          delete out.settingsSnapshot;
+        }
+      } catch {
+        delete out.settingsSnapshot;
+      }
+    }
     return out;
   };
 
