@@ -1,17 +1,17 @@
 {
-    "pub_date":  "2026-12-06T06:17:25Z",
+    "platforms":  {
+                      "windows-x86_64":  {
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUUh6WnBnYXJlMlZoNytzcFZhTmRYekE0MlhHN3ZTbGhoQ1JYVVdPVFdOaDZOUnJ2QnhnZ1d5SVpFWkRNY0E4cU5JVE5wczQxQTlXQW5iVGNSRDNjY1JBMnl1Wm1HOFE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTM5MjUxCWZpbGU6w4dha21hXzIuNC4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoyLjQuMApYNHZHNjk0bzNoU2lxU0Z0VXVVS1I0ZTd6YktFZmVsNjJiOCs5K1phWUowTzV2K1ZzRTl3QnRGWUcxOTJjSEh5YjhUTDJXVWhqQWhLNGh2T1ZGQlVBZz09Cg==",
+                                             "url":  "https://ses.yahyakemalokutan.com/downloads/Cakma-Setup.exe"
+                                         }
+                  },
+    "pub_date":  "2026-12-06T06:40:52Z",
     "version":  "2.4.0",
-    "notes":  "Ã‡akma v2.4.0 gÃ¼ncellemesi",
     "android":  {
                     "pub_date":  "2026-12-06T06:18:42Z",
                     "url":  "https://ses.yahyakemalokutan.com/downloads/Cakma.apk",
                     "version":  "2.4.0",
                     "sha256":  "4e25120fd0a751e4d9c32808ec867426f665417b0aa6d375b813b9791255b19b"
                 },
-    "platforms":  {
-                      "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUUh6WnBnYXJlMmJsNmRob1g4TmtXLzYrYm56WG4xcEJZNU1xYWdzeG9RWlVic3lzTnhYVGRkdzUvV1FtWEJhTmlXQ1JGaEdqTlFHWmR5ZGM5Y1FRVStqWWJXMmhlekFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTM3ODQ0CWZpbGU6w4dha21hXzIuNC4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoyLjQuMApNdDFIWXB2dXZDei9yeThXQWduNXVveDJoeXJVUmRadzlIbFpLWU4ra0hDd25abE9PMWwzeHg0Vjd5cFdGeDB2akpGQVh1N3o3S1RHZzdhc0RmNTBBZz09Cg==",
-                                             "url":  "https://ses.yahyakemalokutan.com/downloads/Cakma-Setup.exe"
-                                         }
-                  }
+    "notes":  "Çakma v2.4.0 güncellemesi"
 }

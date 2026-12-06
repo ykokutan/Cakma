@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronRight, RotateCcw, Save, ShieldAlert, X } from 'lucide-react';
+import { isTauriRuntime } from '../../utils/authFetch';
 
 export interface WorkspaceNavBadge {
   text: string;
@@ -326,6 +327,8 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   children,
   contentScrollRef,
 }) => {
+  const isTauri = isTauriRuntime();
+
   const activeClass =
     accent === 'amber'
       ? 'bg-gradient-to-r from-amber-500/25 via-teal-500/15 to-transparent text-white border-amber-400/40 shadow-[0_6px_20px_-8px_rgba(245,158,11,0.55)]'
@@ -337,7 +340,11 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       : 'bg-[radial-gradient(circle_at_15%_0%,rgba(99,102,241,0.14),transparent_42%),radial-gradient(circle_at_88%_100%,rgba(56,189,248,0.10),transparent_42%)]';
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#05070e]/92 backdrop-blur-2xl flex items-stretch justify-stretch">
+    <div
+      className={`fixed inset-x-0 bottom-0 ${
+        isTauri ? 'top-9 border-t border-white/[0.08]' : 'top-0'
+      } z-50 bg-[#05070e]/92 backdrop-blur-2xl flex items-stretch justify-stretch`}
+    >
       <div
         ref={modalRef}
         role="dialog"
@@ -503,13 +510,20 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         {/* Main Workspace Column */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           {/* Top Breadcrumb + Action Bar */}
-          <header className="hidden md:flex items-center justify-between gap-4 px-6 lg:px-8 py-3.5 border-b border-white/[0.08] bg-black/25 backdrop-blur-xl shrink-0">
-            <div className="flex items-center gap-1.5 text-xs min-w-0">
+          <header
+            data-tauri-drag-region={isTauri ? true : undefined}
+            className="hidden md:flex items-center justify-between gap-4 px-6 lg:px-8 py-3.5 border-b border-white/[0.08] bg-black/25 backdrop-blur-xl shrink-0"
+          >
+            <div
+              data-tauri-drag-region={isTauri ? true : undefined}
+              className="flex-1 flex items-center gap-1.5 text-xs min-w-0 select-none"
+            >
               {breadcrumbs.map((crumb, idx) => (
                 <React.Fragment key={`${crumb}-${idx}`}>
-                  {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-white/30 shrink-0" />}
+                  {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-white/30 shrink-0 pointer-events-none" />}
                   <span
-                    className={`truncate ${
+                    data-tauri-drag-region={isTauri ? true : undefined}
+                    className={`truncate pointer-events-none ${
                       idx === breadcrumbs.length - 1
                         ? 'font-bold text-white'
                         : 'font-medium text-white/50'
