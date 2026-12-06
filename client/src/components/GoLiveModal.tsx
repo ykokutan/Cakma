@@ -33,6 +33,7 @@ import {
   ScreenSharePrivacy,
   ScreenShareSettings,
 } from '../types';
+import { isTauriRuntime } from '../utils/authFetch';
 
 interface GoLiveModalProps {
   isOpen: boolean;
@@ -391,10 +392,40 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
     window.matchMedia('(dynamic-range: high)').matches;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4 animate-fade-in">
-      <div className="w-full max-w-[660px] max-h-[92vh] flex flex-col rounded-[28px] spatial-modal-shell text-slate-100 overflow-hidden animate-spring-in">
-        {/* Top Preview / Integrated Desktop Picker Area */}
-        <div className="p-4 pb-2 space-y-2">
+    <div
+      className={`fixed inset-x-0 bottom-0 ${isTauriRuntime() ? 'top-9' : 'top-0'} z-50 flex items-center justify-center bg-black/75 backdrop-blur-xl p-3 sm:p-5 animate-fade-in`}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Canlı Yayın Stüdyosu"
+        className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-[30px] border border-white/15 bg-[#090e1a]/94 shadow-[0_24px_80px_rgba(0,0,0,0.75)] backdrop-blur-2xl text-slate-100 overflow-hidden animate-spring-in"
+      >
+        {/* Studio Header */}
+        <div className="px-5 py-3.5 border-b border-white/10 bg-white/[0.02] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/35 flex items-center justify-center text-indigo-300 shrink-0">
+              <Monitor className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-extrabold text-white tracking-tight truncate">
+                Canlı Yayın Stüdyosu
+              </div>
+              <div className="text-[11px] text-white/50 truncate">
+                Kaynak seçin, kalite profilini ayarlayın ve düşük gecikmeyle yayınlayın
+              </div>
+            </div>
+          </div>
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/12 border border-cyan-400/30 text-[11px] font-mono text-cyan-200 shrink-0">
+            ~{estimatedMbps} Mbps · {settings.fps} FPS
+          </span>
+        </div>
+
+        {/* 2-Column Studio Body */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+          {/* Left Column: Live Preview & Desktop Source Picker */}
+          <div className="lg:col-span-7 p-4 sm:p-5 space-y-3 border-b lg:border-b-0 lg:border-r border-white/10 overflow-y-auto flex flex-col justify-between bg-[#070b14]/50">
+            <div className="space-y-3">
           {isWinTauri && (isPickingSource || !previewStream) ? (
             <div className="rounded-2xl border border-white/10 bg-[#080d18]/90 p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -629,18 +660,20 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
           )}
 
           {/* Live Stream Quality Summary Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] text-slate-300">
-            <span className="font-medium">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-white/[0.04] border border-white/10 text-[11px] text-slate-200">
+            <span className="font-semibold">
               🎬 {settings.resolution === 'source' ? 'Kaynak Çözünürlük' : `${settings.resolution}p`} · {settings.fps} FPS · {settings.bitrateKbps.toLocaleString('tr-TR')} Kbps
             </span>
             <span className="text-cyan-300 font-mono">
               ~{estimatedMbps} Mbps yükleme • {settings.audioEnabled ? `Ses %${settings.masterVolume}` : 'Ses Kapalı'}
             </span>
           </div>
+            </div>
         </div>
 
-        {/* Scrollable Settings Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-3 space-y-4">
+        {/* Right Column: Settings Body + Sticky CTA Footer */}
+        <div className="lg:col-span-5 flex flex-col min-h-0 overflow-hidden">
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
           {errorMsg && (
             <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
               {errorMsg}
@@ -1075,11 +1108,11 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-5 py-3 border-t border-white/10 bg-[#0a101d]">
+        <div className="flex items-center justify-between px-5 py-3.5 border-t border-white/10 bg-[#070b14]/90 shrink-0">
           <button
             type="button"
             onClick={handleCancel}
-            className="text-xs font-medium text-blue-400 hover:text-blue-300 px-3 py-1.5 rounded-lg hover:bg-white/5 transition"
+            className="text-xs font-semibold text-white/75 hover:text-white px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 transition"
           >
             Geri
           </button>
@@ -1087,10 +1120,12 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({ isOpen, onClose, onGoL
             type="button"
             onClick={handleStartBroadcast}
             disabled={isStarting}
-            className="rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 px-5 py-2 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 transition"
+            className="rounded-xl bg-gradient-to-r from-indigo-500 to-blue-600 hover:brightness-110 disabled:opacity-50 px-5 py-2.5 text-xs font-extrabold text-white shadow-lg shadow-indigo-500/25 transition"
           >
             {isStarting ? 'Başlatılıyor...' : 'Yayını Başlat'}
           </button>
+        </div>
+        </div>
         </div>
       </div>
     </div>

@@ -886,8 +886,8 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
       onTouchStart={bumpStagePointerActivity}
       className="flex-1 min-w-0 bg-transparent flex flex-col h-full overflow-hidden relative"
     >
-      {/* Spatial Glass Header */}
-      <header className="h-14 px-3 sm:px-6 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0 bg-white/[0.02] backdrop-blur-2xl">
+      {/* Spatial Glass 2.0 Header */}
+      <header className="h-14 px-3 sm:px-6 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0 bg-gradient-to-r from-[#0b101d]/85 via-[#0e1526]/75 to-[#0b101d]/85 backdrop-blur-2xl shadow-sm">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {onOpenMobileNav && (
             <button
@@ -1881,8 +1881,10 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                 <div
                   key={user.id}
                   onContextMenu={(e) => handleOpenUserContextMenu(e, user)}
-                  className={`relative w-full max-w-[260px] sm:w-64 aspect-video rounded-3xl spatial-island flex flex-col items-center justify-center p-5 transition-all duration-300 cursor-context-menu ${
-                    speaking ? 'spatial-speaking-card' : ''
+                  className={`relative w-full max-w-[260px] sm:w-64 aspect-video rounded-3xl spatial-island border backdrop-blur-2xl flex flex-col items-center justify-center p-5 transition-all duration-300 cursor-context-menu ${
+                    speaking
+                      ? 'spatial-speaking-card border-emerald-400/60 shadow-[0_0_28px_rgba(16,185,129,0.22)]'
+                      : 'border-white/10 hover:border-white/20'
                   }`}
                 >
                   {/* Remote user volume popup trigger */}
@@ -2052,10 +2054,10 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
         </div>
       )}
 
-      {/* Spatial Glass Floating Control Dock */}
+      {/* Spatial Glass 2.0 Floating Control Dock */}
       <footer className="min-h-[4.5rem] py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-center px-2 sm:px-6 shrink-0 z-30">
         <div
-          className={`spatial-capsule px-3 sm:px-6 py-2 rounded-3xl sm:rounded-full shadow-2xl flex flex-wrap sm:flex-nowrap items-center justify-center gap-1.5 sm:gap-3 max-w-[calc(100vw-16px)] transition-all duration-500 ${
+          className={`spatial-capsule bg-[#0b101c]/82 border border-white/15 backdrop-blur-2xl shadow-[0_18px_50px_rgba(0,0,0,0.65)] px-3 sm:px-6 py-2 rounded-3xl sm:rounded-full flex flex-wrap sm:flex-nowrap items-center justify-center gap-1.5 sm:gap-3 max-w-[calc(100vw-16px)] transition-all duration-500 ${
             dimControls ? 'opacity-35 hover:opacity-100 scale-[0.98] hover:scale-100' : 'opacity-100'
           }`}
         >
