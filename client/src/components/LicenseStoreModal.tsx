@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Ban,
@@ -28,6 +28,10 @@ import {
 } from '../utils/licenseStoreHelpers';
 import { printLicenseReceipt } from '../utils/licenseReceipt';
 import { isTauriRuntime } from '../utils/authFetch';
+
+const WalletTopUpModal = lazy(() =>
+  import('./store/WalletTopUpModal').then((m) => ({ default: m.WalletTopUpModal }))
+);
 import {
   WorkspaceCard,
   WorkspaceSectionHeader,
@@ -82,6 +86,8 @@ export const LicenseStoreModal: React.FC<LicenseStoreModalProps> = ({ onClose })
   const [extendLoading, setExtendLoading] = useState<boolean>(false);
   const [extendError, setExtendError] = useState<string>('');
   const [extendSuccess, setExtendSuccess] = useState<string>('');
+  const [isTopUpOpen, setIsTopUpOpen] = useState<boolean>(false);
+  const [optimisticBalance, setOptimisticBalance] = useState<number | null>(null);
 
   const modalRef = useRef<HTMLDivElement>(null);
   const isTauri = isTauriRuntime();
@@ -274,7 +280,7 @@ export const LicenseStoreModal: React.FC<LicenseStoreModalProps> = ({ onClose })
           if (id === 'store') setPurchasedLicense(null);
         }}
         sidebarFooterSlot={
-          <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-400/25 space-y-1">
+          <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-400/25 space-y-2">
             <div className="flex items-center justify-between text-[11px] text-white/65">
               <span className="flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5 text-emerald-400" />
@@ -283,8 +289,16 @@ export const LicenseStoreModal: React.FC<LicenseStoreModalProps> = ({ onClose })
             </div>
             <div className="text-lg font-black font-mono text-emerald-300">
               {currencySymbol}
-              {currentUser?.walletBalance ?? 1000}
+              {optimisticBalance ?? currentUser?.walletBalance ?? 1000}
             </div>
+            <button
+              type="button"
+              onClick={() => setIsTopUpOpen(true)}
+              className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Bakiye Yükle</span>
+            </button>
           </div>
         }
         breadcrumbs={['Mağaza & Lisans Merkezi', TAB_LABELS[activeTab]]}
@@ -1071,6 +1085,17 @@ export const LicenseStoreModal: React.FC<LicenseStoreModalProps> = ({ onClose })
             </div>
           </div>
         </div>
+      )}
+
+      {isTopUpOpen && (
+        <Suspense fallback={null}>
+          <WalletTopUpModal
+            isOpen={isTopUpOpen}
+            currentBalance={optimisticBalance ?? currentUser?.walletBalance ?? 1000}
+            onClose={() => setIsTopUpOpen(false)}
+            onBalanceCredited={(bal) => setOptimisticBalance(bal)}
+          />
+        </Suspense>
       )}
     </>
   );

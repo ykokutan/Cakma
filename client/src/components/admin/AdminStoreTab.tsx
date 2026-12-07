@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { StoreSettings } from '../../types';
 import type { AdminStoreFormController } from './useAdminStoreForm';
+import { AdminPaymentHubCard } from './AdminPaymentHubCard';
 
 interface AdminStoreTabProps {
   form: AdminStoreFormController;
@@ -524,6 +525,8 @@ export const AdminStoreTab: React.FC<AdminStoreTabProps> = ({ form, onUpdateStor
           </button>
         </div>
       </form>
+
+      <AdminPaymentHubCard />
 
       {/* Sticky Unsaved Store Changes Bar */}
       {isStoreDirty && (

@@ -197,6 +197,10 @@ import {
   AdsStore,
   registerAdsRoutes,
 } from './features/adsService.js';
+import {
+  PaymentHubStore,
+  registerPaymentHubRoutes,
+} from './features/paymentHubService.js';
 import { registerRemoteAssistSocketHandlers } from './features/remoteAssistSocketHandlers.js';
 import { registerSystemAdminSocketHandlers } from './features/systemAdminSocketHandlers.js';
 import { RedisRealtimeBus } from './utils/redisRealtimeBus.js';
@@ -1978,6 +1982,17 @@ registerAdsRoutes(app, {
   verifySessionTokenWithMeta,
   getAccount: (usernameLower) => registeredAccounts.get(usernameLower),
   getLicenses: () => issuedLicenses.values(),
+  addAuditLog,
+});
+const paymentHubStore = new PaymentHubStore(path.join(getPersistentDir(), 'payment_hub.json'));
+registerPaymentHubRoutes(app, {
+  store: paymentHubStore,
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
+  registeredAccounts,
+  saveAccounts,
+  emitToUserSockets,
+  recordPaymentWebhookEvent: (ev) => sqliteStore.recordPaymentWebhookEvent(ev),
   addAuditLog,
 });
 registerWebhooksAndTemplatesRoutes(app, {

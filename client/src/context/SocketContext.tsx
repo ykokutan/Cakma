@@ -4184,6 +4184,14 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setCurrentUser(updatedUser);
     });
 
+    newSocket.on('wallet_balance_updated', (payload: { walletBalance?: number }) => {
+      if (typeof payload?.walletBalance === 'number') {
+        setCurrentUser((prev) =>
+          prev ? { ...prev, walletBalance: payload.walletBalance } : prev
+        );
+      }
+    });
+
     newSocket.on('user_server_folders_synced', (payload: { folders?: any[] }) => {
       if (Array.isArray(payload?.folders)) {
         try {
