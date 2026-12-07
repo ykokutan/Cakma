@@ -1,133 +1,176 @@
-# Çakma — Discord & TeamSpeak Hibrit Platformu (`v0.5.1`)
+# Çakma — Discord & TeamSpeak Hibrit İletişim Platformu (`v4.0.4`)
 
-![Version](https://img.shields.io/badge/version-0.5.1-red?style=flat-square)
-![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Tauri%20v2%20%7C%20Node.js%20%7C%20WebRTC%20%7C%20LiveKit%20SFU-indigo?style=flat-square)
-![Languages](https://img.shields.io/badge/i18n-TR%20%7C%20EN%20%7C%20DE%20%7C%20RU-emerald?style=flat-square)
+![Version](https://img.shields.io/badge/version-4.0.4-red?style=flat-square)
+![Platforms](https://img.shields.io/badge/platforms-Web%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-0ea5e9?style=flat-square)
+![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Tauri%20v2%20%7C%20Capacitor%208%20%7C%20Node.js%20%7C%20SQLite%20WAL%20%7C%20LiveKit%20SFU-indigo?style=flat-square)
+![Languages](https://img.shields.io/badge/i18n-TR%20%7C%20EN%20%7C%20DE%20%7C%20RU%20%7C%20FR-emerald?style=flat-square)
 
-**Çakma**; Discord'un modern sunucu/kanal ve sohbet deneyimini, iOS/visionOS cam (**glassmorphism**) arayüzünü ve TeamSpeak'in düşük gecikmeli ses, yayın, fısıltı (**Whisper Lists**) ve donanım kontrolü özelliklerini tek platformda birleştiren tam kapsamlı bir **masaüstü (Rust / Tauri v2)** ve **web** iletişim uygulamasıdır.
+**Çakma**; Discord'un sunucu, kanal, forum, wiki ve topluluk deneyimini; **Spatial Glass 2.0** (iOS/visionOS esintili cam arayüz) tasarımını ve TeamSpeak'in düşük gecikmeli ses, **Whisper Lists**, **WASAPI** pencere sesi yakalama, donanım kontrolü ve bağımsız (**Dedicated**) sunucu mimarisini tek çatıda birleştiren çapraz platform (**Web, Windows, macOS, Android**) iletişim platformudur.
 
 ---
 
 ## 📑 İçindekiler
-- [✨ Güncel Özellikler](#-güncel-özellikler)
-  - [🎙️ Hibrit Ses & Yayın Mimarisi (P2P Mesh ↔ LiveKit SFU)](#-hibrit-ses--yayın-mimarisi-p2p-mesh--livekit-sfu)
-  - [🖥️ Masaüstü Uygulaması, Cam Başlık Çubuğu & Oyun İçi Overlay](#️-masaüstü-uygulaması-cam-başlık-çubuğu--oyun-içi-overlay)
-  - [🔊 Stüdyo Ses, Kişiye Özel EQ, HDR Yayın & PiP](#-stüdyo-ses-kişiye-özel-eq-hdr-yayın--pip)
-  - [🎵 Müzik Botu, Audio Ducking & Ortak Etkinlikler](#-müzik-botu-audio-ducking--ortak-etkinlikler)
-  - [💬 Sohbet, DM Okundu Bilgisi & Topluluk](#-sohbet-dm-okundu-bilgisi--topluluk)
-  - [📞 1-e-1 Direkt Görüşme & Uzaktan Yardım](#-1-e-1-direkt-görüşme--uzaktan-yardım)
-  - [🎨 12 Arayüz Teması (8 Koyu + 4 Açık), Profil & Çoklu Dil (i18n)](#-12-arayüz-teması-8-koyu--4-açık-profil--çoklu-dil-i18n)
-  - [🔒 Güvenlik, Moderasyon, Şifreli Yedekler & Ağ Teşhisi](#-güvenlik-moderasyon-şifreli-yedekler--ağ-teşhisi)
-- [📖 Hızlı Kullanım Rehberi](#-hızlı-kullanım-rehberi)
-- [🛠️ Kurulum, Test & Geliştirme](#️-kurulum-test--geliştirme)
-- [📦 Masaüstü Sürümü Derleme (Release)](#-masaüstü-sürümü-derleme-release)
+- [🏗️ Mimari Genel Bakış](#️-mimari-genel-bakış)
+- [✨ Güncel Özellikler (`v4.0.4`)](#-güncel-özellikler-v404)
+  - [🪟 Spatial Glass 2.0 Arayüz & Pro UX](#-spatial-glass-20-arayüz--pro-ux)
+  - [💬 Sohbet, Pro Lightbox & Verimlilik Kanalları](#-sohbet-pro-lightbox--verimlilik-kanalları)
+  - [🎙️ Hibrit Ses, LiveKit SFU, Yayın Stüdyosu & DJ Botu](#️-hibrit-ses-livekit-sfu-yayın-stüdyosu--dj-botu)
+  - [🖥️ Masaüstü (`Tauri v2`) & 📱 Mobil (`Android Capacitor 8` / `iOS`)](#️-masaüstü-tauri-v2---mobil-android-capacitor-8--ios)
+  - [💰 Üretici Ekonomisi, Sanal POS & Sponsorluk](#-üretici-ekonomisi-sanal-pos--sponsorluk)
+  - [🔒 Kurumsal Güvenlik, Depolama & DevEx](#-kurumsal-güvenlik-depolama--devex)
+- [⌨️ Klavye Kısayolları](#️-klavye-kısayolları)
+- [🛠️ Kurulum, Geliştirme & Dağıtım](#️-kurulum-geliştirme--dağıtım)
+- [🧪 Test & Kalite Doğrulama](#-test--kalite-doğrulama)
+- [📦 İmzalı Sürüm Derleme (Release)](#-imzalı-sürüm-derleme-release)
 - [📂 Proje Dizin Yapısı](#-proje-dizin-yapısı)
+- [📜 Sürüm Kronolojisi (Özet)](#-sürüm-kronolojisi-özet)
 
 ---
 
-## ✨ Güncel Özellikler
+## 🏗️ Mimari Genel Bakış
 
-### 🎙️ Hibrit Ses & Yayın Mimarisi (P2P Mesh ↔ LiveKit SFU)
-- **Tam LiveKit SFU & Ekran Paylaşımı:** Küçük odalar düşük gecikmeli **P2P Mesh** üzerinden akarken, kalabalık odalar otomatik **LiveKit SFU**'ya geçer. SFU modunda hem mikrofon sesi hem de **Simulcast ekran paylaşımı**, kişi bazlı ses seviyesi, Bas/Tiz EQ, çıktı cihazı (`setSinkId`) ve `ActiveSpeakersChanged` konuşma halosu eksiksiz çalışır.
-- **Sunucu Bazlı Mimari Seçimi & Özel TURN:** Her sunucu için **Otomatik (Hibrit) / P2P Mesh / LiveKit SFU** seçilebilir; Sistem Yönetim Paneli'nden **LiveKit SFU** ayarlarının yanında CGNAT / farklı ağ bağlantıları için **özel TURN sunucusu** da yapılandırılabilir.
-- **Otomatik Linux/Pelican Kurulumu ([start.sh](file:///c:/Users/ykoku/Documents/discord%20%C3%A7akma/start.sh)):** Başlangıçta en güncel `livekit-server` sürümünü otomatik indirir, `data/.livekit-secrets` ve `data/livekit.yaml` (`use_external_ip`, `node_ip`, `udp_port` destekli) dosyalarını oluşturup başlatır ve `/livekit` proxy'si üzerinden sunar.
-
-### 🖥️ Masaüstü Uygulaması, Cam Başlık Çubuğu & Oyun İçi Overlay
-- **Windows & macOS Desteği (Rust / Tauri v2):** Windows (`x64-setup.exe` / `.msi`) ve macOS (`Universal .dmg` — Apple Silicon & Intel) için yerel masaüstü derlemesi.
-- **Görev Çubuğu Rozeti, Tek Örnek Kilidi & Doğal Masaüstü Deneyimi:** Okunmamış mesajlarda Windows görev çubuğu simgesi ve sistem tepsisi üzerinde canlı bildirim rozeti; `single-instance` tek pencere kilidi, `cakma://` davet protokolü, oyun içinde çalışan **Global Bas-Konuş (PTT)**, pencere konum/boyut hatırlama ve kapatma tercihi (tepsi/çıkış), tıklanabilir bildirimler ve zengin sistem tepsisi menüsü (Sağırlaştır / Odadan Ayrıl / Durum).
-- **Canlı Güncelleme İlerleme Çubuğu:** Ayarlar → Hakkında ekranında tek tıkla güncelleme denetimi, canlı `%` / `MB` indirme çubuğu ve imzalı OTA kurulum (`latest.json`).
-- **Özel Cam Pencere Başlık Çubuğu & Yeni Kırmızı-Beyaz Marka Kimliği:** Masaüstü, web/PWA favicon ve giriş ekranlarında yeni kırmızı-beyaz sesli sohbet ikonu; temaya uyumlu glassmorphism üst pencere çubuğunda ise aktif sunucu/kanal göstergesi, canlı ses odası (`SFU/P2P`) rozeti, `Ctrl + K` Hızlı Geçiş, renk kodlu tıklanabilir ping/ağ teşhisi düğmesi ve klavye kısayolları (`Ctrl + /`) butonu yer alır.
-- **Akıllı Kenar Çubuğu & Üye Listesi:** Sol çubukta Direkt Mesajlar için canlı okunmamış sayacı, sağ üye listesinde canlı çevrimiçi/toplam üye sayacı ve hızlı üye arama desteği.
-- **Gelişmiş Oyun İçi Konuşanlar Overlay'i:**
-  - Çerçevesiz, gerçek cam saydamlıklı (`%20–%100`) ve anti-cheat güvenli (DLL enjeksiyonu olmadan ayrı pencere tabanlı) konuşanlar penceresi.
-  - **Köşe Konumu**, **Boyut** (Kompakt / Standart / Geniş), **Yalnızca Konuşanları Göster**, **Hızlı Kontrol Çubuğu**, **Canlı Ping (ms)** ve `Ctrl + Shift + O` ile **Tıklama Geçirgenliği (Kilit)**.
-- **Genişletilmiş Otomatik Oyun Algılama & Global Kısayollar:** 40+ popüler oyun otomatik algılanır; oyun içindeyken `Ctrl + Shift + M` ve `Ctrl + Shift + D` çalışır.
-
-### 🔊 Stüdyo Ses, Spektral Gürültü Engelleme, HDR Yayın & PiP
-- **48kHz AudioWorklet Gürültü Engelleme & Zero-Lag Sayaç:** Ana iş parçacığından bağımsız gerçek zamanlı spektral gürültü filtresi ([noise-suppressor-worklet.js](file:///c:/Users/ykoku/Documents/discord%20%C3%A7akma/client/public/noise-suppressor-worklet.js)) ve 60 FPS re-render darboğazını ortadan kaldıran `VoiceMetricsContext` harici deposu.
-- **Stüdyo Ses DSP & Kişiye Özel EQ:** `48 kHz` örnekleme, `80 Hz` uğultu filtresi, Compressor DSP, `20 ms` düşük gecikmeli tampon, **64–384 kbps Opus**, kişi bazlı `%0–%200` ses, Bas/Tiz EQ, Ses Normalizasyonu ve Sunucu Susturma / Toplantı Modu.
-- **10-bit AV1/VP9 HDR Yayın, Kamera Bulanıklaştırma & Spotlight:** Yayın açarken mümkün olduğunda **yalnızca seçili pencere/oyun sesini (WASAPI)** yakalama, izleyici tarafında özel kalite (`Oto/Kaynak/1080p/720p/480p/360p`), canlı FPS/bitrate ayarı, lazer işaretçi, çoklu yayın geçişi, **Mini PiP**, kamera arka plan bulanıklaştırma ve konuşanı büyüten **Spotlight** modu.
-- **Ses Odası İçi Yazılı Sohbet ("Oda Sohbeti"), Whisper Lists, El Kaldırma & Otomatik AFK Taşıyıcı.**
-
-### 💬 Sohbet, Taslaklar, Sanallaştırma & Depolama Motoru
-- **Kanal/DM Taslakları, `↑` Hızlı Düzenleme & Galeri Lightbox:** Yarım kalan mesajlar kanal bazlı saklanır; boş kutuda `↑` tuşuyla son mesaj düzenlenir; `Alt + ↑/↓` ve `Alt + Shift + ↑/↓` ile kanallar arasında hızla gezilir; 80+ mesajda sanallaştırılmış liste ve zoom/galerili **Lightbox** çalışır.
-- **Asenkron Kripto, Opsiyonel SQLite (WAL + FTS5) & Artık Dosya Temizleyici:** Parola işlemleri event-loop bloklamayan asenkron `crypto.scrypt` ile çalışır; Node 22+ ortamlarda sıfır-native yerleşik `node:sqlite` (WAL + FTS5 tam metin arama) otomatik etkinleşir (Node 20'de parçalı asenkron JSON ile tam uyumlu), referanssız yüklemeler otomatik ve admin panelinden temizlenir.
-- **Parçalı Asenkron Depolama & Sayfalama:** Kanal bazlı debounced asenkron disk yazımı ([messageStore.ts](file:///c:/Users/ykoku/Documents/discord%20%C3%A7akma/server/src/messageStore.ts)), başlangıçta kanal başına son 60 mesaj yükleme ve *"Sunucudan Daha Eski Mesajları Yükle (+50)"* desteği.
-- **İstemci Tarafı WebP Görsel Sıkıştırma:** Sohbete atılan büyük görseller ve ekran görüntüleri otomatik olarak hafif WebP formatına dönüştürülerek bant genişliği ve disk alanı korunur.
-- **DM Okundu Bilgisi (`✓✓ Görüldü`), E2EE DM, "Yeni Mesajlar" Çizgisi, Sesli Notlar, Threads, GIPHY & Sunucu Şablonları.**
-
-### 📞 1-e-1 Direkt Görüşme & Uzaktan Yardım
-- **1-e-1 Görüşme Sahnesi:** Daraltılıp genişletilebilen çağrı sahnesi, çoklu oturum zil sesi ve ekran paylaşımı.
-- **Uzaktan Masaüstü Kontrolü (TeamViewer Tarzı):** İzinli fare/klavye kontrolü, hızlı sistem kısayol çubuğu ve Türkçe Q ekran klavyesi.
-
-### 🎨 12 Arayüz Teması + Özel Tema Oluşturucu, Profil & Çoklu Dil (i18n)
-- **8 Koyu + 4 Açık Tema:** Vision Dark, Midnight Blue, Cyber Emerald, Amber Gold, Crimson Rose, Royal Violet, Nordic Frost, OLED Siyah + **İnci Beyazı**, **Gündüz Mavisi**, **Sıcak Kum**, **Nane Esintisi**.
-- **Özel Tema Oluşturucu (CSS Değişkenleri):** Koyu/Açık kontrast modu, zemin rengi ve vurgu parlaması seçilerek anlık kişisel tema oluşturulabilir.
-- **Ayarlar İçi Hızlı Arama, PWA Web Push & Varlık Yönetimi:** DND bildirim susturma, 10 dk otomatik Boşta (Idle) modu, özel durum süresi, Service Worker Web Push bildirimleri ve tıklanabilir rozet açıklamaları.
-- **Çoklu Dil (i18n):** Anlık **Türkçe (TR)**, **English (EN)**, **Deutsch (DE)** ve **Русский (RU)** desteği.
-
-### 🔒 Güvenlik, Moderasyon, Şifreli Yedekler, Metrikler & Ağ Teşhisi
-- **Güçlendirilmiş Kimlik & Oturum Güvenliği:** `HttpOnly` cookie oturumu, sıkılaştırılmış CSP, davet kodlu kayıt, anti-bot doğrulaması, 6 haneli **E-posta OTP**, **2FA (TOTP)**, yeni IP giriş uyarısı ve aktif oturum yönetimi.
-- **Şifreli Sunucu Yedekleri & Güvenlik Denetimi:** Rastgele kalıcı sunucu anahtarları, **AES-256-GCM** şifreli otomatik yedekleme ve canlı **Güvenlik Denetimi Skoru**.
-- **Gözlemlenebilirlik & Testler:** `/api/health` + `/api/metrics` (JSON ve Prometheus formatı) ve sunucu (`node:test`) + istemci (`vitest`) birim test paketi.
-- **Gelişmiş AutoMod, Rol İzin Matrisi, Audit Logs, Anlık Ağ Teşhisi & Dedicated Server.**
+| Katman | Teknoloji & Önemli Bileşenler |
+| :--- | :--- |
+| **İstemci (Frontend)** | React 19, TypeScript, Tailwind CSS, Vite — **5-Bağlam Mimarisi** (`AuthContext`, `ChatContext`, `VoiceContext`, `SocialContext`, `WorkspaceContext`) + yüksek frekanslı `PresenceStore` & `VoiceMetricsContext`, çevrimdışı **IndexedDB Outbox v2** |
+| **Ana Sunucu (Backend)** | Node.js 20/22+, Express 4, Socket.io 4, birleşik **SQLite WAL + FTS5** (`kv_store`), opsiyonel **Redis** küme olayları & dağıtık hız sınırlayıcı, **LiveKit** token/proxy, HMAC-SHA1 dinamik **TURN** |
+| **Dedicated Sunucu** | `voice-dedicated-server` — lisanslı bağımsız ses & sohbet düğümü; ana sunucu ile **SQLite WAL**, **LiveKit**, **MOS** ve parity rota uyumluluğu |
+| **Masaüstü (Desktop)** | **Rust / Tauri v2** (`client/src-tauri/`) — sistem tepsisi, Windows görev çubuğu okunmamış rozeti, Global PTT, cam Konuşanlar Overlay'i, 40+ oyun algılama, **WASAPI** yakalama, imzalı OTA güncelleme |
+| **Mobil (Android & iOS)** | **Capacitor 8 Android** (`versionCode 404`) — yerel **CallStyle** bildirimleri, **PiP**, **FCM HTTP v1**, App Links (`assetlinks.json`), imzalı APK güncelleyici; **iOS** TestFlight & PushKit hazırlığı ([deploy/ios](deploy/ios)) |
 
 ---
 
-## 📖 Hızlı Kullanım Rehberi
+## ✨ Güncel Özellikler (`v4.0.4`)
 
-1. **Hesap & Güvenlik:** Kaydolun veya giriş yapın; **⚙️ Ayarlar → Gizlilik & Güvenlik** sekmesinden 2FA'yı etkinleştirip aktif oturumlarınızı yönetebilirsiniz.
-2. **Tema & Görünüm:** **⚙️ Ayarlar → Görünüm** sekmesinden 8 koyu ve 4 açık tema arasında anlık geçiş yapabilirsiniz.
-3. **Sunucu & LiveKit SFU:** Sol menüdeki **`+`** butonuyla şablon seçerek sunucu kurabilir; **Sunucu Ayarları → Ses Kalitesi & WebRTC** altından **Otomatik (Hibrit) / P2P / LiveKit SFU** modunu belirleyebilirsiniz.
-4. **Ses Odası & Overlay:** Ses odasına bağlandıktan sonra alt bardan mikrofon/kulaklık, **Ekran Paylaş (HDR)**, **Oda Sohbeti**, **Ducking** ve **Overlay** ayarlarını yönetebilirsiniz (`Ctrl + Shift + O` ile overlay kilidi).
-5. **Ağ Teşhisi:** Üst bardaki veya ses panelindeki **ms** göstergesine tıklayarak canlı bağlantı kalitenizi izleyebilirsiniz.
+### 🪟 Spatial Glass 2.0 Arayüz & Pro UX
+- **Esnek Çalışma Alanı (`v4.0.3`):** Sürüklenebilir kanal ve üye kenar çubukları (`dblclick` ve klavye oklarıyla sıfırlama/ayarlama), `1280px+` masaüstünde yan yana **Split-View** alt konu/ses sohbeti ve `Ctrl + \` (veya komut paletinden `>zen`) **Zen / Odak Modu**.
+- **Gelişmiş Komut Paleti (`Ctrl + K` — `v4.0.4`):** `#` (kanal), `@` (kişi), `>` (eylem/komut), `*` (favori) hızlı ön ek çipleri, **Son Ziyaret Edilenler** önceliği, vurgulanan eşleşme parçaları ve anlık eylemler (`>zen`, bildirim geçmişi, tema/durum değiştirme).
+- **Kanal Geçmişi & Akıllı Başlık Çubuğu:** Masaüstü üst çubuğunda `Alt + ←` / `Alt + →` **Önceki / Sonraki Kanal** gezinme düğmeleri, tıklanabilir `Sunucu / #Kanal` breadcrumb, aktif ses odasına dönüş hapı, **4 ana düğme + kategorize Kanal Araçları** menüsü, anlık kanal filtresi, **Favori Kanallar** ve okunmamış `↑/↓` hapları.
+- **Akıllı Bildirimler & Bildirim Merkezi (`v4.0.4`):** Fare üzerine gelindiğinde duraklayan geri sayım çubuklu, isteğe bağlı **Undo/eylem düğmeli** ve sağa kaydırarak kapatılabilen toast bildirimleri + üst çubuktaki Çan simgesinden açılan **Bildirim Geçmişi** çekmecesi (`NotificationCenterDrawer`).
+- **12 Tema + Otomatik Sistem Teması + 5 Dil:** 8 koyu + 4 açık hazır tema, **Otomatik (Sistem)** OS gün/gece uyumu, canlı **Özel Tema Oluşturucu**, **TR / EN / DE / RU / FR** tam i18n paritesi, 2×2 daraltılmış sunucu klasörü mini ızgarası, mobil sürükle-kapat **Bottom Sheet**'ler ve birleşik mobil **Alt Ses Kapsülü** (`MobileBottomDock`).
+
+### 💬 Sohbet, Pro Lightbox & Verimlilik Kanalları
+- **Pro Sohbet Akışı:** 5 dakikalık ardışık mesaj gruplama, **Yüzen Tarih Hapı**, metin seçimiyle açılan **Yüzen Markdown Araç Çubuğu**, **Canlı Markdown Önizleme** düğmesi, çok satırlı **kod yapıştırma algılama & tek tıkla kod bloğuna sarma** önerisi, **en sık 3 hızlı emoji tepkisi**, `↑` ile son mesajı hızlı düzenleme, kanal bazlı taslaklar ve 80+ mesajda değişken yükseklikli sanallaştırma.
+- **Pro Lightbox & Bento Medya (`v4.0.4`):** `0.5x–4x` tekerlek zoom, çift tıklama `1x ↔ 2x`, `R` / düğme ile `90°` döndürme, yakınlaştırılmış görselde sürükleyerek kaydırma (pan), mobilde yatay swipe ve tıklanabilir **alt küçük resim film şeridi**; ayrıca 2–4+ görselli **Bento medya kolajı**, **Spoiler** bulanıklaştırma ve istemci tarafı **WebP** sıkıştırma kuyruğu.
+- **Forum, Wiki & Kanban Kanalları:**
+  - **Forum (`ForumChannelView`):** Etiket filtreleri, `Tümü / Açık / Çözüldü` durum filtreleri ve `v4.0.4` ile gelen **Kart / Liste** görünüm seçicisi (`SegmentedControl`).
+  - **Wiki (`WikiChannelView`):** Sürüm geçmişi & tek tıkla geri yükleme, tahmini okuma süresi rozeti (`~X dk okuma`) ve masaüstü sağ panelde tıklanabilir **İçindekiler (TOC)**.
+  - **Kanban (`KanbanChannelView`):** Sürükle-bırak görev kartları, üst arama (`Görevlerde ara`), sorumlu filtresi, tamamlanma ilerleme çubuğu, gecikmiş tarih (`dueDate`) vurgusu ve kompakt boş durumlar.
+- **Topluluk & Verimlilik Araçları:** **Sahne / Tribün** kanalları, **Threads**, sesli & görüntülü notlar, **Ortak Defter (Collaborative Pad)**, çoklu/anonim anketler, `/cekilis`, **LFG (Takım Ara)**, `/takim` dengeleyici, sunucular arası senkron **Yer İmleri**, **Kendime Notlar**, **Cevapsız Aramalar** (tek tıkla geri ara), zamanlanmış mesajlar, gelişmiş arama (`in:`, `before:`, `after:`, `has:image`, `is:pinned`) ve **Markdown / JSON** sohbet dışa aktarma.
+- **Hızlı Profil Kartı:** Masaüstünde koordinatlı popover + `Ortak Sunucu` sayısı ve ambient parlama; `< 768px` mobil ekranlarda yerel **Bottom Sheet** görünümü.
+
+### 🎙️ Hibrit Ses, LiveKit SFU, Yayın Stüdyosu & DJ Botu
+- **Otomatik Hibrit Ses (`P2P Mesh ↔ LiveKit SFU`):** Küçük odalar düşük gecikmeli **P2P Mesh** üzerinden, kalabalık odalar otomatik **LiveKit SFU** üzerinden çalışır; sunucu bazlı zorlama (**Otomatik / P2P / SFU**) ve **LiveKit SFU E2EE** + **Simulcast ABR** çözünürlük katman geçişi desteklenir.
+- **ITU-T MOS Telemetri & Dinamik TURN:** Gerçek zamanlı RTT/Jitter/Paket Kaybı ve **ITU-T MOS** ses kalitesi hesabı, Admin Paneli MOS grafiği, `/api/rtc/ice-servers` üzerinden **RFC 5389 HMAC-SHA1** süreli TURN kimlikleri ve tek komutluk Coturn dağıtımı ([deploy/coturn](deploy/coturn)).
+- **48 kHz AudioWorklet Gürültü Engelleme & Kişisel EQ:** `noise-suppressor-worklet.js` spektral filtre, `80 Hz` uğultu filtresi, Compressor DSP, `64–384 kbps` Opus, kişi bazlı `%0–%200` ses, Bas/Tiz EQ ve otomatik normalizasyon.
+- **2 Sütunlu Canlı Yayın Stüdyosu & Ses Sahnesi:** **10-bit AV1/VP9 HDR** yayın, **WASAPI** yalnızca seçili pencere/oyun sesi yakalama, **sanal kamera arka planları** & bulanıklaştırma, **Spotlight / Filmstrip / Gallery** sahne modları, canlı ses spektrumu (`AudioSpectrumBar`), **Cinema Auto-Hide**, ses odası emoji patlamaları, **Whisper Lists**, el kaldırma, otomatik AFK taşıma ve **Mini Ses Kapsülü / Mini PiP**.
+- **Müzik Botu, 1-e-1 Arama & Uzaktan Yardım:** YouTube / SomaFM Radyo DJ kuyruğu, **Audio Ducking**, çoklu oturum zil sesli 1-e-1 sesli/görüntülü aramalar ve izinli fare/klavye/Türkçe Q ekran klavyeli **Uzaktan Masaüstü Yardımı**.
+
+### 🖥️ Masaüstü (`Tauri v2`) & 📱 Mobil (`Android Capacitor 8` / `iOS`)
+- **Windows & macOS Masaüstü:** Özel cam pencere başlık çubuğu, okunmamış görev çubuğu/tepsi rozeti, `single-instance` kilidi, `cakma://` özel protokol bağlantıları, oyun içi **Global Bas-Konuş (PTT)** & kısayollar, Tauri imza doğrulamalı canlı `%`/`MB` **OTA güncelleme** (`downloads/latest.json`).
+- **Oyun İçi Konuşanlar Overlay'i:** DLL enjeksiyonu olmadan anti-cheat dostu ayrı şeffaf cam pencere (`%20–%100`), köşe/boyut seçimi, canlı ping, hızlı kontrol barı, `Ctrl + Shift + O` tıklama geçirgenliği kilidi ve **40+ popüler oyun** otomatik algılama.
+- **Android APK (`versionCode 404`):** Android 12+ yerel **CallStyle** gelen arama bildirimi, **PiP** desteği, **FCM HTTP v1** push köprüsü, `/.well-known/assetlinks.json` App Links (`/invite/:code`), uygulama içi imzalı APK güncelleyici ve dokunsal geri bildirim (haptics).
+
+### 💰 Üretici Ekonomisi, Sanal POS & Sponsorluk
+- **Çok Sağlayıcılı Sanal POS & Cüzdan:** `iyzico`, `PayTR`, `Shopier` ve `Stripe` canlı/sandbox adaptörleri, uygulama içi cüzdan yükleme, kupon kodları, Admin iade işlemi, cüzdandan otomatik yenilenen **Dedicated Sunucu Lisansları** (+3 gün kala hatırlatma) ve yazdırılabilir makbuz.
+- **Topluluk Ekonomisi & Reklam Motoru:** Sunucu içi **VIP Rol Mağazası**, 3 yerleşimli yerli sponsorluk kartları (`discover_spotlight`, `friends_sidebar`, `auth_showcase`), **Admin Reklam & Sponsorluk Stüdyosu** (gösterim/tıklama/CTR analitiği), otomatik `/ads.txt` + `/app-ads.txt`, KVKK rıza kapılı **AdSense / AdMob** entegrasyonu ve Admin/VIP/Dedicated için otomatik reklamsız deneyim.
+
+### 🔒 Kurumsal Güvenlik, Depolama & DevEx
+- **Birleşik SQLite WAL + FTS5 & Redis:** Sıfır veri kayıplı `kv_store` mimarisi, tam metin arama (FTS5), Redis küme senkronizasyonu, dağıtık hız sınırlayıcı, **Webhook DLQ** ve **AES-256-GCM** şifreli doğrulamalı otomatik yedekler.
+- **Uçtan Uca Şifreleme (E2EE) & Modern Kimlik:** 1-e-1 ve Grup DM için **E2EE + TOFU anahtar değişimi uyarısı + Güvenlik Numaraları + E2EE Kasa (Vault)**; **Passkeys (WebAuthn)**, **QR Cihaz Girişi**, **2FA (TOTP)**, **E-posta OTP**, `HttpOnly` oturumlar ve kritik işlemler için 10 dk **Step-Up Admin Auth**.
+- **Yönetişim & Gözlemlenebilirlik:** Sıkı CSP, 3 katmanlı Alt-Admin yetkileri (`Süper Admin / Operatör / Moderatör`), Canlı Log Akışı, **Hazır Bulunuşluk (Readiness)** denetimi, config diff + geri alma (Rollback), **Watchdog Telegram/Webhook alarmları**, **AutoMod**, **SIEM JSONL** dışa aktarım, etkileşimli bot butonları, CSP uyumlu **OpenAPI 3.1** (`/api/docs`), `X-Request-Id`, `/api/health` ve **Prometheus** uyumlu `/api/metrics`.
 
 ---
 
-## 🛠️ Kurulum, Test & Geliştirme
+## ⌨️ Klavye Kısayolları
+
+| Kısayol | İşlev |
+| :--- | :--- |
+| `Ctrl + K` | Hızlı Geçiş & Komut Paleti (`#kanal`, `@kişi`, `>komut`, `*favori`) |
+| `Ctrl + \` | Zen / Odak Modu Aç / Kapat |
+| `Alt + ←` / `Alt + →` | Önceki / Sonraki Kanal Geçmişi |
+| `Alt + ↑` / `Alt + ↓` | Kanallar Arası Gezinti (`+ Shift`: Okunmamış kanala atla) |
+| `Ctrl + /` | Klavye Kısayolları Penceresi |
+| `↑` *(boş mesaj kutusu)* | Gönderilen son mesajı hızlı düzenle |
+| `R` *(Lightbox açıkken)* | Görseli 90° saat yönünde döndür (`+` / `-` zoom, `←` / `→` gezin) |
+| `Ctrl + Shift + M` / `D` | Global Mikrofon Sustur / Sağırlaştır (Masaüstü) |
+| `Ctrl + Shift + O` | Oyun İçi Overlay Tıklama Geçirgenliği Kilidi (Masaüstü) |
+
+---
+
+## 🛠️ Kurulum, Geliştirme & Dağıtım
 
 ### Gereksinimler
-- **Node.js 20+**
-- Masaüstü derlemesi için: **Rust (`rustup` + `cargo`)** ve Windows WebView2
+- **Node.js 20+** (yerleşik `node:sqlite` desteği için **Node.js 22+** önerilir)
+- **Masaüstü derlemesi için:** Rust (`rustup` + `cargo`) ve Windows WebView2 (veya macOS Xcode Command Line Tools)
+- **Android APK derlemesi için:** Java JDK, Android SDK & Gradle (`client/android/`)
 
-### Komutlar
-- **Sunucu Derleme & Test (`tsc` + `node:test`):**
-  ```bash
-  npm --prefix server test
-  ```
-- **İstemci Testleri (Vitest):**
-  ```bash
-  npm --prefix client test
-  ```
-- **İstemci Derleme (`tsc && vite build`):**
-  ```bash
-  npm --prefix client run build
-  ```
-- **Geliştirme Modu (Windows):**
-  - Web: `start-web.bat` (`http://localhost:5173` & `http://localhost:4000`)
-  - Masaüstü (Tauri Dev): `start-desktop.bat`
-  - Dedicated Sunucu: `dedicated-server\start-dedicated-server.bat`
-- **Üretim Modu (Linux / Pelican — LiveKit Dahil Tek Port):**
+### Kurulum & Geliştirme Komutları
+```bash
+# Tüm çalışma alanları için bağımlılıkları yükle (kök, server, client, dedicated-server)
+npm run install:all
+
+# Eşzamanlı geliştirme sunucusu + istemci (server + vite dev)
+npm run dev
+
+# Platform kısayolları (Windows)
+start-web.bat                              # Web geliştirme modu (http://localhost:5173 & :4000)
+start-desktop.bat                          # Masaüstü (Tauri dev)
+dedicated-server\start-dedicated-server.bat # Bağımsız Dedicated Sunucu
+```
+
+### Üretim Dağıtımı (Linux / Pelican / Docker)
+- **Tek Port Üretim Başlatıcı (LiveKit + Server + Client):**
   ```bash
   bash start.sh
   ```
+  - Başlangıçta `livekit-server` ikilisini otomatik indirir, `data/.livekit-secrets` ve `data/livekit.yaml` dosyalarını üretir, `/livekit` proxy'si üzerinden sunar.
+  - Güncelleme & yeniden derleme için [update.sh](update.sh), Pelican/Pterodactyl kurulumu için [egg-discord-teamspeak.json](egg-discord-teamspeak.json) kullanılabilir.
+- **TURN & Bağımsız Düğüm Dağıtımı:**
+  - Coturn TURN sunucusu: [deploy/coturn](deploy/coturn)
+  - Dedicated sunucu dağıtımı: [deploy/dedicated](deploy/dedicated)
+  - iOS TestFlight / PushKit rehberi: [deploy/ios](deploy/ios)
 
 ---
 
-## 📦 Masaüstü Sürümü Derleme (Release)
+## 🧪 Test & Kalite Doğrulama
 
-`client/src-tauri/tauri.conf.json` içindeki `version` numarasını yükselttikten sonra:
+```bash
+# Birim & Entegrasyon Testleri
+npm --prefix server test
+npm --prefix dedicated-server test
+npm --prefix client test
+cargo test --manifest-path client/src-tauri/Cargo.toml
 
-- **Yerel Windows Installer (`.exe` & `.msi`):**
-  ```bash
-  npm --prefix client run tauri build
-  ```
-- **İmzalı Release + Updater Artefaktı (Windows):**
+# Derleme & Lint
+npm run build:all
+npm run lint -- --quiet
+
+# Uçtan Uca (Playwright Chromium) E2E Suite
+npm run test:e2e
+```
+
+**`v4.0.4` doğrulanmış test kapsamı:**
+- `server`: **179** (`node:test`)
+- `dedicated-server`: **6** (`node:test`)
+- `client`: **66 dosya / 201** (`Vitest`)
+- `client/src-tauri`: **23** (`cargo test` — `app_lib`)
+- `tests/e2e`: **18** Playwright uçtan uca senaryosu (`app.spec.ts` → `v404-pro-ux-suite.spec.ts`)
+- `eslint server/src dedicated-server/src client/src shared --quiet`: **0** hata
+
+---
+
+## 📦 İmzalı Sürüm Derleme (Release)
+
+- **Windows İmzalı Kurulum + Tauri Updater Manifesti ([downloads/latest.json](downloads/latest.json)):**
   ```powershell
   powershell -ExecutionPolicy Bypass -File "scripts/release-desktop.ps1"
   ```
-  *(Not: OTA güncelleme imzası için `TAURI_SIGNING_PRIVATE_KEY` ortam değişkeninin tanımlı olması gerekir.)*
-- **macOS (Universal `.dmg`):**
+  *(OTA güncelleme imzası için `TAURI_SIGNING_PRIVATE_KEY` ortam değişkeni gerekir.)*
+- **Android İmzalı APK (`downloads/Cakma.apk`):**
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File "scripts/release-android.ps1"
+  ```
+- **macOS Universal `.dmg`:**
   ```bash
   bash scripts/release-macos.sh
   ```
@@ -138,40 +181,56 @@
 
 ```text
 discord-cakma/
-├── downloads/                             # Masaüstü kurulum (.exe) & updater manifest (latest.json)
-├── server/                                # Node.js + Express + Socket.io Backend + LiveKit Proxy
-│   └── src/
-│       ├── index.ts                       # Auth, 2FA, HttpOnly Cookie, AutoMod, LiveKit SFU, WebRTC
-│       ├── storage.ts                     # JSON/AES-256-GCM Kalıcı Depolama & Sistem Ayarları
-│       ├── licenseGenerator.ts            # HMAC-SHA256 Lisans Üretici
-│       └── types.ts                       # Sunucu veri modelleri
-├── client/                                # React 19 + TypeScript + Tailwind + Tauri v2
+├── client/                                # React 19 + TypeScript + Tailwind + Vite + Tauri + Capacitor
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── AuthModal.tsx              # Giriş, Kayıt, E-posta OTP & 2FA doğrulama
-│   │   │   ├── ChannelSidebar.tsx         # Kanallar, DM listesi & sürükle-bırak oda taşıma
-│   │   │   ├── ChatArea.tsx               # Sohbet, DM okundu bilgisi, Yeni Mesajlar çizgisi, sesli not
-│   │   │   ├── CreateServerModal.tsx      # Şablonlu sunucu oluşturma, davet önizleme & Dedicated IP
-│   │   │   ├── DirectCallModal.tsx        # 1-e-1 arama kartı & zil sesi
-│   │   │   ├── MiniScreenSharePiP.tsx     # Ses odası dışı yüzen mini ekran paylaşımı (PiP)
-│   │   │   ├── RemoteAssistModal.tsx      # Uzaktan yardım, kısayollar & ekran klavyesi
-│   │   │   ├── VoiceRoomArea.tsx          # Ses odası, LiveKit SFU/P2P rozeti, HDR yayın, Oda Sohbeti
-│   │   │   ├── VoiceRadioWidget.tsx       # YouTube IFrame API, SomaFM Radyo Botu & Audio Ducking
-│   │   │   ├── SpeakersOverlay.tsx        # Oyun içi cam saydam konuşanlar overlay penceresi
-│   │   │   ├── UserProfileModal.tsx       # Profil, tıklanabilir rozetler, durum süresi & bakiye
-│   │   │   ├── MemberList.tsx             # Çevrimiçi/Çevrimdışı üye listesi
-│   │   │   ├── ConnectionDiagnosticsModal.tsx # Canlı 1s RTT/Jitter/Paket Kaybı teşhisi
-│   │   │   ├── SettingsModal.tsx          # 12 Tema, Ayarlar Arama, Overlay, 2FA, Dil seçimi
-│   │   │   ├── ServerSettingsModal.tsx    # Ses Bitrate, SFU/P2P Modu, Roller, AutoMod, AFK
-│   │   │   └── AdminDashboardModal.tsx    # Sistem Yönetimi, LiveKit SFU Durumu & Güvenlik Denetimi
-│   │   ├── utils/
-│   │   │   ├── i18n.ts                    # Çoklu dil sözlüğü (TR / EN / DE / RU)
-│   │   │   ├── statusExpiry.ts            # Özel durum süresi hesaplama yardımcıları
-│   │   │   └── __tests__/                 # Vitest birim testleri
-│   │   ├── index.css                      # Koyu & Açık tema cam stilleri
-│   │   └── context/SocketContext.tsx      # WebRTC Mesh, LiveKit SFU, DSP, DND & Tauri Bridge
+│   │   │   ├── chat/                      # Forum, Wiki, Kanban, BentoMediaGrid, RichPreview, E2eeSafety vb.
+│   │   │   ├── settings/                  # 8 kategorili Ayarlar 2.0 + ChangelogTab (v4.0.4 -> v1.0.0)
+│   │   │   ├── ui/                        # BottomSheet, EmptyState, SegmentedControl, ToggleSwitch vb.
+│   │   │   ├── voice/                     # AudioSpectrumBar, DockableMiniVoicePill, sahne bileşenleri
+│   │   │   ├── ChatArea.tsx               # 5-dk gruplama, Canlı Önizleme, Kod Algılama, Sanallaştırma
+│   │   │   ├── ChatLightbox.tsx           # 4x zoom, pan, R döndürme, film şeridi, mobil swipe
+│   │   │   ├── NotificationCenterDrawer.tsx # Bildirim Geçmişi çekmecesi
+│   │   │   ├── QuickSwitcherModal.tsx     # Ctrl+K Komut Paleti (#/@/>/*, >zen, son ziyaretler)
+│   │   │   ├── WindowTitleBar.tsx         # Cam üst çubuk, Alt+←/→ geçmişi, breadcrumb, çan
+│   │   │   ├── MobileBottomDock.tsx       # Mobilde birleşik ses kapsülü + navigasyon barı
+│   │   │   ├── VoiceRoomArea.tsx          # Hibrit P2P/LiveKit SFU, HDR yayın, Spotlight/Gallery
+│   │   │   ├── SpeakersOverlay.tsx        # Oyun içi cam saydam konuşanlar overlay'i
+│   │   │   ├── AdminDashboardModal.tsx    # Yönetim Kokpiti, MOS grafiği, Reklam Stüdyosu, Audit
+│   │   │   └── ...                        # AuthModal, SettingsModal, ServerSettingsModal, Store vb.
+│   │   ├── context/                       # 5 Ayrık Bağlam + PresenceStore + VoiceMetricsContext
+│   │   ├── utils/                         # proUxHelpers, i18n (5 dil), sqlite/outbox, androidUpdater, testler
+│   │   └── index.css                      # Spatial Glass 2.0 koyu/açık semantik tokenlar
+│   ├── android/                           # Capacitor 8 Android projesi (versionCode 404)
 │   └── src-tauri/                         # Rust Tauri v2 (Tray, Global Shortcut, Overlay, Game Detect)
-├── dedicated-server/                      # Lisanslı bağımsız ses & sohbet sunucusu
-├── scripts/release-desktop.ps1            # İmzalı masaüstü kurulum & updater paketi üretici
-└── start.sh                               # Üretim başlatıcısı (git pull + build + LiveKit + server)
+├── server/                                # Node.js + Express + Socket.io + SQLite WAL + LiveKit Proxy
+│   └── src/
+│       ├── features/                      # 50+ modüler özellik/rota servisi (POS, Ads, E2EE, SIEM, MOS vb.)
+│       ├── sqliteStore.ts                 # Birleşik SQLite WAL + FTS5 deposu
+│       ├── messageStore.ts                # Parçalı asenkron mesaj & sayfalama deposu
+│       ├── storage.ts                     # Kalıcı yapılandırma & AES-256-GCM yedekleme
+│       ├── licenseGenerator.ts            # HMAC-SHA256 lisans üretici
+│       └── index.ts                       # Ana sunucu giriş noktası
+├── dedicated-server/                      # Lisanslı bağımsız ses & sohbet sunucusu (SQLite WAL/MOS parity)
+├── shared/                                # İstemci & sunucu ortak sözleşmeleri (contracts.ts)
+├── deploy/                                # Coturn, Dedicated ve iOS dağıtım yapılandırmaları
+├── downloads/                             # İmzalı Cakma-Setup.exe, Cakma.apk, .sha256 ve latest.json
+├── scripts/                               # Masaüstü, macOS ve Android sürüm paketleme betikleri
+├── tests/e2e/                             # 18 Playwright E2E test senaryosu (app.spec.ts .. v404)
+├── start.sh                               # Linux / Pelican üretim başlatıcısı (LiveKit + server)
+└── update.sh                              # Sunucu güncelleme & yeniden başlatma betiği
 ```
+
+---
+
+## 📜 Sürüm Kronolojisi (Özet)
+
+| Sürüm | Odak Alanı |
+| :--- | :--- |
+| **`v4.0.4`** | **Pro UX, Medya & Etkileşim Cilası:** Next-gen Pause/Undo/Swipe toast'lar, `NotificationCenterDrawer`, `#/@/>/*` + son ziyaretlerli `Ctrl+K`, `Alt+←/→` kanal geçmişi + breadcrumb, birleşik mobil ses kapsülü, 4x zoom/pan/rotate/filmstrip Lightbox, 5-dk gruplama, canlı Markdown önizleme & kod yapıştırma algılama, Kanban/Wiki/Forum yükseltmeleri ve mobil BottomSheet profil kartı |
+| **`v4.0.3`** | **Spatial Glass UX Yenilemesi:** Sürüklenebilir kenar çubukları, `Ctrl+\` Zen Modu, Split-View, sadeleştirilmiş header araç menüsü, Yüzen Markdown Toolbar, Bento medya + Spoiler, Spotlight/Filmstrip/Gallery ses sahnesi, canlı ses spektrumu ve `Otomatik (Sistem)` teması |
+| **`v4.0.2`** | **Tam SQLite WAL, SFU E2EE & 5-Bağlam:** Tüm depoların SQLite WAL birleşimi, Dedicated sunucu parity, LiveKit SFU E2EE, WASAPI, VIP Rol Mağazası, OpenAPI 3.1 `/api/docs`, SIEM JSONL, IndexedDB Outbox v2 ve 5-bağlam mimarisi |
+| **`v4.0.1`** | **Canlı POS, MOS Telemetri & Güvenlik:** Stripe/PayTR/iyzico canlı ödeme, kupon/iade, LiveKit Simulcast ABR & ITU-T MOS grafikleri, Android CallStyle/PiP, Step-Up Admin Auth, Watchdog alarmları |
+| **`v4.0.0`** | **Platform & Büyüme Paketi:** Ödeme Hub + cüzdan, dinamik HMAC TURN + Coturn, FCM HTTP v1, App Links (`cakma://` / `/invite/:code`), Yer İmleri, Cevapsız Aramalar, WebP kuyruğu |
+| **`v3.0–v3.1`** | **Spatial Glass 2.0 & Yerli Sponsorluk:** WorkspaceShell yeniden tasarımı, 3 slotlu yerli sponsorluk motoru, Admin Reklam Stüdyosu ve KVKK rızalı AdSense/AdMob |
+| **`v1.0–v2.5`** | **Çekirdek & Topluluk Altyapısı:** Hibrit P2P/LiveKit SFU, Oyun İçi Overlay, 2FA/Passkeys/QR Giriş, Forum/Wiki/Kanban, Uzaktan Yardım, 12 Tema, `v2.4` Yönetim Kokpiti & `v2.5` Keşfet Merkezi |
