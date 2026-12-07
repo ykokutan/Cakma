@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CalendarClock, Loader2, Plus, Repeat, Trash2 } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import type { ScheduledMessage, Server } from '../../types';
 import { appToast } from '../../utils/appDialogs';
 import { t } from '../../utils/i18n';
@@ -20,12 +21,8 @@ export const ScheduledMessagesTab: React.FC<ScheduledMessagesTabProps> = ({
   server,
   canManage,
 }) => {
-  const {
-    fetchScheduledMessages,
-    createScheduledMessage,
-    deleteScheduledMessage,
-    language,
-  } = useSocket();
+  const { language } = useAuth();
+  const { fetchScheduledMessages, createScheduledMessage, deleteScheduledMessage } = useWorkspace();
 
   const textChannels = (server.channels || []).filter(
     (c) => c.type !== 'voice' && c.type !== 'stage'

@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Search, Users, X } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useChat } from '../../context/ChatContext';
+import { useSocial } from '../../context/SocialContext';
 import { t } from '../../utils/i18n';
 import { AvatarView } from '../AvatarView';
 
@@ -12,7 +14,9 @@ interface CreateGroupDmModalProps {
 const GROUP_ICONS = ['👥', '🎮', '🔥', '💼', '🎵', '🚀', '💬', '⭐'];
 
 export const CreateGroupDmModal: React.FC<CreateGroupDmModalProps> = ({ onClose }) => {
-  const { onlineUsers, friends, currentUser, createGroupDm, language } = useSocket();
+  const { currentUser, language } = useAuth();
+  const { onlineUsers, createGroupDm } = useChat();
+  const { friends } = useSocial();
   const [groupName, setGroupName] = useState('');
   const [selectedIcon, setSelectedIcon] = useState('👥');
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);

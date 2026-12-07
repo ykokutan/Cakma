@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bot, Check, Copy, Loader2, Plus, Terminal, Trash2, Workflow } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import type {
   AutomationActionType,
   AutomationRuleActionStep,
@@ -34,17 +35,8 @@ export const AutomationAndBotsTab: React.FC<AutomationAndBotsTabProps> = ({
   server,
   canManageServer,
 }) => {
-  const {
-    fetchServerBots,
-    createServerBot,
-    updateServerBot,
-    deleteServerBot,
-    fetchServerAutomations,
-    createServerAutomation,
-    updateServerAutomation,
-    deleteServerAutomation,
-    language,
-  } = useSocket();
+  const { language } = useAuth();
+  const { fetchServerBots, createServerBot, updateServerBot, deleteServerBot, fetchServerAutomations, createServerAutomation, updateServerAutomation, deleteServerAutomation } = useWorkspace();
 
   const [subTab, setSubTab] = useState<'automations' | 'bots'>('automations');
   const [loading, setLoading] = useState(true);

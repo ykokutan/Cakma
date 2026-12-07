@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FileText, Mic, Square, Send, Sparkles, X, ShieldAlert, Loader2, Captions, Download } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useChat } from '../../context/ChatContext';
+import { useVoice } from '../../context/VoiceContext';
 import { transcribeVoiceNoteUrl } from '../../utils/voiceNoteTranscriber';
 import { getLiveCaptionCount, getLiveCaptionTranscript } from '../../utils/liveCaptionBus';
 import { downloadTextFile } from '../../utils/chatExportAndFilters';
@@ -23,7 +25,9 @@ export const MeetingNotesModal: React.FC<MeetingNotesModalProps> = ({
   channelName,
   participants,
 }) => {
-  const { currentServerHost, sendMessage, setMeetingNotesState, remoteScreenStreams } = useSocket();
+  const { currentServerHost } = useAuth();
+  const { sendMessage } = useChat();
+  const { setMeetingNotesState, remoteScreenStreams } = useVoice();
   const [status, setStatus] = useState<'idle' | 'recording' | 'transcribing' | 'summarizing' | 'ready'>('idle');
   const [elapsedSec, setElapsedSec] = useState(0);
   const [transcript, setTranscript] = useState('');

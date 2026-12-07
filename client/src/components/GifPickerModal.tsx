@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { X, Search, Sparkles, Loader2 } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
 
 interface GifPickerModalProps {
   isOpen: boolean;
@@ -39,7 +39,7 @@ export const GifPickerModal: React.FC<GifPickerModalProps> = ({
   onClose,
   onSelectGif,
 }) => {
-  const { currentServerHost } = useSocket();
+  const { currentServerHost } = useAuth();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Tümü');
   const [liveGifs, setLiveGifs] = useState<GifItem[] | null>(null);

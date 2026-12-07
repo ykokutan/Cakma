@@ -12,7 +12,8 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import type { Channel, Server, WikiPage } from '../../types';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { InlineMarkdown } from './MessageTextRenderer';
 import { appConfirm, appToast } from '../../utils/appDialogs';
 
@@ -22,7 +23,8 @@ interface WikiChannelViewProps {
 }
 
 export const WikiChannelView: React.FC<WikiChannelViewProps> = ({ server, channel }) => {
-  const { socket, currentUser, hasServerPermission } = useSocket();
+  const { currentUser } = useAuth();
+  const { socket, hasServerPermission } = useWorkspace();
   const pages = channel.wikiPages || [];
   const [selectedPageId, setSelectedPageId] = useState<string | null>(() => pages[0]?.id || null);
   const [searchQuery, setSearchQuery] = useState('');

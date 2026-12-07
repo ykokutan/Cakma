@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Forward, Hash, Megaphone, MessageCircle, MessagesSquare, Search, Users, X } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useChat } from '../../context/ChatContext';
+import { useSocial } from '../../context/SocialContext';
 import type { Message } from '../../types';
 import { appToast } from '../../utils/appDialogs';
 import { t } from '../../utils/i18n';
@@ -28,7 +30,9 @@ export const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
   message,
   onClose,
 }) => {
-  const { servers, groupDms, onlineUsers, friends, currentUser, forwardMessage, language } = useSocket();
+  const { currentUser, language } = useAuth();
+  const { servers, groupDms, onlineUsers, forwardMessage } = useChat();
+  const { friends } = useSocial();
   const [query, setQuery] = useState('');
 
   useEffect(() => {

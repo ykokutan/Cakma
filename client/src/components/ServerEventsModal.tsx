@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, Download, Plus, Trash2, Users, X, Check } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
 import { authFetch } from '../utils/authFetch';
 import { downloadEventIcs } from '../utils/eventCalendar';
 import { isUserServerOwner } from '../utils/serverIdentity';
@@ -25,7 +27,9 @@ interface ServerEventsModalProps {
 }
 
 export const ServerEventsModal: React.FC<ServerEventsModalProps> = ({ isOpen = true, onClose }) => {
-  const { activeServer, currentUser, currentServerHost, joinVoiceChannel } = useSocket();
+  const { currentUser, currentServerHost } = useAuth();
+  const { activeServer } = useChat();
+  const { joinVoiceChannel } = useVoice();
   const [events, setEvents] = useState<ServerEventItem[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [title, setTitle] = useState('');

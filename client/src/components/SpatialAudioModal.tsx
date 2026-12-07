@@ -1,7 +1,8 @@
 import React from 'react';
 import { X, Headphones, Compass, RotateCcw } from 'lucide-react';
 import { AvatarView } from './AvatarView';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { User } from '../types';
 
 interface SpatialAudioModalProps {
@@ -10,7 +11,8 @@ interface SpatialAudioModalProps {
 }
 
 export const SpatialAudioModal: React.FC<SpatialAudioModalProps> = ({ participants, onClose }) => {
-  const { currentUser, userPans, setUserPan, setUserVolume } = useSocket();
+  const { currentUser } = useAuth();
+  const { userPans, setUserPan, setUserVolume } = useWorkspace();
 
   // Filter out self
   const remoteParticipants = participants.filter((p) => p.id !== currentUser?.id);

@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback, memo } from 'react';
 import { createPortal } from 'react-dom';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useSocial } from '../context/SocialContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { t } from '../utils/i18n';
 import { isSameUser, isUserServerOwner } from '../utils/serverIdentity';
 import { User, ServerRole } from '../types';
@@ -174,17 +178,11 @@ interface MemberListProps {
 }
 
 export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile }) => {
-  const {
-    onlineUsers,
-    currentUser,
-    activeServer,
-    connectedVoiceChannelId,
-    openDirectMessage,
-    startDirectCall,
-    moveVoiceUser,
-    adminKickUser,
-    language,
-  } = useSocket();
+  const { currentUser, language } = useAuth();
+  const { onlineUsers, activeServer, openDirectMessage } = useChat();
+  const { connectedVoiceChannelId } = useVoice();
+  const { startDirectCall } = useSocial();
+  const { moveVoiceUser, adminKickUser } = useWorkspace();
   const [contextMenu, setContextMenu] = useState<{ user: User; x: number; y: number } | null>(null);
   const [popoverState, setPopoverState] = useState<{
     user: User;

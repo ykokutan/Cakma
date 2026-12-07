@@ -1,6 +1,9 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useNetworkPing } from '../context/NetworkMetricsContext';
 import { isUserServerOwner } from '../utils/serverIdentity';
 import { AvatarView } from './AvatarView';
@@ -31,26 +34,10 @@ export const VoiceUserContextMenu: React.FC<VoiceUserContextMenuProps> = ({
   onClose,
   onOpenSpatialAudio,
 }) => {
-  const {
-    currentUser,
-    isMuted,
-    isDeafened,
-    toggleMute,
-    toggleDeafen,
-    toggleRaiseHand,
-    openDiagnostics,
-    userVolumes,
-    setUserVolume,
-    userLocalMutes,
-    toggleUserLocalMute,
-    sendWhisper,
-    openDirectMessage,
-    adminKickUser,
-    serverMuteUser,
-    activeServer,
-    userAudioEq,
-    setUserAudioEq,
-  } = useSocket();
+  const { currentUser } = useAuth();
+  const { openDirectMessage, activeServer } = useChat();
+  const { isMuted, isDeafened, toggleMute, toggleDeafen, toggleRaiseHand } = useVoice();
+  const { openDiagnostics, userVolumes, setUserVolume, userLocalMutes, toggleUserLocalMute, sendWhisper, adminKickUser, serverMuteUser, userAudioEq, setUserAudioEq } = useWorkspace();
   const ping = useNetworkPing();
 
   useEffect(() => {

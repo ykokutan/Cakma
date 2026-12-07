@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useMicVolumeLevel } from '../context/VoiceMetricsContext';
 import { useNetworkTelemetry } from '../context/NetworkMetricsContext';
 import {
@@ -25,15 +28,10 @@ export const ConnectionDiagnosticsModal: React.FC<ConnectionDiagnosticsModalProp
   isOpen,
   onClose,
 }) => {
-  const {
-    measurePing,
-    currentServerHost,
-    isDedicatedServer,
-    isSpeaking,
-    isMuted,
-    connectedVoiceChannelId,
-    activeServer,
-  } = useSocket();
+  const { currentServerHost, isDedicatedServer } = useAuth();
+  const { activeServer } = useChat();
+  const { isSpeaking, isMuted, connectedVoiceChannelId } = useVoice();
+  const { measurePing } = useWorkspace();
   const { ping, jitter, packetLoss, pingHistory } = useNetworkTelemetry();
   const micVolumeLevel = useMicVolumeLevel();
 

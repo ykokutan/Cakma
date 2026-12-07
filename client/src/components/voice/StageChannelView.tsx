@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Edit3, Hand, Mic, MicOff, Radio, Users } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useVoice } from '../../context/VoiceContext';
 import type { Channel, Server, User } from '../../types';
 import { t } from '../../utils/i18n';
 import { isUserServerOwner } from '../../utils/serverIdentity';
@@ -25,16 +26,8 @@ export const StageChannelView: React.FC<StageChannelViewProps> = ({
   onJoin,
   onContextMenuUser,
 }) => {
-  const {
-    stageRequestSpeak,
-    stageCancelSpeak,
-    stagePromoteSpeaker,
-    stageDemoteSpeaker,
-    stageSetTopic,
-    isMuted,
-    isSpeaking,
-    language,
-  } = useSocket();
+  const { language } = useAuth();
+  const { stageRequestSpeak, stageCancelSpeak, stagePromoteSpeaker, stageDemoteSpeaker, stageSetTopic, isMuted, isSpeaking } = useVoice();
 
   const [editingTopic, setEditingTopic] = useState(false);
   const [topicDraft, setTopicDraft] = useState(channel.stageState?.topic || channel.topic || '');

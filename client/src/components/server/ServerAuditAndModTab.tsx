@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileText, Flag, Loader2, RefreshCw, Search, ShieldAlert, Trash2, XCircle } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import type { ContentReport, ModerationCaseAction, Server, ServerAuditEntry, ServerModerationCase } from '../../types';
 import { appToast } from '../../utils/appDialogs';
 import { authFetch } from '../../utils/authFetch';
@@ -24,13 +25,8 @@ export const ServerAuditAndModTab: React.FC<ServerAuditAndModTabProps> = ({
   server,
   canModerate,
 }) => {
-  const {
-    fetchServerAuditLogs,
-    fetchServerCases,
-    createServerModCase,
-    currentServerHost,
-    language,
-  } = useSocket();
+  const { currentServerHost, language } = useAuth();
+  const { fetchServerAuditLogs, fetchServerCases, createServerModCase } = useWorkspace();
 
   const [subTab, setSubTab] = useState<'audit' | 'cases' | 'reports'>('audit');
   const [loading, setLoading] = useState(true);

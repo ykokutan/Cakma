@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { t } from '../utils/i18n';
 import { X, Hash, Volume2, Lock, Tag, Megaphone, MessagesSquare, Folder, Radio, BookOpen, LayoutGrid } from 'lucide-react';
 
@@ -16,7 +18,9 @@ export const CreateChannelModal: React.FC<CreateChannelModalProps> = ({
   initialCategoryId = null,
   onClose,
 }) => {
-  const { activeServer, createChannel, language } = useSocket();
+  const { language } = useAuth();
+  const { activeServer } = useChat();
+  const { createChannel } = useWorkspace();
   const [channelType, setChannelType] = useState<CreatableChannelType>(initialType);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(initialCategoryId || '');
   const [channelName, setChannelName] = useState('');

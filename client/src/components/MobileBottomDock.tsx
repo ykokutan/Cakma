@@ -1,6 +1,9 @@
 import React from 'react';
 import { Compass, Layers, MessageCircle, Mic, MicOff, PhoneOff } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useSocial } from '../context/SocialContext';
 import { AvatarView } from './AvatarView';
 import { User } from '../types';
 
@@ -18,21 +21,10 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
   onOpenExplore,
   onOpenSettings,
 }) => {
-  const {
-    activeServer,
-    selectServer,
-    selectChannel,
-    servers,
-    groupDms,
-    unreadCounts,
-    mentionCounts,
-    unreadDMByUser,
-    connectedVoiceChannelId,
-    isMuted,
-    toggleMute,
-    leaveVoiceChannel,
-    currentUser,
-  } = useSocket();
+  const { currentUser } = useAuth();
+  const { activeServer, selectServer, selectChannel, servers, groupDms, unreadCounts, mentionCounts } = useChat();
+  const { connectedVoiceChannelId, isMuted, toggleMute, leaveVoiceChannel } = useVoice();
+  const { unreadDMByUser } = useSocial();
 
   const isDMActive = activeServer?.id === 'direct-messages';
   const totalDmUnreads = Object.values(unreadDMByUser || {}).reduce(

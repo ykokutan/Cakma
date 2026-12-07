@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, ArrowRight, ArrowLeft, Calendar, User as UserIcon, Lock, X } from 'lucide-react';
 import type { Channel, KanbanCard, Server } from '../../types';
-import { useSocket } from '../../context/SocketContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { appToast } from '../../utils/appDialogs';
 
 interface KanbanChannelViewProps {
@@ -16,7 +16,7 @@ const COLUMNS: Array<{ id: KanbanCard['columnId']; title: string; accent: string
 ];
 
 export const KanbanChannelView: React.FC<KanbanChannelViewProps> = ({ server, channel }) => {
-  const { socket, hasServerPermission } = useSocket();
+  const { socket, hasServerPermission } = useWorkspace();
   const cards = channel.kanbanCards || [];
   const [draggingCardId, setDraggingCardId] = useState<string | null>(null);
   const [editorCard, setEditorCard] = useState<Partial<KanbanCard> & { columnId: KanbanCard['columnId'] } | null>(null);

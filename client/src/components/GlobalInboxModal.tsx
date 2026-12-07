@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { X, Search, Inbox, AtSign, Hash, ArrowRight, Bookmark, Trash2, StickyNote, Pin, Tag, Plus } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 
 interface GlobalInboxModalProps {
   isOpen: boolean;
@@ -8,20 +10,9 @@ interface GlobalInboxModalProps {
 }
 
 export const GlobalInboxModal: React.FC<GlobalInboxModalProps> = ({ isOpen, onClose }) => {
-  const {
-    messagesMap,
-    servers,
-    currentUser,
-    selectChannel,
-    bookmarkedMessages,
-    toggleBookmarkMessage,
-    bookmarkMeta,
-    setBookmarkMeta,
-    personalNotes,
-    addPersonalNote,
-    togglePinPersonalNote,
-    deletePersonalNote,
-  } = useSocket();
+  const { currentUser } = useAuth();
+  const { messagesMap, servers, selectChannel } = useChat();
+  const { bookmarkedMessages, toggleBookmarkMessage, bookmarkMeta, setBookmarkMeta, personalNotes, addPersonalNote, togglePinPersonalNote, deletePersonalNote } = useWorkspace();
   const [tab, setTab] = useState<'mentions' | 'bookmarks' | 'notes' | 'search'>('mentions');
   const [query, setQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState('');

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Image, FileText, Music, Download } from 'lucide-react';
 import { Message, MessageAttachment } from '../types';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
 import { resolveMediaUrl } from '../utils/authFetch';
 
 interface ChannelMediaModalProps {
@@ -18,7 +18,7 @@ interface MediaItem {
 }
 
 export const ChannelMediaModal: React.FC<ChannelMediaModalProps> = ({ channelName, messages, onClose }) => {
-  const { currentServerHost } = useSocket();
+  const { currentServerHost } = useAuth();
   const [filterType, setFilterType] = useState<'all' | 'image' | 'audio' | 'file'>('all');
   const [selectedPreview, setSelectedPreview] = useState<string | null>(null);
 

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Play, Pause, RotateCcw, Film, Sparkles, ExternalLink, ListPlus, SkipForward } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { t } from '../utils/i18n';
 
 interface WatchTogetherModalProps {
@@ -23,18 +25,9 @@ function extractYouTubeId(url: string): string | null {
 }
 
 export const WatchTogetherModal: React.FC<WatchTogetherModalProps> = ({ channelId, onClose }) => {
-  const {
-    watchTogetherState,
-    startWatchTogether,
-    sendWatchTogetherAction,
-    stopWatchTogether,
-    enqueueWatchTogether,
-    voteSkipWatchTogether,
-    nextWatchTogether,
-    currentUser,
-    onlineUsers,
-    language,
-  } = useSocket();
+  const { currentUser, language } = useAuth();
+  const { onlineUsers } = useChat();
+  const { watchTogetherState, startWatchTogether, sendWatchTogetherAction, stopWatchTogether, enqueueWatchTogether, voteSkipWatchTogether, nextWatchTogether } = useWorkspace();
   const [inputUrl, setInputUrl] = useState('');
   const [queueUrl, setQueueUrl] = useState('');
   const [queueError, setQueueError] = useState('');

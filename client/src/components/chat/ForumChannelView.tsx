@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, CircleDot, MessageSquare, MessagesSquare, Paperclip, Plus, RotateCcw, Search, Send, Tag, X } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useChat } from '../../context/ChatContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import type { Channel, Message } from '../../types';
 import { t } from '../../utils/i18n';
 import { isUserServerOwner } from '../../utils/serverIdentity';
@@ -19,7 +21,9 @@ export const ForumChannelView: React.FC<ForumChannelViewProps> = ({
   onOpenThread,
   onAuthorClick,
 }) => {
-  const { sendMessage, addReaction, toggleForumSolved, currentUser, activeServer, hasServerPermission, language } = useSocket();
+  const { currentUser, language } = useAuth();
+  const { sendMessage, addReaction, toggleForumSolved, activeServer } = useChat();
+  const { hasServerPermission } = useWorkspace();
   const [isComposing, setIsComposing] = useState(false);
   const [postTitle, setPostTitle] = useState('');
   const [postTagsText, setPostTagsText] = useState('');

@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { User } from '../types';
 import type { AppLanguage } from '../utils/i18n';
-import type { UiThemeId } from './SocketContext';
+import type { UiThemeId } from './socketContextTypes';
 
 export type AuthUiThemeId = UiThemeId;
 

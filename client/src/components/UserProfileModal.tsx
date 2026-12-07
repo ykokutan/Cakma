@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useSocial } from '../context/SocialContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { t } from '../utils/i18n';
 import { isTauriRuntime } from '../utils/authFetch';
@@ -125,34 +128,10 @@ function renderRichBio(text: string): React.ReactNode {
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUser, onClose }) => {
   const modalRef = useRef<HTMLDivElement>(null);
   useFocusTrap(modalRef, true, onClose);
-  const {
-    socket,
-    currentUser,
-    onlineUsers,
-    openDirectMessage,
-    startDirectCall,
-    updateProfileDetails,
-    friends,
-    incomingFriendRequests,
-    outgoingFriendRequests,
-    sendFriendRequest,
-    acceptFriendRequest,
-    removeFriend,
-    logout,
-    activeServer,
-    servers,
-    blockUser,
-    unblockUser,
-    timeoutMember,
-    userNotes,
-    setUserNote: setGlobalUserNote,
-    showcaseBadges,
-    setShowcaseBadges,
-    updateUserActivity,
-    transferWalletBalance,
-    currentServerHost,
-    language,
-  } = useSocket();
+  const { currentUser, logout, currentServerHost, language } = useAuth();
+  const { onlineUsers, openDirectMessage, activeServer, servers } = useChat();
+  const { startDirectCall, friends, incomingFriendRequests, outgoingFriendRequests, sendFriendRequest, acceptFriendRequest, removeFriend, blockUser, unblockUser } = useSocial();
+  const { socket, updateProfileDetails, timeoutMember, userNotes, setUserNote: setGlobalUserNote, showcaseBadges, setShowcaseBadges, updateUserActivity, transferWalletBalance } = useWorkspace();
   const [oauthAvail, setOauthAvail] = useState<OAuthProvidersAvailability | null>(null);
   const [connBusy, setConnBusy] = useState<string | null>(null);
 

@@ -28,7 +28,7 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import { LIGHT_THEMES } from '../context/SocketContext';
+import { LIGHT_THEMES } from '../context/socketContextTypes';
 import { useAuth } from '../context/AuthContext';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useNetworkPing } from '../context/NetworkMetricsContext';

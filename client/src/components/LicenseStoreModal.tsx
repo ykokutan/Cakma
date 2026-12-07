@@ -18,7 +18,9 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import type { IssuedLicense } from '../types';
 import { getStoredServerHost } from '../utils/authFetch';
 import {
@@ -54,16 +56,9 @@ const TAB_LABELS: Record<StoreTabId, string> = {
 };
 
 export const LicenseStoreModal: React.FC<LicenseStoreModalProps> = ({ onClose }) => {
-  const {
-    currentUser,
-    activeServer,
-    currentServerHost,
-    myLicenses,
-    fetchMyLicenses,
-    storePurchaseLicense,
-    storeExtendLicense,
-    storeSettings,
-  } = useSocket();
+  const { currentUser, currentServerHost } = useAuth();
+  const { activeServer } = useChat();
+  const { myLicenses, fetchMyLicenses, storePurchaseLicense, storeExtendLicense, storeSettings } = useWorkspace();
   const [serverVipOffers, setServerVipOffers] = useState<
     Array<{ id: string; roleName: string; priceTry: number; durationDays: number; description: string }>
   >([]);

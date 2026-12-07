@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { useSocket } from '../context/SocketContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { X, Trash2, Download, Palette } from 'lucide-react';
 
 interface WhiteboardModalProps {
@@ -25,7 +25,7 @@ export const WhiteboardModal: React.FC<WhiteboardModalProps> = ({
   onClose,
   channelName,
 }) => {
-  const { socket } = useSocket();
+  const { socket } = useWorkspace();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [selectedColor, setSelectedColor] = useState('#ffffff');
   const [brushSize, setBrushSize] = useState(4);

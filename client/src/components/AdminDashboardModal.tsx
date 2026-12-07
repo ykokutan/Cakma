@@ -15,7 +15,9 @@ import {
   Sliders,
   Users,
 } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { formatAdminUptime } from '../utils/adminHelpers';
 import {
   ADMIN_TIER_META,
@@ -93,55 +95,9 @@ function formatUptime(seconds?: number): string {
 }
 
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClose }) => {
-  const {
-    socket,
-    currentUser,
-    adminData,
-    fetchAdminData,
-    adminChangeRole,
-    adminSetAdminTier,
-    adminKickUser,
-    adminDeleteChannel,
-    adminBroadcastAnnouncement,
-    adminClearPinnedBanner,
-    generateDedicatedLicense,
-    adminRevokeLicense,
-    adminActivateLicense,
-    adminExtendLicense,
-    adminUpdateStoreSettings,
-    adminUpdateSystemConfig,
-    adminClearConnectionLogs,
-    adminUpdateWallet,
-    adminBanUser,
-    adminUnbanUser,
-    adminResetUser2fa,
-    adminBanIp,
-    adminUnbanIp,
-    adminExportFullBackup,
-    adminRestoreFullBackup,
-    adminTriggerBackupNow,
-    adminRestoreScheduledBackup,
-    adminDeleteScheduledBackup,
-    adminTestWebhook,
-    adminCreateRegInvite,
-    adminDeleteRegInvite,
-    adminTestSmtp,
-    adminPurgeMessages,
-    adminResetUserPassword,
-    adminCreateChannel,
-    adminDeleteServer,
-    adminClearAuditLogs,
-    adminFeedback,
-    storeSettings,
-    generatedLicense,
-    clearGeneratedLicense,
-    onlineUsers,
-    serverMuteUser,
-    connectToDedicatedServer,
-    currentServerHost,
-    isDedicatedServer,
-    resetToMainServer,
-  } = useSocket();
+  const { currentUser, connectToDedicatedServer, currentServerHost, isDedicatedServer, resetToMainServer } = useAuth();
+  const { onlineUsers } = useChat();
+  const { socket, adminData, fetchAdminData, adminChangeRole, adminSetAdminTier, adminKickUser, adminDeleteChannel, adminBroadcastAnnouncement, adminClearPinnedBanner, generateDedicatedLicense, adminRevokeLicense, adminActivateLicense, adminExtendLicense, adminUpdateStoreSettings, adminUpdateSystemConfig, adminClearConnectionLogs, adminUpdateWallet, adminBanUser, adminUnbanUser, adminResetUser2fa, adminBanIp, adminUnbanIp, adminExportFullBackup, adminRestoreFullBackup, adminTriggerBackupNow, adminRestoreScheduledBackup, adminDeleteScheduledBackup, adminTestWebhook, adminCreateRegInvite, adminDeleteRegInvite, adminTestSmtp, adminPurgeMessages, adminResetUserPassword, adminCreateChannel, adminDeleteServer, adminClearAuditLogs, adminFeedback, storeSettings, generatedLicense, clearGeneratedLicense, serverMuteUser } = useWorkspace();
 
   const typedAdminData = adminData as AdminDashboardData | null;
   const adminTier = resolveClientAdminTier(currentUser);

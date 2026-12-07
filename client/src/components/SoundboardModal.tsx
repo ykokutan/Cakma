@@ -1,7 +1,9 @@
 import React, { useState, useRef } from 'react';
 import { Volume2, Sparkles, X, Flame, Laugh, Bell, Upload, Trash2, Server as ServerIcon } from 'lucide-react';
 import { SOUNDBOARD_PRESETS, SoundboardItem, playSynthesizedSound } from '../utils/soundEffects';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { appToast } from '../utils/appDialogs';
 import { resolveMediaUrl } from '../utils/authFetch';
 import { isUserServerOwner } from '../utils/serverIdentity';
@@ -22,15 +24,9 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
   onPlaySound,
   connectedVoiceChannelName,
 }) => {
-  const {
-    customSoundboard,
-    activeServer,
-    currentUser,
-    addServerSound,
-    deleteServerSound,
-    currentServerHost,
-    language,
-  } = useSocket();
+  const { currentUser, currentServerHost, language } = useAuth();
+  const { activeServer } = useChat();
+  const { customSoundboard, addServerSound, deleteServerSound } = useWorkspace();
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'server' | 'meme' | 'gaming' | 'reaction' | 'alert' | 'custom'>('all');
   const [lastPlayedId, setLastPlayedId] = useState<string | null>(null);
   const [customSounds, setCustomSounds] = useState<Array<SoundboardItem & { audioUrl?: string }>>(() => {

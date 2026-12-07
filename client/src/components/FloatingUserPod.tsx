@@ -10,7 +10,10 @@ import {
   Radio,
   Settings,
 } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useNetworkPing } from '../context/NetworkMetricsContext';
 import { AvatarView } from './AvatarView';
 import { StatusIndicator } from './StatusIndicator';
@@ -48,24 +51,10 @@ export const FloatingUserPod: React.FC<FloatingUserPodProps> = ({
   onOpenProfile,
   collapsed = false,
 }) => {
-  const {
-    currentUser,
-    isAuthenticated,
-    isMuted,
-    isDeafened,
-    isSpeaking,
-    toggleMute,
-    toggleDeafen,
-    logout,
-    updateProfileDetails,
-    updateUserActivity,
-    connectedVoiceChannelId,
-    leaveVoiceChannel,
-    servers,
-    groupDms,
-    selectServer,
-    selectChannel,
-  } = useSocket();
+  const { currentUser, isAuthenticated, logout } = useAuth();
+  const { servers, groupDms, selectServer, selectChannel } = useChat();
+  const { isMuted, isDeafened, isSpeaking, toggleMute, toggleDeafen, connectedVoiceChannelId, leaveVoiceChannel } = useVoice();
+  const { updateProfileDetails, updateUserActivity } = useWorkspace();
   const ping = useNetworkPing();
 
   const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);

@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Share2, Send, X, FileText, Hash, MessageCircle } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useChat } from '../../context/ChatContext';
+import { useSocial } from '../../context/SocialContext';
 import { uploadDataUrlAttachment } from '../../utils/uploadAttachment';
 import { authFetch } from '../../utils/authFetch';
 import { appToast } from '../../utils/appDialogs';
@@ -15,15 +17,9 @@ export const ShareTargetPickerModal: React.FC<ShareTargetPickerModalProps> = ({
   payload,
   onClose,
 }) => {
-  const {
-    servers,
-    friends,
-    groupDms,
-    currentUser,
-    currentServerHost,
-    selectServer,
-    selectChannel,
-  } = useSocket();
+  const { currentUser, currentServerHost } = useAuth();
+  const { servers, groupDms, selectServer, selectChannel } = useChat();
+  const { friends } = useSocial();
   const [note, setNote] = useState(payload?.text || '');
   const [selectedTarget, setSelectedTarget] = useState<string>('');
   const [sending, setSending] = useState(false);

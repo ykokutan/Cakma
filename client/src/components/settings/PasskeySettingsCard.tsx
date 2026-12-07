@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
 import type { PasskeyInfo } from '../../types';
 import { appConfirm, appToast } from '../../utils/appDialogs';
 import { t } from '../../utils/i18n';
@@ -12,7 +12,7 @@ import {
 } from '../../utils/webauthn';
 
 export const PasskeySettingsCard: React.FC = () => {
-  const { currentServerHost, language } = useSocket();
+  const { currentServerHost, language } = useAuth();
   const supported = isWebAuthnSupported();
 
   const [passkeys, setPasskeys] = useState<PasskeyInfo[]>([]);

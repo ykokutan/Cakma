@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeftRight, Check, Copy, Loader2, Plus, Send, Trash2, Webhook } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
 import type { BridgeDirection, BridgePlatform, PublicChannelBridgeView, Server, ServerWebhook } from '../../types';
 import { authFetch, resolveBackendBaseUrl } from '../../utils/authFetch';
 import { appConfirm, appToast } from '../../utils/appDialogs';
@@ -14,7 +14,7 @@ interface WebhooksTabProps {
 const WEBHOOK_ICONS = ['🪝', '🤖', '🛠️', '🚀', '📣', '⚡'];
 
 export const WebhooksTab: React.FC<WebhooksTabProps> = ({ server, canManage }) => {
-  const { currentServerHost, language } = useSocket();
+  const { currentServerHost, language } = useAuth();
   const nonVoiceChannels = (server.channels || []).filter((c) => c.type !== 'voice');
 
   const [webhooks, setWebhooks] = useState<ServerWebhook[]>([]);

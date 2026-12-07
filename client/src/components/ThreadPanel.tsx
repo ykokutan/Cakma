@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, MessageSquare, Send } from 'lucide-react';
 import { Message } from '../types';
-import { useSocket } from '../context/SocketContext';
+import { useChat } from '../context/ChatContext';
 import { AvatarView } from './AvatarView';
 
 interface ThreadPanelProps {
@@ -10,7 +10,7 @@ interface ThreadPanelProps {
 }
 
 export const ThreadPanel: React.FC<ThreadPanelProps> = ({ message, onClose }) => {
-  const { sendThreadMessage } = useSocket();
+  const { sendThreadMessage } = useChat();
   const [replyText, setReplyText] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {

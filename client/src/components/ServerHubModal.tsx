@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Compass, Globe, Plus, Sparkles, Ticket } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import type { DiscoverableServerSummary } from '../types';
 import type { PublicDedicatedServer } from './hub/HubDedicatedTab';
 import {
@@ -50,20 +52,9 @@ export const ServerHubModal: React.FC<ServerHubModalProps> = ({
   onClose,
   onOpenSettings,
 }) => {
-  const {
-    socket,
-    language,
-    createServer,
-    connectToDedicatedServer,
-    currentServerHost,
-    isDedicatedServer,
-    resetToMainServer,
-    fetchDiscoverableServers,
-    joinPublicServer,
-    selectServer,
-    previewServerInvite,
-    joinServerByInvite,
-  } = useSocket();
+  const { language, connectToDedicatedServer, currentServerHost, isDedicatedServer, resetToMainServer } = useAuth();
+  const { selectServer } = useChat();
+  const { socket, createServer, fetchDiscoverableServers, joinPublicServer, previewServerInvite, joinServerByInvite } = useWorkspace();
 
   const [activeTab, setActiveTab] = useState<ServerHubTabId>(initialTab);
   const [publicServers, setPublicServers] = useState<DiscoverableServerSummary[]>([]);

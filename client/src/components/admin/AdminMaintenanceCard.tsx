@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CloudUpload, Database, Download, FolderSearch, HardDriveDownload, Loader2, RefreshCw, Trash2 } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
 import { authFetch } from '../../utils/authFetch';
 import { t } from '../../utils/i18n';
 import type { RequestAdminDialogFn } from './adminTypes';
@@ -37,7 +37,7 @@ export const AdminMaintenanceCard: React.FC<AdminMaintenanceCardProps> = ({
   onRequestDialog,
   onNotify,
 }) => {
-  const { language } = useSocket();
+  const { language } = useAuth();
   const [sqliteActive, setSqliteActive] = useState(false);
   const [backups, setBackups] = useState<SqliteBackupEntry[]>([]);
   const [loadingBackups, setLoadingBackups] = useState(true);

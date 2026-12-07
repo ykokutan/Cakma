@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { X, Radio, Plus, Trash2, Send, Users } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 
 interface WhisperList {
   id: string;
@@ -15,7 +17,9 @@ interface WhisperListsModalProps {
 const STORAGE_KEY = 'cakma_whisper_lists';
 
 export const WhisperListsModal: React.FC<WhisperListsModalProps> = ({ onClose }) => {
-  const { onlineUsers, currentUser, sendWhisper } = useSocket();
+  const { currentUser } = useAuth();
+  const { onlineUsers } = useChat();
+  const { sendWhisper } = useWorkspace();
   const [lists, setLists] = useState<WhisperList[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);

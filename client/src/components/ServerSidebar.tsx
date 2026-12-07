@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useSocial } from '../context/SocialContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { t } from '../utils/i18n';
 import { Plus, Compass, MessageCircle, Download, Bell, BellOff, FolderOpen, FolderPlus, FolderMinus, Trash2 } from 'lucide-react';
 import { isImageAvatar } from './AvatarView';
@@ -39,19 +43,11 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   onOpenExplore,
   onOpenDownload,
 }) => {
-  const {
-    socket,
-    servers,
-    activeServer,
-    selectServer,
-    unreadCounts,
-    mentionCounts,
-    unreadDMByUser,
-    notificationPrefs,
-    setTargetNotificationPref,
-    language,
-    connectedVoiceChannelId,
-  } = useSocket();
+  const { language } = useAuth();
+  const { servers, activeServer, selectServer, unreadCounts, mentionCounts } = useChat();
+  const { connectedVoiceChannelId } = useVoice();
+  const { unreadDMByUser } = useSocial();
+  const { socket, notificationPrefs, setTargetNotificationPref } = useWorkspace();
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [serverMenu, setServerMenu] = useState<{ server: Server; x: number; y: number } | null>(null);
   const [folderMenu, setFolderMenu] = useState<{ folder: ServerFolder; x: number; y: number } | null>(null);

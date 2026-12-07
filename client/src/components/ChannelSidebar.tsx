@@ -1,6 +1,10 @@
 import React, { useState, useRef, useEffect, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useSocial } from '../context/SocialContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useNetworkPing } from '../context/NetworkMetricsContext';
 import { t } from '../utils/i18n';
 import { appConfirm, appPrompt } from '../utils/appDialogs';
@@ -135,63 +139,11 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
       window.removeEventListener('keydown', handleEsc);
     };
   }, [channelMenu]);
-  const {
-    activeServer,
-    activeChannel,
-    selectChannel,
-    connectedVoiceChannelId,
-    joinVoiceChannel,
-    moveVoiceUser,
-    leaveVoiceChannel,
-    currentUser,
-    onlineUsers,
-    isMuted,
-    isDeafened,
-    isSpeaking,
-    isScreenSharing,
-    toggleMute,
-    toggleDeafen,
-    isAuthenticated,
-    logout,
-    activeDMUser,
-    groupDms,
-    activeGroupDm,
-    openGroupDm,
-    joinGroupDmVoice,
-    openDirectMessage,
-    closeDirectMessage,
-    startDirectCall,
-    incomingFriendRequests,
-    friends,
-    unreadDMByUser,
-    updateUserActivity,
-    openDiagnostics,
-    fetchChannelStreamThumbnails,
-    unlockedChannelIds,
-    unlockChannel,
-    voicePasswordError,
-    clearVoicePasswordError,
-    unreadCounts,
-    mentionCounts,
-    createServerInvite,
-    storeSettings,
-    reorderChannel,
-    reorderChannelsBatch,
-    createCategory,
-    renameCategory,
-    deleteCategory,
-    adminDeleteChannel,
-    updateProfileDetails,
-    updateChannelSettings,
-    notificationPrefs,
-    setTargetNotificationPref,
-    leaveServer,
-    updateServerNickname,
-    messagesMap,
-    jumpToMessage,
-    language,
-    currentServerHost,
-  } = useSocket();
+  const { currentUser, isAuthenticated, logout, language, currentServerHost } = useAuth();
+  const { activeServer, activeChannel, selectChannel, onlineUsers, activeDMUser, groupDms, activeGroupDm, openGroupDm, openDirectMessage, closeDirectMessage, unreadCounts, mentionCounts, messagesMap, jumpToMessage } = useChat();
+  const { connectedVoiceChannelId, joinVoiceChannel, leaveVoiceChannel, isMuted, isDeafened, isSpeaking, isScreenSharing, toggleMute, toggleDeafen, joinGroupDmVoice } = useVoice();
+  const { startDirectCall, incomingFriendRequests, friends, unreadDMByUser } = useSocial();
+  const { moveVoiceUser, updateUserActivity, openDiagnostics, fetchChannelStreamThumbnails, unlockedChannelIds, unlockChannel, voicePasswordError, clearVoicePasswordError, createServerInvite, storeSettings, reorderChannel, reorderChannelsBatch, createCategory, renameCategory, deleteCategory, adminDeleteChannel, updateProfileDetails, updateChannelSettings, notificationPrefs, setTargetNotificationPref, leaveServer, updateServerNickname } = useWorkspace();
   const ping = useNetworkPing();
   const drafts = useChannelDrafts();
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Smartphone } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAuth } from '../../context/AuthContext';
 import { t } from '../../utils/i18n';
 import { parseReadableUserAgent } from '../../utils/sessionAndSecurityHelpers';
@@ -14,7 +14,7 @@ interface SessionInfo {
 }
 
 export const ActiveSessionsCard: React.FC = () => {
-  const { socket } = useSocket();
+  const { socket } = useWorkspace();
   const { isAuthenticated, revokeSingleSession, language } = useAuth();
 
   const [activeSessions, setActiveSessions] = useState<SessionInfo[]>([]);

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { downloadTextFile } from '../../utils/chatExportAndFilters';
 import { formatDigestAsMarkdown, summarizeConversationLocally } from '../../utils/clientSummarizer';
 import { appToast } from '../../utils/appDialogs';
@@ -151,7 +152,8 @@ export const LiveCaptionsOverlay: React.FC<LiveCaptionsOverlayProps> = ({
   onPostMeetingSummary,
   onClose,
 }) => {
-  const { socket, currentUser, language } = useSocket();
+  const { currentUser, language } = useAuth();
+  const { socket } = useWorkspace();
   const currentUserName =
     (typeof currentUser === 'string' ? currentUser : currentUser?.username)?.trim() ||
     'Kullanıcı';

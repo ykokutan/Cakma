@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, ShieldCheck, Sparkles, Tag } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import type { Server, ServerPermission } from '../../types';
 import { appToast } from '../../utils/appDialogs';
 import { t } from '../../utils/i18n';
@@ -22,7 +23,8 @@ export const ServerOnboardingTab: React.FC<ServerOnboardingTabProps> = ({
   server,
   canManageServer,
 }) => {
-  const { updateServerOnboarding, language } = useSocket();
+  const { language } = useAuth();
+  const { updateServerOnboarding } = useWorkspace();
 
   const [enabled, setEnabled] = useState<boolean>(Boolean(server.onboarding?.enabled));
   const [welcomePrompt, setWelcomePrompt] = useState<string>(

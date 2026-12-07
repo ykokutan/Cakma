@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSocket } from '../context/SocketContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import {
   X,
   BarChart2,
@@ -24,7 +24,7 @@ export const ServerAnalyticsModal: React.FC<ServerAnalyticsModalProps> = ({
   serverName,
   onClose,
 }) => {
-  const { serverAnalyticsData, fetchServerAnalytics } = useSocket();
+  const { serverAnalyticsData, fetchServerAnalytics } = useWorkspace();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {

@@ -1,5 +1,9 @@
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
-import { SocketProvider, useSocket } from './context/SocketContext';
+import { SocketProvider } from './context/SocketContext';
+import { useAuth } from './context/AuthContext';
+import { useChat } from './context/ChatContext';
+import { useVoice } from './context/VoiceContext';
+import { useWorkspace } from './context/WorkspaceContext';
 import { ServerSidebar } from './components/ServerSidebar';
 import { ChannelSidebar } from './components/ChannelSidebar';
 const ChatArea = lazy(() => import('./components/ChatArea').then((m) => ({ default: m.ChatArea })));
@@ -43,38 +47,10 @@ import { User } from './types';
 import { X, Volume2, Check, ShieldAlert } from 'lucide-react';
 
 const MainLayout: React.FC = () => {
-  const {
-    systemAnnouncement,
-    pinnedBanner,
-    maintenanceStatus,
-    storeSettings,
-    dismissAnnouncement,
-    voicePullInvite,
-    voicePullNotice,
-    respondVoicePullInvite,
-    dismissVoicePullNotice,
-    currentUser,
-    activeServer,
-    activeChannel,
-    selectChannel,
-    unreadCounts,
-    isAuthenticated,
-    currentServerHost,
-    isDedicatedServer,
-    resetToMainServer,
-    isDiagnosticsOpen,
-    setIsDiagnosticsOpen,
-    toggleMute,
-    toggleDeafen,
-    connectionState,
-    newIpAlert,
-    dismissNewIpAlert,
-    shouldAutoOpenExplore,
-    consumeAutoOpenExplore,
-    latestModerationNotice,
-    dismissModerationNotice,
-    acceptLatestTerms,
-  } = useSocket();
+  const { maintenanceStatus, currentUser, isAuthenticated, currentServerHost, isDedicatedServer, resetToMainServer, connectionState, acceptLatestTerms } = useAuth();
+  const { activeServer, activeChannel, selectChannel, unreadCounts } = useChat();
+  const { toggleMute, toggleDeafen } = useVoice();
+  const { systemAnnouncement, pinnedBanner, storeSettings, dismissAnnouncement, voicePullInvite, voicePullNotice, respondVoicePullInvite, dismissVoicePullNotice, isDiagnosticsOpen, setIsDiagnosticsOpen, newIpAlert, dismissNewIpAlert, shouldAutoOpenExplore, consumeAutoOpenExplore, latestModerationNotice, dismissModerationNotice } = useWorkspace();
   const [isQuickSwitcherOpen, setIsQuickSwitcherOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isReconsentOpen, setIsReconsentOpen] = useState(false);

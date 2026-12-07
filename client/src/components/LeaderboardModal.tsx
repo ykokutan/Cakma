@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Trophy, MessageSquare, Mic, Search } from 'lucide-react';
 import { AvatarView } from './AvatarView';
-import { useSocket } from '../context/SocketContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { MemberLevelData } from '../types';
 
 interface LeaderboardModalProps {
@@ -11,7 +11,7 @@ interface LeaderboardModalProps {
 }
 
 export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({ serverId, serverName, onClose }) => {
-  const { leaderboardData, fetchLeaderboard } = useSocket();
+  const { leaderboardData, fetchLeaderboard } = useWorkspace();
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {

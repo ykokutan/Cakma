@@ -1,7 +1,8 @@
 import React from 'react';
 import { Activity, Mic, Sliders, Sparkles } from 'lucide-react';
 import { useVoice } from '../../context/VoiceContext';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { NOISE_DSP_PROFILE_CONFIGS, type NoiseDspProfile } from '../../utils/noiseDspProfiles';
 import { t } from '../../utils/i18n';
 
@@ -25,7 +26,8 @@ export const AudioNoiseGatePanel: React.FC = () => {
     setNoiseProfile,
     liveAudioTelemetry,
   } = useVoice();
-  const { noiseSuppression, isMicTesting, toggleMicTest, language } = useSocket();
+  const { language } = useAuth();
+  const { noiseSuppression, isMicTesting, toggleMicTest } = useWorkspace();
 
   const levelPct = dbToPercent(liveAudioTelemetry.db);
   const floorPct = dbToPercent(liveAudioTelemetry.noiseFloorDb);

@@ -1,6 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback, Suspense, lazy } from 'react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useSocial } from '../context/SocialContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useTypingUsers, useDirectCallQuality } from '../context/PresenceStore';
 import { isSameUser, isUserServerOwner } from '../utils/serverIdentity';
 import { VoiceNotePlayer } from './VoiceNotePlayer';
@@ -20,6 +23,7 @@ import { MediaAlbumGrid } from './chat/MediaAlbumGrid';
 import { EnhancedVideoPlayer } from './chat/EnhancedVideoPlayer';
 import { formatTransferSpeed } from '../utils/mediaHealth';
 import { OfflineQueueBanner } from './chat/OfflineQueueBanner';
+import { ChatInteractiveButtons } from './chat/ChatInteractiveButtons';
 import { MessageSkeletonList } from './chat/MessageSkeletonList';
 import { extractMessageEpochMs, formatDateDividerLabel, getLocalDayKey } from '../utils/chatDateHelpers';
 import { isE2eeCiphertext, encryptDmMessage, decryptDmMessage } from '../utils/e2ee';
@@ -181,98 +185,11 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   onOpenExplore,
   onOpenCreateServer,
 }) => {
-  const {
-    socket,
-    activeServer,
-    activeChannel,
-    messages,
-    sendMessage,
-    currentUser,
-    currentServerHost,
-    activeDMUser,
-    activeGroupDm,
-    addGroupDmMember,
-    leaveGroupDm,
-    joinGroupDmVoice,
-    friends,
-    connectedVoiceChannelId,
-    leaveVoiceChannel,
-    startDirectCall,
-    directCall,
-    acceptDirectCall,
-    declineDirectCall,
-    endDirectCall,
-    isMuted,
-    isDeafened,
-    isSpeaking,
-    toggleMute,
-    toggleDeafen,
-    isDirectScreenSharing,
-    partnerDirectScreenSharing,
-    isDirectCameraOn,
-    partnerDirectCameraOn,
-    toggleDirectCamera,
-    lastClipboardNotice,
-    remoteScreenStreams,
-    remoteCameraStreams,
-    localDirectCameraStream,
-    userVolumes,
-    setUserVolume,
-    remoteAssist,
-    startDirectScreenShare,
-    stopDirectScreenShare,
-    respondRemoteAssist,
-    pauseRemoteAssist,
-    updateRemoteAssistPermissions,
-    stopRemoteAssist,
-    onlineUsers,
-    addReaction,
-    togglePinMessage,
-    createPoll,
-    votePoll,
-    createLfgPost,
-    toggleLfgSlot,
-    closeLfgPost,
-    createGiveaway,
-    toggleGiveawayEntry,
-    rerollGiveaway,
-    keywordAlerts,
-    joinVoiceChannel,
-    detectedGame,
-    updateChannelNotice,
-    editMessage,
-    deleteMessage,
-    bulkDeleteMessages,
-    sendTyping,
-    chatFontSize,
-    messageDensity,
-    chatLayout,
-    notificationPrefs,
-    setTargetNotificationPref,
-    clearChannelMessages,
-    createServerInvite,
-    showLinkPreviews,
-    bookmarkedMessages,
-    toggleBookmarkMessage,
-    addReminder,
-    dmReadReceipts,
-    gdmReadReceipts,
-    markDmRead,
-    markChannelRead,
-    acceptServerOnboarding,
-    unreadCounts,
-    language,
-    hasMoreMessages,
-    isLoadingOlderMessages,
-    requestOlderMessages,
-    groupE2eeReadyEpochs,
-    groupE2eeVersion,
-    enableOrRotateGroupE2ee,
-    requestGroupE2eeKeys,
-    executeCustomCommand,
-    addServerSticker,
-    deleteServerSticker,
-  } = useSocket();
+  const { currentUser, currentServerHost, language } = useAuth();
+  const { activeServer, activeChannel, messages, sendMessage, activeDMUser, activeGroupDm, addGroupDmMember, leaveGroupDm, onlineUsers, addReaction, togglePinMessage, editMessage, deleteMessage, bulkDeleteMessages, sendTyping, chatLayout, dmReadReceipts, gdmReadReceipts, markDmRead, markChannelRead, unreadCounts, hasMoreMessages, isLoadingOlderMessages, requestOlderMessages, groupE2eeReadyEpochs, groupE2eeVersion, enableOrRotateGroupE2ee, requestGroupE2eeKeys, executeCustomCommand } = useChat();
+  const { joinGroupDmVoice, connectedVoiceChannelId, leaveVoiceChannel, isMuted, isDeafened, isSpeaking, toggleMute, toggleDeafen, remoteScreenStreams, remoteCameraStreams, joinVoiceChannel } = useVoice();
+  const { friends, startDirectCall, directCall, acceptDirectCall, declineDirectCall, endDirectCall, remoteAssist } = useSocial();
+  const { socket, isDirectScreenSharing, partnerDirectScreenSharing, isDirectCameraOn, partnerDirectCameraOn, toggleDirectCamera, lastClipboardNotice, localDirectCameraStream, userVolumes, setUserVolume, startDirectScreenShare, stopDirectScreenShare, respondRemoteAssist, pauseRemoteAssist, updateRemoteAssistPermissions, stopRemoteAssist, createPoll, votePoll, createLfgPost, toggleLfgSlot, closeLfgPost, createGiveaway, toggleGiveawayEntry, rerollGiveaway, keywordAlerts, detectedGame, updateChannelNotice, chatFontSize, messageDensity, notificationPrefs, setTargetNotificationPref, clearChannelMessages, createServerInvite, showLinkPreviews, bookmarkedMessages, toggleBookmarkMessage, addReminder, acceptServerOnboarding, addServerSticker, deleteServerSticker } = useWorkspace();
   const activeChannelTypers = useTypingUsers(activeChannel?.id);
   const directCallQuality = useDirectCallQuality();
   const { pendingJumpTarget, clearPendingJumpTarget, jumpToMessage } = useChat();
@@ -2931,6 +2848,15 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                         onToggleSlot={() => toggleLfgSlot(msg.id)}
                         onClose={() => closeLfgPost(msg.id)}
                         onJoinVoice={(chId) => joinVoiceChannel(chId)}
+                      />
+                    )}
+
+                    {/* Bot Interactive Buttons */}
+                    {msg.components && msg.components.length > 0 && (
+                      <ChatInteractiveButtons
+                        channelId={msg.channelId}
+                        messageId={msg.id}
+                        components={msg.components}
                       />
                     )}
 

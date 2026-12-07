@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Gamepad2, Trophy, RotateCcw, Zap, UserCheck, Brush, Trash2, Send, HelpCircle, Type } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 
 interface MiniGamesModalProps {
   channelId: string;
@@ -90,15 +91,8 @@ function paintStrokeOnCanvas(ctx: CanvasRenderingContext2D, stroke: DrawGuessStr
 }
 
 export const MiniGamesModal: React.FC<MiniGamesModalProps> = ({ channelId, onClose }) => {
-  const {
-    socket,
-    currentUser,
-    miniGameState,
-    startMiniGame,
-    joinMiniGame,
-    sendMiniGameMove,
-    resetMiniGame,
-  } = useSocket();
+  const { currentUser } = useAuth();
+  const { socket, miniGameState, startMiniGame, joinMiniGame, sendMiniGameMove, resetMiniGame } = useWorkspace();
   const [activeTab, setActiveTab] = useState<'xox' | 'typeracer' | 'drawguess' | 'trivia' | 'wordchain' | 'tournament'>('xox');
 
   // TypeRacer State

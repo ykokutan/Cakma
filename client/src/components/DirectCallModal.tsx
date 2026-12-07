@@ -1,5 +1,8 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { useSocket } from '../context/SocketContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useSocial } from '../context/SocialContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useDirectCallQuality } from '../context/PresenceStore';
 import { AvatarView } from './AvatarView';
 import { playCallRingtone } from '../utils/tsSoundEffects';
@@ -48,37 +51,10 @@ const QUICK_DECLINE_REPLIES = [
 ];
 
 export const DirectCallModal: React.FC = () => {
-  const {
-    directCall,
-    directCallToasts,
-    dismissDirectCallToast,
-    activeServer,
-    activeDMUser,
-    openDirectMessage,
-    acceptDirectCall,
-    declineDirectCall,
-    endDirectCall,
-    isMuted,
-    isDeafened,
-    toggleMute,
-    toggleDeafen,
-    isDirectScreenSharing,
-    partnerDirectScreenSharing,
-    isDirectCameraOn,
-    toggleDirectCamera,
-    remoteScreenStreams,
-    remoteAssist,
-    remoteAssistSafeMode,
-    setRemoteAssistSafeMode,
-    userVolumes,
-    setUserVolume,
-    startDirectScreenShare,
-    stopDirectScreenShare,
-    respondRemoteAssist,
-    pauseRemoteAssist,
-    updateRemoteAssistPermissions,
-    stopRemoteAssist,
-  } = useSocket();
+  const { activeServer, activeDMUser, openDirectMessage } = useChat();
+  const { isMuted, isDeafened, toggleMute, toggleDeafen, remoteScreenStreams } = useVoice();
+  const { directCall, directCallToasts, dismissDirectCallToast, acceptDirectCall, declineDirectCall, endDirectCall, remoteAssist } = useSocial();
+  const { isDirectScreenSharing, partnerDirectScreenSharing, isDirectCameraOn, toggleDirectCamera, remoteAssistSafeMode, setRemoteAssistSafeMode, userVolumes, setUserVolume, startDirectScreenShare, stopDirectScreenShare, respondRemoteAssist, pauseRemoteAssist, updateRemoteAssistPermissions, stopRemoteAssist } = useWorkspace();
   const directCallQuality = useDirectCallQuality();
 
   const [isRemoteAssistOpen, setIsRemoteAssistOpen] = useState(false);

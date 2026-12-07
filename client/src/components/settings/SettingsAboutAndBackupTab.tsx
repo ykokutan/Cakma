@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { CloudUpload, Download, HardDriveUpload, RefreshCw, RotateCcw } from 'lucide-react';
 import type { LegalDocumentId } from '../../data/legalDocuments';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
 import { appToast } from '../../utils/appDialogs';
 import { authFetch } from '../../utils/authFetch';
 import {
@@ -36,7 +36,7 @@ export const SettingsAboutAndBackupTab: React.FC<SettingsAboutAndBackupTabProps>
   onOpenLegalDoc,
   highlightCardId,
 }) => {
-  const { currentUser, isAuthenticated } = useSocket();
+  const { currentUser, isAuthenticated } = useAuth();
   const importRef = useRef<HTMLInputElement>(null);
   const [cloudBusy, setCloudBusy] = useState(false);
 

@@ -1,7 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Lock, Minus, Plus, Shield, Trash2, Users, X } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import type { Channel, ChannelOverridePerm, ChannelPermissionOverride, Server } from '../../types';
 import { appToast } from '../../utils/appDialogs';
@@ -37,7 +38,8 @@ export const ChannelPermissionsModal: React.FC<ChannelPermissionsModalProps> = (
   channel,
   onClose,
 }) => {
-  const { updateChannelPermissions, language } = useSocket();
+  const { language } = useAuth();
+  const { updateChannelPermissions } = useWorkspace();
   const modalRef = useRef<HTMLDivElement>(null);
   useFocusTrap(modalRef, true, onClose);
 

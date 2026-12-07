@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useRef, useState } from 'react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { isSameUser, isUserServerOwner } from '../utils/serverIdentity';
 import { Server, ServerCategory, ServerRole, ServerPermission } from '../types';
@@ -123,22 +124,8 @@ const PERMISSION_DEFINITIONS: { key: ServerPermission; title: string; desc: stri
 ];
 
 export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server, onClose }) => {
-  const {
-    currentUser,
-    updateServerSettings,
-    restoreServerBackup,
-    createServerRole,
-    updateServerRole,
-    deleteServerRole,
-    toggleMemberRole,
-    kickServerMember,
-    deleteServer,
-    hasServerPermission,
-    addServerEmoji,
-    deleteServerEmoji,
-    boostServer,
-    language,
-  } = useSocket();
+  const { currentUser, language } = useAuth();
+  const { updateServerSettings, restoreServerBackup, createServerRole, updateServerRole, deleteServerRole, toggleMemberRole, kickServerMember, deleteServer, hasServerPermission, addServerEmoji, deleteServerEmoji, boostServer } = useWorkspace();
   const boostSummary = computeServerBoostSummary(server);
 
   const [activeTab, setActiveTab] = useState<

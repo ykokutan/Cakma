@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef } from 'react';
-import { useSocket } from '../../context/SocketContext';
+import { useVoice } from '../../context/VoiceContext';
 import type { VoiceScreenAnnotationStroke } from '../../types';
 
 interface ScreenAnnotationOverlayProps {
@@ -23,7 +23,7 @@ export const ScreenAnnotationOverlay: React.FC<ScreenAnnotationOverlayProps> = (
   color,
   clearSignal,
 }) => {
-  const { subscribeVoiceScreenAnnotations, sendVoiceScreenAnnotation } = useSocket();
+  const { subscribeVoiceScreenAnnotations, sendVoiceScreenAnnotation } = useVoice();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const strokesRef = useRef<TimedStroke[]>([]);
   const draftStrokeRef = useRef<TimedStroke | null>(null);

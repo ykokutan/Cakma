@@ -1,5 +1,8 @@
 import React, { useRef, useEffect, useState, Suspense, lazy } from 'react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { isUserServerOwner } from '../utils/serverIdentity';
 import { t } from '../utils/i18n';
 import { ViewerStreamQuality, ScreenShareStats, ScreenShareLaserPoint } from '../types';
@@ -518,80 +521,10 @@ interface VoiceRoomAreaProps {
 }
 
 export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav }) => {
-  const {
-    socket,
-    activeChannel,
-    activeServer,
-    connectedVoiceChannelId,
-    joinVoiceChannel,
-    leaveVoiceChannel,
-    currentUser,
-    onlineUsers,
-    isMuted,
-    isDeafened,
-    isSpeaking,
-    toggleMute,
-    toggleDeafen,
-    isScreenSharing,
-    startScreenShare,
-    stopScreenShare,
-    screenStream,
-    remoteScreenStreams,
-    inputMode,
-    pttKey,
-    isPttActive,
-    playSoundboard,
-    activeSoundboardEffect,
-    radioBotState,
-    syncRadioState,
-    userVolumes,
-    setUserVolume,
-    userLocalMutes,
-    toggleUserLocalMute,
-    isVoiceRecording,
-    voiceRecordingSeconds,
-    startVoiceRecording,
-    stopVoiceRecording,
-    isWebcamActive,
-    toggleWebcam,
-    webcamStream,
-    webcamBlurEnabled,
-    toggleWebcamBlur,
-    webcamBgMode,
-    setWebcamBgMode,
-    spatialAudioEnabled,
-    setSpatialAudioEnabled,
-    spatialPositions,
-    setPeerSpatialPosition,
-    autoArrangeSpatialPositions,
-    voiceFxPreset,
-    setVoiceFxPreset,
-    activeMeetingNotesBanner,
-    isPrioritySpeakerActive,
-    prioritySpeakerUsername,
-    togglePrioritySpeaker,
-    activeWhisperFrom,
-    sendWhisper,
-    toggleRaiseHand,
-    toggleOverlayWindow,
-    messagesMap,
-    sendMessage,
-    addReaction,
-    currentServerHost,
-    voiceE2eeEnabled,
-    sfuE2eeActive,
-    voiceE2eeFingerprint,
-    setVoiceE2eeConfig,
-    language,
-    requestScreenShareQuality,
-    updateLiveScreenShareSettings,
-    getScreenShareStats,
-    laserPoints,
-    sendScreenShareLaser,
-    muteAllVoiceChannel,
-    voiceTransportMode,
-    hasServerPermission,
-  } = useSocket();
+  const { currentUser, currentServerHost, language } = useAuth();
+  const { activeChannel, activeServer, onlineUsers, messagesMap, sendMessage, addReaction } = useChat();
+  const { connectedVoiceChannelId, joinVoiceChannel, leaveVoiceChannel, isMuted, isDeafened, isSpeaking, toggleMute, toggleDeafen, isScreenSharing, startScreenShare, stopScreenShare, screenStream, remoteScreenStreams, inputMode, pttKey, isPttActive, isWebcamActive, toggleWebcam, webcamStream, spatialAudioEnabled, setSpatialAudioEnabled, spatialPositions, setPeerSpatialPosition, autoArrangeSpatialPositions, voiceFxPreset, setVoiceFxPreset, activeMeetingNotesBanner, isPrioritySpeakerActive, prioritySpeakerUsername, togglePrioritySpeaker, toggleRaiseHand, voiceE2eeEnabled, sfuE2eeActive, voiceE2eeFingerprint, setVoiceE2eeConfig, voiceTransportMode } = useVoice();
+  const { socket, playSoundboard, activeSoundboardEffect, radioBotState, syncRadioState, userVolumes, setUserVolume, userLocalMutes, toggleUserLocalMute, isVoiceRecording, voiceRecordingSeconds, startVoiceRecording, stopVoiceRecording, webcamBlurEnabled, toggleWebcamBlur, webcamBgMode, setWebcamBgMode, activeWhisperFrom, sendWhisper, toggleOverlayWindow, requestScreenShareQuality, updateLiveScreenShareSettings, getScreenShareStats, laserPoints, sendScreenShareLaser, muteAllVoiceChannel, hasServerPermission } = useWorkspace();
   const [isSpotlightMode, setIsSpotlightMode] = useState(false);
   const [spotlightUserId, setSpotlightUserId] = useState<string | null>(null);
 

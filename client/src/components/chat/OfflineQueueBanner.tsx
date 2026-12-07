@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Clock, RefreshCw, WifiOff, X } from 'lucide-react';
 import { useChat } from '../../context/ChatContext';
 
@@ -6,7 +6,7 @@ interface OfflineQueueBannerProps {
   channelId: string;
 }
 
-export const OfflineQueueBanner: React.FC<OfflineQueueBannerProps> = ({ channelId }) => {
+export const OfflineQueueBanner: React.FC<OfflineQueueBannerProps> = memo(({ channelId }) => {
   const { offlineQueue, retryQueuedMessage, cancelQueuedMessage } = useChat();
   const channelItems = offlineQueue.filter((q) => q.channelId === channelId);
 
@@ -82,4 +82,6 @@ export const OfflineQueueBanner: React.FC<OfflineQueueBannerProps> = ({ channelI
       </div>
     </div>
   );
-};
+});
+
+OfflineQueueBanner.displayName = 'OfflineQueueBanner';

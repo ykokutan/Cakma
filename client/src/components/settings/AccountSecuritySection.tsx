@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, KeyRound, Loader2, Mail, MailCheck, QrCode, Scale, ShieldAlert, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useSocket } from '../../context/SocketContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { LEGAL_DOCUMENTS_VERSION } from '../../data/legalDocuments';
 import { appToast } from '../../utils/appDialogs';
 import { authFetch } from '../../utils/authFetch';
@@ -14,7 +14,8 @@ import { E2eeQrPairingModal } from './E2eeQrPairingModal';
 import { E2eeCloudVaultCard } from './E2eeCloudVaultCard';
 
 export const AccountSecuritySection: React.FC = () => {
-  const { socket, currentServerHost } = useSocket();
+  const { currentServerHost } = useAuth();
+  const { socket } = useWorkspace();
   const {
     currentUser,
     isAuthenticated,

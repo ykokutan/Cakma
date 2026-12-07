@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Play, Pause, Mic, Download, Sparkles, Loader2, Languages } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
 import { decodeAudioWaveformData } from '../utils/audioWaveform';
 import {
   detectSpokenLangHint,
@@ -26,7 +26,7 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({
   initialTranscript,
   onTranscriptSaved,
 }) => {
-  const { language } = useSocket();
+  const { language } = useAuth();
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(durationSeconds && Number.isFinite(durationSeconds) ? durationSeconds : 0);

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { useSocket } from '../context/SocketContext';
+import { useChat } from '../context/ChatContext';
+import { useSocial } from '../context/SocialContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { AvatarView } from './AvatarView';
 import { appConfirm } from '../utils/appDialogs';
 import { FriendUser, User } from '../types';
@@ -36,23 +38,9 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
   onOpenExplore,
   onOpenCreateServer,
 }) => {
-  const {
-    servers,
-    friends,
-    incomingFriendRequests,
-    outgoingFriendRequests,
-    sendFriendRequest,
-    acceptFriendRequest,
-    declineFriendRequest,
-    cancelFriendRequest,
-    removeFriend,
-    openDirectMessage,
-    startDirectCall,
-    onlineUsers,
-    missedCalls,
-    unreadMissedCallCount,
-    ackMissedCalls,
-  } = useSocket();
+  const { servers, openDirectMessage, onlineUsers } = useChat();
+  const { friends, incomingFriendRequests, outgoingFriendRequests, sendFriendRequest, acceptFriendRequest, declineFriendRequest, cancelFriendRequest, removeFriend, startDirectCall } = useSocial();
+  const { missedCalls, unreadMissedCallCount, ackMissedCalls } = useWorkspace();
 
   const [activeTab, setActiveTab] = useState<TabType>('online');
   const [searchQuery, setSearchQuery] = useState('');

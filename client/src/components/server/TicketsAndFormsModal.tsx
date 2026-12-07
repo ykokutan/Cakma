@@ -19,7 +19,8 @@ import type {
 } from '../../types';
 import { authFetch } from '../../utils/authFetch';
 import { appToast } from '../../utils/appDialogs';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useChat } from '../../context/ChatContext';
 
 interface TicketsAndFormsModalProps {
   server: Server;
@@ -30,7 +31,8 @@ export const TicketsAndFormsModal: React.FC<TicketsAndFormsModalProps> = ({
   server,
   onClose,
 }) => {
-  const { currentServerHost, selectChannel } = useSocket();
+  const { currentServerHost } = useAuth();
+  const { selectChannel } = useChat();
   const [tab, setTab] = useState<'tickets' | 'forms' | 'staff'>('tickets');
   const [loading, setLoading] = useState(true);
   const [isStaff, setIsStaff] = useState(false);

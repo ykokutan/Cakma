@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Radio, Play, Pause, Volume2, VolumeX, Disc3, Youtube, Tv, ExternalLink, ListMusic, ThumbsUp, SkipForward, Plus, Trash2 } from 'lucide-react';
-import { RadioBotState } from '../context/SocketContext';
+import type { RadioBotState } from '../context/socketContextTypes';
 import { appToast } from '../utils/appDialogs';
 
 export interface DjQueueTrack {

@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import {
   Search,
   Hash,
@@ -50,26 +53,10 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
   onOpenSettings,
   onOpenShortcuts,
 }) => {
-  const {
-    servers,
-    activeServer,
-    activeChannel,
-    onlineUsers,
-    currentUser,
-    connectedVoiceChannelId,
-    isMuted,
-    isDeafened,
-    selectServer,
-    selectChannel,
-    joinVoiceChannel,
-    leaveVoiceChannel,
-    openDirectMessage,
-    groupDms,
-    openGroupDm,
-    toggleMute,
-    toggleDeafen,
-    setIsDiagnosticsOpen,
-  } = useSocket();
+  const { currentUser } = useAuth();
+  const { servers, activeServer, activeChannel, onlineUsers, selectServer, selectChannel, openDirectMessage, groupDms, openGroupDm } = useChat();
+  const { connectedVoiceChannelId, isMuted, isDeafened, joinVoiceChannel, leaveVoiceChannel, toggleMute, toggleDeafen } = useVoice();
+  const { setIsDiagnosticsOpen } = useWorkspace();
 
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);

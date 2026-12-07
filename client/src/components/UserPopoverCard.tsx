@@ -16,7 +16,9 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useChat } from '../context/ChatContext';
+import { useSocial } from '../context/SocialContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import type { ServerRole, User } from '../types';
 import { AvatarView } from './AvatarView';
 import { StatusIndicator } from './StatusIndicator';
@@ -50,16 +52,9 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
   onClose,
   onOpenFullProfile,
 }) => {
-  const {
-    openDirectMessage,
-    startDirectCall,
-    userVolumes,
-    setUserVolume,
-    socket,
-    userNotes,
-    setUserNote,
-    showcaseBadges,
-  } = useSocket();
+  const { openDirectMessage } = useChat();
+  const { startDirectCall } = useSocial();
+  const { userVolumes, setUserVolume, socket, userNotes, setUserNote, showcaseBadges } = useWorkspace();
   const [quickDmText, setQuickDmText] = useState('');
   const noteKey = user.username.toLowerCase();
   const [noteDraft, setNoteDraft] = useState(() => userNotes?.[noteKey] || '');

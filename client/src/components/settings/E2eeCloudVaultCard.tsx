@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Cloud, CloudDownload, CloudUpload, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useSocket } from '../../context/SocketContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import {
   deleteE2eeVaultFromServer,
   fetchE2eeVaultStatus,
@@ -12,7 +12,8 @@ import { appConfirm } from '../../utils/appDialogs';
 
 export const E2eeCloudVaultCard: React.FC = () => {
   const { currentUser } = useAuth();
-  const { socket, currentServerHost } = useSocket();
+  const { currentServerHost } = useAuth();
+  const { socket } = useWorkspace();
   const [hasVault, setHasVault] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [hint, setHint] = useState('');

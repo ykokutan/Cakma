@@ -1,7 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ShieldCheck, Sparkles, Tag, X } from 'lucide-react';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import type { Server } from '../../types';
 import { appToast } from '../../utils/appDialogs';
@@ -14,7 +15,8 @@ interface OnboardingModalProps {
 }
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({ server, onClose }) => {
-  const { currentUser, acceptServerOnboarding, toggleSelfRole, language } = useSocket();
+  const { currentUser, language } = useAuth();
+  const { acceptServerOnboarding, toggleSelfRole } = useWorkspace();
   const modalRef = useRef<HTMLDivElement>(null);
   useFocusTrap(modalRef, true, onClose);
 

@@ -1,15 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Maximize2, Minimize2, Tv, Volume2, VolumeX, X } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
 
 export const MiniScreenSharePiP: React.FC = () => {
-  const {
-    remoteScreenStreams,
-    onlineUsers,
-    activeChannel,
-    connectedVoiceChannelId,
-    selectChannel,
-  } = useSocket();
+  const { onlineUsers, activeChannel, selectChannel } = useChat();
+  const { remoteScreenStreams, connectedVoiceChannelId } = useVoice();
 
   const [dismissedStreamKey, setDismissedStreamKey] = useState<string | null>(null);
   const [minimized, setMinimized] = useState(false);

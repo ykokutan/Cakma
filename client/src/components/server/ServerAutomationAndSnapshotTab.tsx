@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Upload, Rss, Clock, Trash2, RefreshCw, Plus } from 'lucide-react';
 import type { Server } from '../../types';
-import { useSocket } from '../../context/SocketContext';
+import { useAuth } from '../../context/AuthContext';
 import { authFetch } from '../../utils/authFetch';
 import { appToast } from '../../utils/appDialogs';
 
@@ -34,7 +34,7 @@ export const ServerAutomationAndSnapshotTab: React.FC<ServerAutomationAndSnapsho
   server,
   canManage,
 }) => {
-  const { currentServerHost } = useSocket();
+  const { currentServerHost } = useAuth();
   const textChannels = (server.channels || []).filter(
     (c) => c.type === 'text' || c.type === 'announcement' || c.type === 'forum'
   );

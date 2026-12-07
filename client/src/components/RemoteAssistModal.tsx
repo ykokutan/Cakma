@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSocket } from '../context/SocketContext';
+import { useVoice } from '../context/VoiceContext';
+import { useSocial } from '../context/SocialContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useDirectCallQuality } from '../context/PresenceStore';
 import type {
   RemoteAssistAnnotationStroke,
@@ -51,27 +53,9 @@ interface RemoteAssistModalProps {
 const ANNOTATION_COLORS = ['#f43f5e', '#38bdf8', '#facc15', '#34d399'] as const;
 
 export const RemoteAssistModal: React.FC<RemoteAssistModalProps> = ({ isOpen, onClose }) => {
-  const {
-    directCall,
-    remoteScreenStreams,
-    remoteAssist,
-    remoteAssistSafeMode,
-    setRemoteAssistSafeMode,
-    requestRemoteAssist,
-    stopRemoteAssist,
-    pauseRemoteAssist,
-    selectRemoteMonitor,
-    sendRemoteInput,
-    sendRemoteClipboard,
-    pullRemoteClipboard,
-    remoteLaser,
-    sendRemoteLaser,
-    remoteAnnotations,
-    sendRemoteAnnotation,
-    clearRemoteAnnotations,
-    sendFileToDirectPartner,
-    sendScreenshotToDirectPartner,
-  } = useSocket();
+  const { remoteScreenStreams } = useVoice();
+  const { directCall, remoteAssist } = useSocial();
+  const { remoteAssistSafeMode, setRemoteAssistSafeMode, requestRemoteAssist, stopRemoteAssist, pauseRemoteAssist, selectRemoteMonitor, sendRemoteInput, sendRemoteClipboard, pullRemoteClipboard, remoteLaser, sendRemoteLaser, remoteAnnotations, sendRemoteAnnotation, clearRemoteAnnotations, sendFileToDirectPartner, sendScreenshotToDirectPartner } = useWorkspace();
   const directCallQuality = useDirectCallQuality();
 
   const videoRef = useRef<HTMLVideoElement>(null);

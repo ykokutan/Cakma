@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Minus, Square, Copy, X, Search, Volume2, HelpCircle } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
+import { useChat } from '../context/ChatContext';
+import { useVoice } from '../context/VoiceContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { useNetworkPing, useNetworkConnectionState } from '../context/NetworkMetricsContext';
 
 interface WindowTitleBarProps {
@@ -12,17 +15,10 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
   onOpenQuickSwitcher,
   onOpenShortcuts,
 }) => {
-  const {
-    activeServer,
-    activeChannel,
-    isAuthenticated,
-    connectedVoiceChannelId,
-    voiceTransportMode,
-    setIsDiagnosticsOpen,
-    servers,
-    selectServer,
-    selectChannel,
-  } = useSocket();
+  const { isAuthenticated } = useAuth();
+  const { activeServer, activeChannel, servers, selectServer, selectChannel } = useChat();
+  const { connectedVoiceChannelId, voiceTransportMode } = useVoice();
+  const { setIsDiagnosticsOpen } = useWorkspace();
   const ping = useNetworkPing();
   const connectionState = useNetworkConnectionState();
   const [isMaximized, setIsMaximized] = useState(false);
