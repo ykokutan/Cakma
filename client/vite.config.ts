@@ -39,7 +39,10 @@ export default defineConfig({
             norm.includes('/src/utils/voiceFxChain.ts') ||
             norm.includes('/src/utils/streamThumbnailCapture.ts') ||
             norm.includes('/src/utils/audioLoudnessNormalizer.ts') ||
-            norm.includes('/src/utils/spatialAudioEngine.ts')
+            norm.includes('/src/utils/spatialAudioEngine.ts') ||
+            norm.includes('/src/utils/tsSoundEffects.ts') ||
+            norm.includes('/src/utils/soundEffects.ts') ||
+            norm.includes('/src/utils/noiseDspProfiles.ts')
           ) {
             return 'audio-media-utils';
           }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ContractReplyRef, OfflineQueuedMessage } from '../../sharedContracts';
+export type { OfflineQueuedMessage };
 import {
   clearOfflineOutboxDb,
   loadOfflineOutboxFromDb,
