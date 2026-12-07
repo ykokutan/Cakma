@@ -184,7 +184,7 @@ $latestJsonPath = Join-Path $downloadsDir 'latest.json'
 $latestMap = @{}
 if (Test-Path $latestJsonPath) {
   try {
-    $parsedLatest = Get-Content $latestJsonPath -Raw | ConvertFrom-Json
+    $parsedLatest = [System.IO.File]::ReadAllText($latestJsonPath, [System.Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
     foreach ($prop in $parsedLatest.PSObject.Properties) {
       $latestMap[$prop.Name] = $prop.Value
     }

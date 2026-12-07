@@ -60,7 +60,7 @@ try {
   $existingAndroid = $null
   if (Test-Path $latestPath) {
     try {
-      $prevLatest = Get-Content $latestPath -Raw | ConvertFrom-Json
+      $prevLatest = [System.IO.File]::ReadAllText($latestPath, [System.Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
       if ($prevLatest.PSObject.Properties['android']) {
         $existingAndroid = $prevLatest.android
       }
@@ -69,7 +69,7 @@ try {
 
   $latestObj = @{
     version = $version
-    notes = "Çakma v$version güncellemesi"
+    notes = "$([char]0x00C7)akma v$version g$([char]0x00FC)ncellemesi"
     pub_date = $pubDate
     platforms = @{
       "windows-x86_64" = @{
