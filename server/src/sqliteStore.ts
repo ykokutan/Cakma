@@ -310,6 +310,7 @@ export class SqliteStore {
     if (!this.isActive()) return;
     const migrations: Array<{ version: number; name: string }> = [
       { version: 1, name: 'v1_unified_kv_stores' },
+      { version: 2, name: 'v2_complete_kv_and_dlq' },
     ];
     try {
       const checkStmt = this.db.prepare('SELECT version FROM schema_migrations WHERE version = ?');

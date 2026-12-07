@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Pause, Play, Radio, Search, Trash2 } from 'lucide-react';
 import type { AuditLog } from '../../types';
 import type { AdminDashboardData, RequestAdminDialogFn } from './adminTypes';
+import { AdminWebhookDlqCard } from './AdminWebhookDlqCard';
 import {
   AuditDateRange,
   downloadTextFile,
@@ -261,6 +262,8 @@ export const AdminLogsTab: React.FC<AdminLogsTabProps> = ({
           </div>
         </div>
       )}
+
+      <AdminWebhookDlqCard />
     </div>
   );
 };

@@ -312,6 +312,29 @@ function safeReadJson<T>(filename: string, defaultValue: T): T {
   return defaultValue;
 }
 
+function readUnifiedJsonDoc<T>(filename: string, defaultValue: T): T {
+  if (sqliteStore.isActive()) {
+    ensureDataDir();
+    const filePath = path.join(DATA_DIR, filename);
+    const fromSql = sqliteStore.importLegacyJsonIfAbsent<T>(filename, filePath);
+    if (fromSql !== null && fromSql !== undefined) {
+      return fromSql;
+    }
+  }
+  return safeReadJson<T>(filename, defaultValue);
+}
+
+function writeUnifiedJsonDoc(filename: string, data: unknown, syncWrite = false): void {
+  if (sqliteStore.isActive()) {
+    sqliteStore.setJsonDocument(filename, data);
+  }
+  if (syncWrite) {
+    safeWriteJson(filename, data);
+  } else {
+    scheduleWriteJson(filename, data);
+  }
+}
+
 // 1. ACCOUNTS (Kullanıcı Hesapları)
 export function loadAccounts(): Map<string, RegisteredAccount> {
   const map = new Map<string, RegisteredAccount>();
@@ -481,7 +504,7 @@ export function saveMessages(messages: Record<string, Message[]>) {
 // 4. LICENSES (Dedicated Lisansları)
 export function loadLicenses(): Map<string, IssuedLicense> {
   const map = new Map<string, IssuedLicense>();
-  const list = safeReadJson<IssuedLicense[]>('licenses.json', []);
+  const list = readUnifiedJsonDoc<IssuedLicense[]>('licenses.json', []);
   list.forEach(lic => {
     if (lic.id) {
       map.set(lic.id, lic);
@@ -492,33 +515,33 @@ export function loadLicenses(): Map<string, IssuedLicense> {
 
 export function saveLicenses(licenses: Map<string, IssuedLicense>) {
   const list = Array.from(licenses.values());
-  safeWriteJson('licenses.json', list);
+  writeUnifiedJsonDoc('licenses.json', list, true);
 }
 
 // 5. STORE SETTINGS (Mağaza Ayarları)
 export function loadStoreSettings(defaultSettings: StoreSettings): StoreSettings {
-  return safeReadJson<StoreSettings>('store.json', defaultSettings);
+  return readUnifiedJsonDoc<StoreSettings>('store.json', defaultSettings);
 }
 
 export function saveStoreSettings(settings: StoreSettings) {
-  safeWriteJson('store.json', settings);
+  writeUnifiedJsonDoc('store.json', settings, true);
 }
 
 // 6. AUDIT LOGS (Denetim Kayıtları)
 export function loadAuditLogs(defaultLogs: AuditLog[]): AuditLog[] {
-  return safeReadJson<AuditLog[]>('audit.json', defaultLogs);
+  return readUnifiedJsonDoc<AuditLog[]>('audit.json', defaultLogs);
 }
 
 export function saveAuditLogs(logs: AuditLog[]) {
   // Keep last 500 logs max
   const trimmed = logs.slice(0, 500);
-  scheduleWriteJson('audit.json', trimmed);
+  writeUnifiedJsonDoc('audit.json', trimmed);
 }
 
 // 7. FRIEND REQUESTS (Arkadaşlık İstekleri)
 export function loadFriendRequests(): Map<string, FriendRequest> {
   const map = new Map<string, FriendRequest>();
-  const list = safeReadJson<FriendRequest[]>('friend_requests.json', []);
+  const list = readUnifiedJsonDoc<FriendRequest[]>('friend_requests.json', []);
   list.forEach(req => {
     if (req.id) {
       map.set(req.id, req);
@@ -529,27 +552,27 @@ export function loadFriendRequests(): Map<string, FriendRequest> {
 
 export function saveFriendRequests(requests: Map<string, FriendRequest>) {
   const list = Array.from(requests.values());
-  scheduleWriteJson('friend_requests.json', list);
+  writeUnifiedJsonDoc('friend_requests.json', list);
 }
 
 // 8. CONNECTION & IP LOGS (Kullanıcı IP ve Bağlantı Kayıtları)
 export function loadConnectionLogs(): UserConnectionRecord[] {
-  return safeReadJson<UserConnectionRecord[]>('connection_logs.json', []);
+  return readUnifiedJsonDoc<UserConnectionRecord[]>('connection_logs.json', []);
 }
 
 export function saveConnectionLogs(logs: UserConnectionRecord[]) {
   // Keep last 300 logs max
   const trimmed = logs.slice(0, 300);
-  scheduleWriteJson('connection_logs.json', trimmed);
+  writeUnifiedJsonDoc('connection_logs.json', trimmed);
 }
 
 // 9. SERVER LEVELS & XP (Kullanıcı XP ve Seviyeleri)
 export function loadServerLevels(): Record<string, Record<string, MemberLevelData>> {
-  return safeReadJson<Record<string, Record<string, MemberLevelData>>>('server_levels.json', {});
+  return readUnifiedJsonDoc<Record<string, Record<string, MemberLevelData>>>('server_levels.json', {});
 }
 
 export function saveServerLevels(levels: Record<string, Record<string, MemberLevelData>>) {
-  scheduleWriteJson('server_levels.json', levels);
+  writeUnifiedJsonDoc('server_levels.json', levels);
 }
 
 // 10. SYSTEM CONFIGURATION (Sistem Yapılandırması)
@@ -658,12 +681,12 @@ export interface SystemConfig {
 export function loadSystemConfig(defaultConfig: SystemConfig): SystemConfig {
   return {
     ...defaultConfig,
-    ...safeReadJson<Partial<SystemConfig>>('system_config.json', {}),
+    ...readUnifiedJsonDoc<Partial<SystemConfig>>('system_config.json', {}),
   };
 }
 
 export function saveSystemConfig(config: SystemConfig) {
-  safeWriteJson('system_config.json', config);
+  writeUnifiedJsonDoc('system_config.json', config, true);
 }
 
 // 11. BANNED IPS (IP Yasaklama Listesi)
@@ -676,11 +699,11 @@ export interface BannedIpRecord {
 }
 
 export function loadBannedIps(): BannedIpRecord[] {
-  return safeReadJson<BannedIpRecord[]>('banned_ips.json', []);
+  return readUnifiedJsonDoc<BannedIpRecord[]>('banned_ips.json', []);
 }
 
 export function saveBannedIps(ips: BannedIpRecord[]) {
-  safeWriteJson('banned_ips.json', ips);
+  writeUnifiedJsonDoc('banned_ips.json', ips, true);
 }
 
 // 12. STORAGE OBSERVABILITY & FULL BACKUP / RESTORE
@@ -952,79 +975,79 @@ export interface PushSubscriptionRecord {
 }
 
 export function loadPushSubscriptions(): PushSubscriptionRecord[] {
-  return safeReadJson<PushSubscriptionRecord[]>('push_subscriptions.json', []);
+  return readUnifiedJsonDoc<PushSubscriptionRecord[]>('push_subscriptions.json', []);
 }
 
 export function savePushSubscriptions(records: PushSubscriptionRecord[]) {
-  scheduleWriteJson('push_subscriptions.json', records);
+  writeUnifiedJsonDoc('push_subscriptions.json', records);
 }
 
 // 15. GROUP DMs & WEBHOOKS
 export function loadGroupDms(): GroupDmRoom[] {
-  return safeReadJson<GroupDmRoom[]>('group-dms.json', []);
+  return readUnifiedJsonDoc<GroupDmRoom[]>('group-dms.json', []);
 }
 
 export function saveGroupDms(rooms: GroupDmRoom[]): void {
-  scheduleWriteJson('group-dms.json', rooms);
+  writeUnifiedJsonDoc('group-dms.json', rooms);
 }
 
 export function loadWebhooks(): ServerWebhook[] {
-  return safeReadJson<ServerWebhook[]>('webhooks.json', []);
+  return readUnifiedJsonDoc<ServerWebhook[]>('webhooks.json', []);
 }
 
 export function saveWebhooks(webhooks: ServerWebhook[]): void {
-  scheduleWriteJson('webhooks.json', webhooks);
+  writeUnifiedJsonDoc('webhooks.json', webhooks);
 }
 
 // 16. v1.0.0 GOVERNANCE, SCHEDULED MESSAGES, BOTS & AUTOMATIONS
 export function loadServerAuditLogs(): Record<string, ServerAuditEntry[]> {
-  return safeReadJson<Record<string, ServerAuditEntry[]>>('server-audit.json', {});
+  return readUnifiedJsonDoc<Record<string, ServerAuditEntry[]>>('server-audit.json', {});
 }
 
 export function saveServerAuditLogs(data: Record<string, ServerAuditEntry[]>): void {
-  scheduleWriteJson('server-audit.json', data);
+  writeUnifiedJsonDoc('server-audit.json', data);
 }
 
 export function loadServerModerationCases(): Record<string, ServerModerationCase[]> {
-  return safeReadJson<Record<string, ServerModerationCase[]>>('server-cases.json', {});
+  return readUnifiedJsonDoc<Record<string, ServerModerationCase[]>>('server-cases.json', {});
 }
 
 export function saveServerModerationCases(data: Record<string, ServerModerationCase[]>): void {
-  scheduleWriteJson('server-cases.json', data);
+  writeUnifiedJsonDoc('server-cases.json', data);
 }
 
 export function loadScheduledMessages(): ScheduledMessage[] {
-  return safeReadJson<ScheduledMessage[]>('scheduled-messages.json', []);
+  return readUnifiedJsonDoc<ScheduledMessage[]>('scheduled-messages.json', []);
 }
 
 export function saveScheduledMessages(items: ScheduledMessage[]): void {
-  scheduleWriteJson('scheduled-messages.json', items);
+  writeUnifiedJsonDoc('scheduled-messages.json', items);
 }
 
 export function loadServerBots(): ServerBot[] {
-  return safeReadJson<ServerBot[]>('server-bots.json', []);
+  return readUnifiedJsonDoc<ServerBot[]>('server-bots.json', []);
 }
 
 export function saveServerBots(bots: ServerBot[]): void {
-  scheduleWriteJson('server-bots.json', bots);
+  writeUnifiedJsonDoc('server-bots.json', bots);
 }
 
 export function loadServerAutomations(): ServerAutomationRule[] {
-  return safeReadJson<ServerAutomationRule[]>('server-automations.json', []);
+  return readUnifiedJsonDoc<ServerAutomationRule[]>('server-automations.json', []);
 }
 
 export function saveServerAutomations(rules: ServerAutomationRule[]): void {
-  scheduleWriteJson('server-automations.json', rules);
+  writeUnifiedJsonDoc('server-automations.json', rules);
 }
 
 // 17. CONTENT & 5651 COMPLIANCE REPORTS
 export function loadContentReports(): ContentReport[] {
-  return safeReadJson<ContentReport[]>('reports.json', []);
+  return readUnifiedJsonDoc<ContentReport[]>('reports.json', []);
 }
 
 export function saveContentReports(reports: ContentReport[]): void {
   const bounded = Array.isArray(reports) ? reports.slice(0, 1000) : [];
-  scheduleWriteJson('reports.json', bounded);
+  writeUnifiedJsonDoc('reports.json', bounded);
   if (sqliteStore.isActive()) {
     sqliteStore.syncContentReports(bounded);
   }
@@ -1038,23 +1061,23 @@ export interface S3UploadRecord {
 }
 
 export function loadS3UploadsIndex(): Record<string, S3UploadRecord> {
-  return safeReadJson<Record<string, S3UploadRecord>>('s3_uploads_index.json', {});
+  return readUnifiedJsonDoc<Record<string, S3UploadRecord>>('s3_uploads_index.json', {});
 }
 
 export function saveS3UploadsIndex(index: Record<string, S3UploadRecord>): void {
-  scheduleWriteJson('s3_uploads_index.json', index);
+  writeUnifiedJsonDoc('s3_uploads_index.json', index);
 }
 
 export function loadChannelBridges(): import('./types.js').ChannelBridge[] {
-  return safeReadJson<import('./types.js').ChannelBridge[]>('channel_bridges.json', []);
+  return readUnifiedJsonDoc<import('./types.js').ChannelBridge[]>('channel_bridges.json', []);
 }
 
 export function saveChannelBridges(bridges: import('./types.js').ChannelBridge[]): void {
-  scheduleWriteJson('channel_bridges.json', bridges);
+  writeUnifiedJsonDoc('channel_bridges.json', bridges);
 }
 
 export function loadTicketsAndForms(): import('./types.js').TicketsAndFormsStore {
-  return safeReadJson<import('./types.js').TicketsAndFormsStore>('tickets_and_forms.json', {
+  return readUnifiedJsonDoc<import('./types.js').TicketsAndFormsStore>('tickets_and_forms.json', {
     tickets: [],
     forms: [],
     submissions: [],
@@ -1062,5 +1085,5 @@ export function loadTicketsAndForms(): import('./types.js').TicketsAndFormsStore
 }
 
 export function saveTicketsAndForms(store: import('./types.js').TicketsAndFormsStore): void {
-  scheduleWriteJson('tickets_and_forms.json', store);
+  writeUnifiedJsonDoc('tickets_and_forms.json', store);
 }

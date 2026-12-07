@@ -19,6 +19,7 @@ import {
   type SystemConfig,
 } from '../storage.js';
 import { TelemetryHistoryStore } from '../utils/telemetryHistory.js';
+import { verifyEncryptedBackup, type EncryptedBackupEnvelope } from '../utils/encryptedBackup.js';
 
 export interface MaintenanceSqliteAdapter {
   isActive: () => boolean;
@@ -575,6 +576,22 @@ export function registerMaintenanceRoutes(app: Express, deps: MaintenanceRoutesD
       return res.status(404).json({ ok: false, error: 'Yedek dosyası bulunamadı veya geçersiz ad.' });
     }
     return res.json({ ok: true, backups: maintenance.listSqliteBackups() });
+  });
+
+  app.post('/api/admin/backups/verify', (req, res) => {
+    if (!isAuthorizedAdmin(req)) {
+      return res.status(401).json({ ok: false, error: 'Yönetici yetkisi gerekli.' });
+    }
+    const envelope = req.body?.envelope as EncryptedBackupEnvelope | undefined;
+    const passphrase = typeof req.body?.passphrase === 'string' ? req.body.passphrase : '';
+    if (!envelope || !passphrase) {
+      return res.status(400).json({ ok: false, error: 'Şifreli yedek zarfı ve parola gereklidir.' });
+    }
+    const check = verifyEncryptedBackup(envelope, passphrase);
+    if (!check.valid) {
+      return res.status(400).json({ ok: false, valid: false, error: check.error });
+    }
+    return res.json({ ok: true, ...check });
   });
 
   app.get('/api/admin/orphan-media', async (req, res) => {

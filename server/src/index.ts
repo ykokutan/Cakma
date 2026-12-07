@@ -62,16 +62,9 @@ import { registerTranslateRoute } from './features/translateRoute.js';
 import { registerSummaryRoutes } from './features/summaryRoutes.js';
 import {
   evaluateUserAchievements,
-  isCosmeticUnlocked,
-  unlockCosmeticWithWallet,
-  VALID_AVATAR_FRAMES,
-  VALID_NAME_GRADIENTS,
 } from './utils/cosmeticsAndBadges.js';
 import {
-  generateBase32Secret,
-  generateOtpAuthUri,
   verifyTotpCode,
-  generateBackupCodes,
 } from './totp.js';
 import {
   getPersistentDir,
@@ -218,6 +211,13 @@ import {
   registerAlertNotifierRoutes,
 } from './features/alertNotifierService.js';
 import {
+  WebhookDlqStore,
+  registerWebhookDlqRoutes,
+} from './features/webhookDlqService.js';
+import { registerProfileAndSessionSocketHandlers } from './features/accountSecuritySocketHandlers.js';
+import { registerVoiceRoomSocketHandlers } from './features/voiceRoomSocketHandlers.js';
+import { DistributedRateLimiter } from './utils/distributedRateLimiter.js';
+import {
   buildIceServersResponse,
   registerRtcTurnRoutes,
 } from './features/rtcTurnService.js';
@@ -297,67 +297,29 @@ export function getClientIp(socket: Socket): string {
   return socket.handshake.address || socket.id;
 }
 
-interface RateLimitEntry {
-  count: number;
-  blockedUntil?: number;
-  lastAttempt?: number;
-}
-
-const loginRateLimits = new Map<string, RateLimitEntry>();
-const registerRateLimits = new Map<string, RateLimitEntry>();
+const loginRateLimiter = new DistributedRateLimiter({ namespace: 'login', kvKey: 'ratelimit_login_v1' });
+const registerRateLimiter = new DistributedRateLimiter({ namespace: 'register', kvKey: 'ratelimit_register_v1' });
 
 export function checkLoginRateLimit(ip: string): { allowed: boolean; retryAfterSeconds?: number } {
-  const now = Date.now();
-  const entry = loginRateLimits.get(ip);
-  if (entry && entry.blockedUntil && entry.blockedUntil > now) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.ceil((entry.blockedUntil - now) / 1000)
-    };
-  }
-  return { allowed: true };
+  return loginRateLimiter.check(ip);
 }
 
 export function recordFailedLogin(ip: string): void {
-  const now = Date.now();
   const maxAttempts = systemConfig?.maxLoginAttempts ? Math.min(Math.max(systemConfig.maxLoginAttempts, 3), 20) : 5;
   const lockoutMins = systemConfig?.loginLockoutMinutes ? Math.min(Math.max(systemConfig.loginLockoutMinutes, 1), 120) : 15;
-  const entry = loginRateLimits.get(ip) || { count: 0 };
-  entry.count++;
-  entry.lastAttempt = now;
-  if (entry.count >= maxAttempts) {
-    entry.blockedUntil = now + lockoutMins * 60 * 1000;
-    entry.count = 0;
-  }
-  loginRateLimits.set(ip, entry);
+  loginRateLimiter.recordFailure(ip, maxAttempts, lockoutMins * 60 * 1000);
 }
 
 export function clearLoginRateLimit(ip: string): void {
-  loginRateLimits.delete(ip);
+  loginRateLimiter.clear(ip);
 }
 
 export function checkRegisterRateLimit(ip: string): { allowed: boolean; retryAfterSeconds?: number } {
-  const now = Date.now();
-  const entry = registerRateLimits.get(ip);
-  if (entry && entry.blockedUntil && entry.blockedUntil > now) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.ceil((entry.blockedUntil - now) / 1000)
-    };
-  }
-  return { allowed: true };
+  return registerRateLimiter.check(ip);
 }
 
 export function recordRegisterAttempt(ip: string): void {
-  const now = Date.now();
-  const entry = registerRateLimits.get(ip) || { count: 0 };
-  entry.count++;
-  entry.lastAttempt = now;
-  if (entry.count >= 3) {
-    entry.blockedUntil = now + 10 * 60 * 1000; // 10 minutes block
-    entry.count = 0;
-  }
-  registerRateLimits.set(ip, entry);
+  registerRateLimiter.recordFailure(ip, 3, 10 * 60 * 1000);
 }
 
 const ALLOWED_ORIGINS = [
@@ -428,18 +390,8 @@ setInterval(() => {
   for (const [ip, entry] of apiRateLimits.entries()) {
     if (now >= entry.resetAt) apiRateLimits.delete(ip);
   }
-  for (const [ip, entry] of loginRateLimits.entries()) {
-    const blockedActive = Boolean(entry.blockedUntil && entry.blockedUntil > now);
-    if (!blockedActive && (!entry.lastAttempt || now - entry.lastAttempt > 30 * 60_000)) {
-      loginRateLimits.delete(ip);
-    }
-  }
-  for (const [ip, entry] of registerRateLimits.entries()) {
-    const blockedActive = Boolean(entry.blockedUntil && entry.blockedUntil > now);
-    if (!blockedActive && (!entry.lastAttempt || now - entry.lastAttempt > 30 * 60_000)) {
-      registerRateLimits.delete(ip);
-    }
-  }
+  loginRateLimiter.pruneExpired(now);
+  registerRateLimiter.pruneExpired(now);
 }, 5 * 60_000).unref();
 
 app.use(express.json({ limit: '2mb' }));
@@ -2062,9 +2014,16 @@ registerStepUpAuthRoutes(app, {
   getAccount: (usernameLower) => registeredAccounts.get(usernameLower),
   addAuditLog,
 });
+const webhookDlqStore = new WebhookDlqStore();
+alertNotifier.attachDlqStore(webhookDlqStore);
 registerAlertNotifierRoutes(app, {
   notifier: alertNotifier,
   getSystemConfig: () => systemConfig,
+  requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
+  addAuditLog,
+});
+registerWebhookDlqRoutes(app, {
+  store: webhookDlqStore,
   requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
   addAuditLog,
 });
@@ -2641,16 +2600,8 @@ setInterval(() => {
   for (const [ip, entry] of apiRateLimits.entries()) {
     if (now >= entry.resetAt) apiRateLimits.delete(ip);
   }
-  for (const [ip, entry] of loginRateLimits.entries()) {
-    if ((entry.blockedUntil && now >= entry.blockedUntil) || (!entry.blockedUntil && entry.lastAttempt && now - entry.lastAttempt > 30 * 60_000)) {
-      loginRateLimits.delete(ip);
-    }
-  }
-  for (const [ip, entry] of registerRateLimits.entries()) {
-    if ((entry.blockedUntil && now >= entry.blockedUntil) || (!entry.blockedUntil && entry.lastAttempt && now - entry.lastAttempt > 30 * 60_000)) {
-      registerRateLimits.delete(ip);
-    }
-  }
+  loginRateLimiter.pruneExpired(now);
+  registerRateLimiter.pruneExpired(now);
   for (const [k, ts] of soundboardCooldowns.entries()) {
     if (now - ts > 5 * 60_000) soundboardCooldowns.delete(k);
   }
@@ -3183,186 +3134,34 @@ io.on('connection', (socket: Socket) => {
     return user;
   };
 
-  // Change Password (Self-Service)
-  socket.on('change_password', async ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-    const acc = registeredAccounts.get(user.username.toLowerCase());
-    if (!acc) return socket.emit('change_password_response', { success: false, error: 'Hesap bulunamadı.' });
-
-    if (!(await verifyPasswordAsync(currentPassword, acc.password))) {
-      return socket.emit('change_password_response', { success: false, error: 'Mevcut şifreniz hatalı.' });
-    }
-    const passCheck = validatePasswordAgainstPolicy(newPassword, acc.username, Boolean(systemConfig.requireStrongPasswords));
-    if (!passCheck.ok) {
-      return socket.emit('change_password_response', { success: false, error: passCheck.error });
-    }
-
-    acc.password = await hashPasswordAsync(newPassword);
-    acc.minTokenIssuedAt = Date.now();
-    saveAccounts(registeredAccounts);
-    addAuditLog('SIFRE_DEGISTIRILDI', `${user.username} kendi şifresini güncelledi (eski oturumlar geçersiz kılındı).`, 'auth');
-    socket.emit('change_password_response', { success: true, message: 'Şifreniz başarıyla güncelledi ve diğer oturumlar sonlandırıldı.' });
+  registerProfileAndSessionSocketHandlers(socket, {
+    io,
+    activeUsers,
+    registeredAccounts,
+    activeSessions,
+    systemConfig,
+    socketEventLimiter,
+    verifyPasswordAsync,
+    hashPasswordAsync,
+    saveAccounts,
+    addAuditLog,
+    emitUserUpdated,
+    emitToUserSockets,
+    sanitizeText,
+    isSafeImageMedia,
+    isSafeEmojiOrShortIcon,
   });
 
-  // 2FA Setup Init
-  socket.on('2fa_setup_init', () => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-    const acc = registeredAccounts.get(user.username.toLowerCase());
-    if (!acc) return;
-    if (acc.twoFactorEnabled) {
-      return socket.emit('2fa_status_response', { success: false, error: '2FA zaten aktif.' });
-    }
-    const secret = generateBase32Secret(20);
-    acc.pendingTwoFactorSecret = secret;
-    saveAccounts(registeredAccounts);
-    const otpauthUri = generateOtpAuthUri(acc.username, secret, 'Çakma');
-    socket.emit('2fa_setup_data', { secret, otpauthUri });
-  });
-
-  // 2FA Setup Verify & Enable
-  socket.on('2fa_setup_verify', async ({ code }: { code: string }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-    const acc = registeredAccounts.get(user.username.toLowerCase());
-    if (!acc || !acc.pendingTwoFactorSecret) {
-      return socket.emit('2fa_status_response', { success: false, error: 'Önce 2FA kurulumunu başlatın.' });
-    }
-    if (!verifyTotpCode(acc.pendingTwoFactorSecret, code)) {
-      return socket.emit('2fa_status_response', { success: false, error: 'Doğrulama kodu geçersiz. Saatinizin senkronize olduğundan emin olun.' });
-    }
-
-    const backupCodes = generateBackupCodes(6);
-    acc.twoFactorSecret = acc.pendingTwoFactorSecret;
-    delete acc.pendingTwoFactorSecret;
-    acc.twoFactorEnabled = true;
-    acc.twoFactorBackupCodes = await Promise.all(backupCodes.map((c) => hashPasswordAsync(c)));
-    acc.minTokenIssuedAt = Date.now();
-    saveAccounts(registeredAccounts);
-
-    user.twoFactorEnabled = true;
-    socket.emit('user_updated', user);
-    addAuditLog('2FA_AKTIF_EDILDI', `${user.username} hesabında 2FA (TOTP) korumasını aktif etti.`, 'auth');
-    socket.emit('2fa_status_response', {
-      success: true,
-      enabled: true,
-      backupCodes,
-      message: 'İki faktörlü doğrulama (2FA) başarıyla etkinleştirildi!'
-    });
-  });
-
-  // 2FA Disable
-  socket.on('2fa_disable', async ({ password, code }: { password: string; code: string }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-    const acc = registeredAccounts.get(user.username.toLowerCase());
-    if (!acc || !acc.twoFactorEnabled || !acc.twoFactorSecret) {
-      return socket.emit('2fa_status_response', { success: false, error: '2FA zaten devre dışı.' });
-    }
-    if (!(await verifyPasswordAsync(password || '', acc.password))) {
-      return socket.emit('2fa_status_response', { success: false, error: 'Mevcut şifreniz hatalı.' });
-    }
-    const cleanCode = (code || '').trim().toUpperCase();
-    const isTotpValid = verifyTotpCode(acc.twoFactorSecret, cleanCode);
-    let isBackupValid = false;
-    if (!isTotpValid && Array.isArray(acc.twoFactorBackupCodes)) {
-      for (const h of acc.twoFactorBackupCodes) {
-        if (await verifyPasswordAsync(cleanCode, h)) {
-          isBackupValid = true;
-          break;
-        }
-      }
-    }
-    if (!isTotpValid && !isBackupValid) {
-      return socket.emit('2fa_status_response', { success: false, error: '2FA doğrulama kodu geçersiz.' });
-    }
-
-    acc.twoFactorEnabled = false;
-    delete acc.twoFactorSecret;
-    delete acc.pendingTwoFactorSecret;
-    delete acc.twoFactorBackupCodes;
-    acc.minTokenIssuedAt = Date.now();
-    saveAccounts(registeredAccounts);
-
-    user.twoFactorEnabled = false;
-    socket.emit('user_updated', user);
-    addAuditLog('2FA_DEVRE_DISI', `${user.username} hesabında 2FA korumasını devre dışı bıraktı.`, 'auth');
-    socket.emit('2fa_status_response', {
-      success: true,
-      enabled: false,
-      message: 'İki faktörlü doğrulama devre dışı bırakıldı.'
-    });
-  });
-
-  // E2EE Public Key Publish (ECDH P-256 JWK string)
-  socket.on('e2ee_publish_key', ({ publicKey }: { publicKey: string }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user || typeof publicKey !== 'string' || publicKey.length > 600) return;
-    user.e2eePublicKey = publicKey;
-    const acc = registeredAccounts.get(user.username.toLowerCase());
-    if (acc) {
-      acc.e2eePublicKey = publicKey;
-      saveAccounts(registeredAccounts);
-    }
-    emitUserUpdated(user);
-  });
-
-  // Active Sessions List & Revoke Other Sessions
-  socket.on('get_active_sessions', () => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-    const list = Array.from(activeSessions.values())
-      .filter((s) => s.username.toLowerCase() === user.username.toLowerCase())
-      .map((s) => ({ ...s, isCurrent: s.socketId === socket.id }));
-    socket.emit('active_sessions_list', list);
-  });
-
-  socket.on('revoke_other_sessions', () => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-    const acc = registeredAccounts.get(user.username.toLowerCase());
-    if (acc) {
-      acc.minTokenIssuedAt = Date.now();
-      saveAccounts(registeredAccounts);
-    }
-    let revokedCount = 0;
-    for (const [sid, sess] of activeSessions.entries()) {
-      if (sess.username.toLowerCase() === user.username.toLowerCase() && sid !== socket.id) {
-        const targetSock = io.sockets.sockets.get(sid);
-        if (targetSock) {
-          targetSock.emit('auth_response', {
-            success: false,
-            tokenExpired: true,
-            error: 'Oturumunuz başka bir cihazdan sonlandırıldı.'
-          });
-          targetSock.emit('logged_out');
-          targetSock.disconnect(true);
-        }
-        activeSessions.delete(sid);
-        activeUsers.delete(sid);
-        revokedCount++;
-      }
-    }
-    addAuditLog('OTURUMLAR_SONLANDIRILDI', `${user.username} diğer ${revokedCount} oturumu sonlandırdı.`, 'auth');
-    const remaining = Array.from(activeSessions.values())
-      .filter((s) => s.username.toLowerCase() === user.username.toLowerCase())
-      .map((s) => ({ ...s, isCurrent: s.socketId === socket.id }));
-    socket.emit('active_sessions_list', remaining);
-    socket.emit('revoke_sessions_result', { success: true, revokedCount });
-  });
-
-  // Raise Hand / Stage Mode Toggle
-  socket.on('toggle_raise_hand', () => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-    user.isHandRaised = !user.isHandRaised;
-    emitUserUpdated(user);
-  });
-
-  // Voice Activity Ping (for AFK auto-move)
-  socket.on('voice_activity', () => {
-    userVoiceActivity.set(socket.id, Date.now());
+  registerVoiceRoomSocketHandlers(socket, {
+    io,
+    activeUsers,
+    activeDirectCallPairs,
+    soundboardCooldowns,
+    userVoiceActivity,
+    voiceThumbnails: voiceStreamMetadataStore.thumbnails,
+    redisBus,
+    emitUserUpdated,
+    addAuditLog,
   });
 
   // Custom Server Emojis
@@ -3422,291 +3221,6 @@ io.on('connection', (socket: Socket) => {
     saveAccounts(registeredAccounts);
     user.blockedUsers = [...acc.blockedUsers];
     socket.emit('user_updated', user);
-  });
-
-  // Soundboard in Voice Channel (Scoped to active room & 2s anti-spam cooldown)
-  socket.on('voice_soundboard_play', ({ channelId, soundId }: { channelId: string; soundId: string }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user || user.currentVoiceChannelId !== channelId) return;
-
-    const now = Date.now();
-    const lastPlayed = soundboardCooldowns.get(user.id) || 0;
-    if (now - lastPlayed < 2000) {
-      return;
-    }
-    soundboardCooldowns.set(user.id, now);
-
-    io.to(channelId).emit('voice_soundboard_played', {
-      userId: user.id,
-      username: user.username,
-      avatar: user.avatar,
-      soundId,
-      channelId
-    });
-  });
-
-  socket.on('voice_room_reaction', ({ channelId, emoji }: { channelId: string; emoji: string }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user || !channelId || user.currentVoiceChannelId !== channelId) return;
-    const allowed = ['🔥', '👏', '😂', '❤️', '🎉', '👀'];
-    const cleanEmoji = String(emoji || '').trim();
-    if (!allowed.includes(cleanEmoji)) return;
-    const now = Date.now();
-    const lastReacted = soundboardCooldowns.get(`rx:${user.id}`) || 0;
-    if (now - lastReacted < 750) return;
-    soundboardCooldowns.set(`rx:${user.id}`, now);
-
-    const payload = {
-      id: `vr-${now}-${Math.random().toString(36).slice(2, 6)}`,
-      channelId,
-      userId: user.id,
-      username: user.username,
-      emoji: cleanEmoji,
-      ts: now,
-    };
-    io.to(channelId).emit('voice_room_reaction_burst', payload);
-    if (redisBus?.isConnected()) {
-      void redisBus.publish('cluster:voice_reaction', payload);
-    }
-  });
-
-  // Synchronized Radio & YouTube Music Bot in Voice Channel (Scoped to active room)
-  socket.on('voice_radio_state', (payload: any) => {
-    const user = activeUsers.get(socket.id);
-    if (!user || !payload?.channelId || user.currentVoiceChannelId !== payload.channelId) return;
-    io.to(payload.channelId).emit('voice_radio_synced', {
-      ...payload,
-      initiatedBy: user.username
-    });
-  });
-
-  // User Game / Activity Status Update
-  socket.on('user_update_activity', ({ activity }: { activity: UserActivity | null }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-    user.activity = activity || undefined;
-
-    const acc = registeredAccounts.get(user.username.toLowerCase());
-    if (acc) {
-      acc.activity = activity || undefined;
-      saveAccounts(registeredAccounts);
-    }
-
-    emitUserUpdated(user);
-  });
-
-  socket.on('user_sync_server_folders', (rawPayload: unknown) => {
-    const user = activeUsers.get(socket.id);
-    if (!user || !rawPayload || typeof rawPayload !== 'object') return;
-    if (!socketEventLimiter.allow(socket.id, 'user_sync_server_folders', 20, 30_000)) return;
-    const rawFolders = (rawPayload as { folders?: unknown }).folders;
-    if (!Array.isArray(rawFolders)) return;
-    const sanitized = rawFolders
-      .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === 'object'))
-      .slice(0, 25)
-      .map((f, idx) => ({
-        id: String(f.id || `fld-${idx}`).slice(0, 48),
-        name: sanitizeText(String(f.name || 'Klasör')).trim().slice(0, 32) || 'Klasör',
-        color: /^#[0-9a-fA-F]{6}$/.test(String(f.color || '')) ? String(f.color) : '#3b82f6',
-        serverIds: Array.isArray(f.serverIds)
-          ? Array.from(new Set(f.serverIds.map((id) => String(id).slice(0, 80)).filter(Boolean))).slice(0, 50)
-          : [],
-        collapsed: Boolean(f.collapsed),
-      }))
-      .filter((f) => f.serverIds.length > 0);
-
-    user.serverFolders = sanitized;
-    const acc = registeredAccounts.get(user.username.toLowerCase());
-    if (acc) {
-      acc.serverFolders = sanitized;
-      saveAccounts(registeredAccounts);
-    }
-    emitToUserSockets(user.username, 'user_server_folders_synced', { folders: sanitized });
-  });
-
-  // Profile Update (Status message, bio, bannerColor, bannerImage, bannerPosition, avatarFrame, pinnedBadgeId, socialLinks, avatar, status - with XSS sanitization & size limits)
-  socket.on('update_profile', (rawPayload: unknown) => {
-    const user = activeUsers.get(socket.id);
-    if (!user || !rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) return;
-    if (!socketEventLimiter.allow(socket.id, 'update_profile', 12, 10_000)) return;
-    const {
-      statusMessage,
-      bio,
-      bannerColor,
-      bannerImage,
-      bannerPosition,
-      avatarFrame,
-      nameGradient,
-      pinnedBadgeId,
-      socialLinks,
-      avatar,
-      status,
-      readReceiptsEnabled,
-    } = rawPayload as {
-      statusMessage?: string;
-      bio?: string;
-      bannerColor?: string;
-      bannerImage?: string;
-      bannerPosition?: 'top' | 'center' | 'bottom';
-      avatarFrame?: string;
-      nameGradient?: string;
-      pinnedBadgeId?: string;
-      socialLinks?: { steam?: string; github?: string; website?: string };
-      avatar?: string;
-      status?: 'online' | 'idle' | 'dnd' | 'offline';
-      readReceiptsEnabled?: boolean;
-    };
-
-    const acc = registeredAccounts.get(user.username.toLowerCase());
-
-    if (statusMessage !== undefined) {
-      const cleanStatus = sanitizeText(statusMessage).trim().slice(0, 150);
-      user.statusMessage = cleanStatus;
-      if (acc) acc.statusMessage = cleanStatus;
-    }
-    if (bio !== undefined) {
-      const cleanBio = sanitizeText(bio).trim().slice(0, 500);
-      user.bio = cleanBio;
-      if (acc) acc.bio = cleanBio;
-    }
-    if (bannerColor !== undefined && typeof bannerColor === 'string' && bannerColor.length <= 120) {
-      user.bannerColor = bannerColor;
-      if (acc) acc.bannerColor = bannerColor;
-    }
-    if (bannerImage !== undefined && typeof bannerImage === 'string') {
-      if (bannerImage === '' || isSafeImageMedia(bannerImage)) {
-        user.bannerImage = bannerImage;
-        if (acc) acc.bannerImage = bannerImage;
-      }
-    }
-    if (bannerPosition !== undefined && ['top', 'center', 'bottom'].includes(bannerPosition)) {
-      user.bannerPosition = bannerPosition;
-      if (acc) acc.bannerPosition = bannerPosition;
-    }
-    if (avatarFrame !== undefined && VALID_AVATAR_FRAMES.has(avatarFrame)) {
-      const userLvl = user.level || 1;
-      if (isCosmeticUnlocked(`frame:${avatarFrame}`, userLvl, acc?.unlockedCosmetics)) {
-        user.avatarFrame = avatarFrame as User['avatarFrame'];
-        if (acc) acc.avatarFrame = user.avatarFrame;
-      }
-    }
-    if (nameGradient !== undefined && VALID_NAME_GRADIENTS.has(nameGradient)) {
-      const userLvl = user.level || 1;
-      if (isCosmeticUnlocked(`grad:${nameGradient}`, userLvl, acc?.unlockedCosmetics)) {
-        user.nameGradient = nameGradient as User['nameGradient'];
-        if (acc) acc.nameGradient = user.nameGradient;
-      }
-    }
-    if (pinnedBadgeId !== undefined && typeof pinnedBadgeId === 'string') {
-      const cleanPinned = sanitizeText(pinnedBadgeId).trim().slice(0, 64);
-      user.pinnedBadgeId = cleanPinned;
-      if (acc) acc.pinnedBadgeId = cleanPinned;
-    }
-    if (socialLinks !== undefined && socialLinks && typeof socialLinks === 'object') {
-      const cleanLink = (val?: string) => {
-        if (typeof val !== 'string') return undefined;
-        const trimmed = val.trim().slice(0, 200);
-        if (!trimmed) return undefined;
-        if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
-        return sanitizeText(trimmed).slice(0, 80);
-      };
-      const sanitizedLinks = {
-        steam: cleanLink(socialLinks.steam),
-        github: cleanLink(socialLinks.github),
-        website: cleanLink(socialLinks.website),
-      };
-      user.socialLinks = sanitizedLinks;
-      if (acc) acc.socialLinks = sanitizedLinks;
-    }
-    if (avatar !== undefined && typeof avatar === 'string') {
-      const trimmedAvatar = avatar.trim();
-      if (isSafeImageMedia(trimmedAvatar) || isSafeEmojiOrShortIcon(trimmedAvatar)) {
-        user.avatar = trimmedAvatar;
-        if (acc) acc.avatar = trimmedAvatar;
-      }
-    }
-    if (status !== undefined && ['online', 'idle', 'dnd', 'offline'].includes(status)) {
-      user.status = status;
-    }
-    if (typeof readReceiptsEnabled === 'boolean') {
-      user.readReceiptsEnabled = readReceiptsEnabled;
-      if (acc) acc.readReceiptsEnabled = readReceiptsEnabled;
-    }
-
-    if (acc) {
-      saveAccounts(registeredAccounts);
-    }
-
-    emitUserUpdated(user);
-    socket.emit('profile_updated', user);
-    addAuditLog('PROFIL_GUNCELLE', `${user.username} profil bilgilerini güncelledi.`, 'info');
-  });
-
-  socket.on('unlock_cosmetic', ({ cosmeticId }: { cosmeticId: string }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user || !cosmeticId) return;
-    const acc = registeredAccounts.get(user.username.toLowerCase());
-    if (!acc) return;
-    const res = unlockCosmeticWithWallet(acc, String(cosmeticId), user.level || 1);
-    if (!res.ok) {
-      socket.emit('server_action_error', { message: res.error });
-      return;
-    }
-    user.walletBalance = res.newBalance;
-    user.unlockedCosmetics = res.unlockedCosmetics;
-    saveAccounts(registeredAccounts);
-    emitUserUpdated(user);
-    socket.emit('profile_updated', user);
-    socket.emit('admin_action_success', 'Yeni profil kozmetiği açıldı!');
-  });
-
-  // Wallet Balance Transfer between registered users
-  socket.on('transfer_wallet_balance', ({ targetUsername, amount }: { targetUsername: string; amount: number }) => {
-    const sender = activeUsers.get(socket.id);
-    if (!sender) return;
-    const senderAcc = registeredAccounts.get(sender.username.toLowerCase());
-    const cleanTarget = typeof targetUsername === 'string' ? targetUsername.trim().toLowerCase() : '';
-    const receiverAcc = cleanTarget ? registeredAccounts.get(cleanTarget) : undefined;
-    const transferAmount = Math.floor(Number(amount));
-
-    if (!senderAcc || !receiverAcc) {
-      socket.emit('wallet_transfer_result', { success: false, error: 'Kullanıcı hesabı bulunamadı.' });
-      return;
-    }
-    if (senderAcc.username.toLowerCase() === receiverAcc.username.toLowerCase()) {
-      socket.emit('wallet_transfer_result', { success: false, error: 'Kendinize bakiye gönderemezsiniz.' });
-      return;
-    }
-    if (!Number.isFinite(transferAmount) || transferAmount < 1 || transferAmount > 100000) {
-      socket.emit('wallet_transfer_result', { success: false, error: 'Geçerli bir tutar girin (1 - 100.000 ₺).' });
-      return;
-    }
-    if ((senderAcc.walletBalance ?? 0) < transferAmount) {
-      socket.emit('wallet_transfer_result', { success: false, error: 'Yetersiz cüzdan bakiyesi.' });
-      return;
-    }
-
-    senderAcc.walletBalance = (senderAcc.walletBalance ?? 0) - transferAmount;
-    receiverAcc.walletBalance = (receiverAcc.walletBalance ?? 0) + transferAmount;
-    saveAccounts(registeredAccounts);
-
-    for (const u of activeUsers.values()) {
-      if (u.username.toLowerCase() === senderAcc.username.toLowerCase()) {
-        u.walletBalance = senderAcc.walletBalance;
-        emitUserUpdated(u);
-      } else if (u.username.toLowerCase() === receiverAcc.username.toLowerCase()) {
-        u.walletBalance = receiverAcc.walletBalance;
-        emitUserUpdated(u);
-      }
-    }
-
-    socket.emit('profile_updated', { ...sender, walletBalance: senderAcc.walletBalance });
-    socket.emit('wallet_transfer_result', {
-      success: true,
-      message: `${receiverAcc.username} kullanıcısına ${transferAmount} ₺ gönderildi.`,
-      newBalance: senderAcc.walletBalance,
-    });
-    addAuditLog('BAKIYE_TRANSFER', `${senderAcc.username} -> ${receiverAcc.username}: ${transferAmount} ₺`, 'info');
   });
 
   registerRemoteAssistSocketHandlers(socket, {
@@ -4055,40 +3569,6 @@ io.on('connection', (socket: Socket) => {
     }
   );
 
-  // Priority Speaker relay (scoped to voice channel)
-  socket.on('priority_speaker_toggle', ({ active }: { active: boolean }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user || !user.currentVoiceChannelId) return;
-    io.to(user.currentVoiceChannelId).emit('priority_speaker_active', { userId: socket.id, username: user.username, active });
-  });
-
-  // Webcam state update relay (scoped to voice channel or active direct call)
-  socket.on('webcam_state_update', ({ active }: { active: boolean }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-    if (user.currentVoiceChannelId) {
-      io.to(user.currentVoiceChannelId).emit('user_webcam_update', { userId: socket.id, active });
-      return;
-    }
-    socket.emit('user_webcam_update', { userId: socket.id, active });
-    const pairedId = activeDirectCallPairs.get(socket.id);
-    if (pairedId) {
-      io.to(pairedId).emit('user_webcam_update', { userId: socket.id, active });
-    }
-  });
-
-  // Whiteboard Canvas Relay (Scoped to user's active voice channel)
-  socket.on('whiteboard_draw', (data: any) => {
-    const user = activeUsers.get(socket.id);
-    if (!user || !user.currentVoiceChannelId) return;
-    socket.to(user.currentVoiceChannelId).emit('whiteboard_draw', data);
-  });
-  socket.on('whiteboard_clear', () => {
-    const user = activeUsers.get(socket.id);
-    if (!user || !user.currentVoiceChannelId) return;
-    socket.to(user.currentVoiceChannelId).emit('whiteboard_clear');
-  });
-
   // 1 & 2. Watch Together & Mini Games (extracted module)
   registerWatchTogetherAndGamesHandlers(socket, {
     io,
@@ -4132,17 +3612,6 @@ io.on('connection', (socket: Socket) => {
     emitToChannelAudience,
     canUserAccessChannel: (u, chId) =>
       canUserAccessChannel(u, chId, servers, undefined, messages[chId], groupDms),
-  });
-
-  // 3. TeamSpeak Whisper (Fısıltı) Relay
-  socket.on('whisper_send', ({ targetUserId, active }: { targetUserId: string; active: boolean }) => {
-    const sender = activeUsers.get(socket.id);
-    if (!sender) return;
-    io.to(targetUserId).emit('whisper_receive', {
-      senderId: socket.id,
-      senderUsername: sender.username,
-      active
-    });
   });
 
   // 4. Server Leaderboard Request
@@ -4212,153 +3681,6 @@ io.on('connection', (socket: Socket) => {
     };
 
     socket.emit('server_analytics_data', { serverId, data: analyticsData });
-  });
-
-  // WebRTC Signaling Relay (Secured with Room & Call Isolation)
-  socket.on('webrtc_signal', ({ targetUserId, signal, type }: { targetUserId: string; signal: any; type: 'offer' | 'answer' | 'candidate' }) => {
-    const sender = activeUsers.get(socket.id);
-    const target = activeUsers.get(targetUserId);
-    if (!sender || !target) return;
-
-    // Security Check: Sender and Target must be in the exact same voice room OR in an accepted direct call
-    const inSameVoiceRoom = Boolean(sender.currentVoiceChannelId && sender.currentVoiceChannelId === target.currentVoiceChannelId);
-    const inDirectCall = activeDirectCallPairs.get(socket.id) === targetUserId;
-
-    if (!inSameVoiceRoom && !inDirectCall) {
-      // Reject unauthorized signaling packet - strictly protects room privacy against eavesdropping
-      return;
-    }
-
-    io.to(targetUserId).emit('webrtc_signal', {
-      senderUserId: socket.id,
-      signal,
-      type
-    });
-  });
-
-  // Speaking indicator
-  socket.on('user_speaking', ({ isSpeaking }: { isSpeaking: boolean }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-
-    user.isSpeaking = isSpeaking;
-    if (isSpeaking && user.currentVoiceChannelId) {
-      userVoiceActivity.set(socket.id, Date.now());
-    }
-    if (user.currentVoiceChannelId) {
-      io.to(user.currentVoiceChannelId).emit('user_speaking_change', {
-        userId: socket.id,
-        isSpeaking
-      });
-    }
-    const directPartnerSocketId = activeDirectCallPairs.get(socket.id);
-    if (directPartnerSocketId) {
-      io.to(directPartnerSocketId).emit('user_speaking_change', {
-        userId: socket.id,
-        isSpeaking
-      });
-    }
-  });
-
-  // Live Captions Relay across Voice Channel Participants
-  socket.on(
-    'voice_caption_emit',
-    (payload: {
-      channelId?: string;
-      id?: string;
-      source?: string;
-      sourceLabel?: string;
-      text?: string;
-      translatedText?: string;
-      sourceLang?: string;
-      targetLang?: string | null;
-      time?: string;
-    }) => {
-      const user = activeUsers.get(socket.id);
-      if (!user || !user.currentVoiceChannelId) return;
-      const channelId = String(payload?.channelId || '').trim();
-      if (!channelId || user.currentVoiceChannelId !== channelId) return;
-
-      const text = String(payload?.text || '').trim().slice(0, 400);
-      if (!text) return;
-
-      const translatedText =
-        typeof payload?.translatedText === 'string' && payload.translatedText.trim()
-          ? payload.translatedText.trim().slice(0, 500)
-          : undefined;
-      const source = payload?.source === 'stream' ? 'stream' : 'user';
-      const sourceLabel =
-        source === 'stream' && typeof payload?.sourceLabel === 'string'
-          ? payload.sourceLabel.trim().slice(0, 64)
-          : undefined;
-
-      socket.to(channelId).emit('voice_caption_received', {
-        id: String(payload?.id || `cap-${Date.now()}`).slice(0, 64),
-        channelId,
-        author: user.username,
-        source,
-        sourceLabel,
-        text,
-        translatedText,
-        sourceLang: String(payload?.sourceLang || 'tr').slice(0, 8),
-        targetLang: payload?.targetLang ? String(payload.targetLang).slice(0, 8) : null,
-        time:
-          typeof payload?.time === 'string' && payload.time.trim()
-            ? payload.time.trim().slice(0, 16)
-            : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      });
-    }
-  );
-
-  // Screen Share Status
-  socket.on('screen_share_status', ({ isSharing, settings }: { isSharing: boolean; settings?: any }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user) return;
-
-    user.isScreenSharing = isSharing;
-    if (!isSharing) {
-      voiceStreamMetadataStore.thumbnails.delete(socket.id);
-    }
-    if (user.currentVoiceChannelId) {
-      io.to(user.currentVoiceChannelId).emit('screen_share_change', {
-        userId: socket.id,
-        isSharing,
-        settings: isSharing ? settings : undefined
-      });
-    }
-
-    addAuditLog(
-      isSharing ? 'EKRAN_YAYINI_BASLADI' : 'EKRAN_YAYINI_DURDU',
-      `${user.username} ekran yayinini ${isSharing ? 'baslatti' : 'durdurdu'}.`,
-      'voice'
-    );
-  });
-
-  // Viewer -> Presenter per-peer stream quality request
-  socket.on('screen_share_quality_request', ({ targetUserId, quality }: { targetUserId: string; quality: string }) => {
-    if (!targetUserId || !['auto', '360', '480', '720', '1080', 'source'].includes(quality)) return;
-    const senderUser = activeUsers.get(socket.id);
-    const targetUser = activeUsers.get(targetUserId);
-    if (!senderUser || !targetUser) return;
-    io.to(targetUserId).emit('screen_share_quality_request', {
-      fromUserId: socket.id,
-      quality,
-    });
-  });
-
-  // Ephemeral Laser Pointer / Annotation over active screen share
-  socket.on('screen_share_laser', ({ channelId, presenterId, x, y, color }: { channelId: string; presenterId: string; x: number; y: number; color?: string }) => {
-    const user = activeUsers.get(socket.id);
-    if (!user || !channelId || !presenterId) return;
-    if (typeof x !== 'number' || typeof y !== 'number' || x < 0 || x > 1 || y < 0 || y > 1) return;
-    io.to(channelId).emit('screen_share_laser', {
-      id: `${socket.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      fromUsername: user.username,
-      presenterId,
-      x,
-      y,
-      color: color || '#f43f5e',
-    });
   });
 
   // User State Update (Mute, Deafen, Online Status - Username change is prohibited here to prevent spoofing)
@@ -4841,6 +4163,9 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
       bookmarksStore.attachKvBackend(kvBackend);
       missedCallsStore.attachKvBackend(kvBackend);
       giveawayStore.attachKvBackend(kvBackend);
+      webhookDlqStore.attachKvBackend(kvBackend);
+      loginRateLimiter.attachKvBackend(kvBackend);
+      registerRateLimiter.attachKvBackend(kvBackend);
     }
     sqliteStore.syncServersRelational(servers);
     if (process.env.NODE_ENV !== 'test') {

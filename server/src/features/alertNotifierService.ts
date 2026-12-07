@@ -2,7 +2,7 @@ import type { Express, RequestHandler, Response } from 'express';
 import type { WatchdogAlert } from './healthWatchdog.js';
 import type { SystemConfig } from '../storage.js';
 import type { AdminPermission } from '../utils/adminPermissions.js';
-import { validateExternalWebhookUrl } from '../utils/adminAuth.js';
+import { dispatchWebhookWithRetry, type WebhookDlqStore } from './webhookDlqService.js';
 
 export const ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 
@@ -16,11 +16,22 @@ export class AlertNotifierService {
   private readonly fetchImpl: typeof fetch;
   private readonly cooldownMs: number;
   private readonly skipDnsCheck: boolean;
+  private dlqStore?: WebhookDlqStore;
 
-  constructor(opts?: { fetchImpl?: typeof fetch; cooldownMs?: number; skipDnsCheck?: boolean }) {
+  constructor(opts?: {
+    fetchImpl?: typeof fetch;
+    cooldownMs?: number;
+    skipDnsCheck?: boolean;
+    dlqStore?: WebhookDlqStore;
+  }) {
     this.fetchImpl = opts?.fetchImpl || fetch;
     this.cooldownMs = opts?.cooldownMs ?? ALERT_COOLDOWN_MS;
     this.skipDnsCheck = Boolean(opts?.skipDnsCheck);
+    this.dlqStore = opts?.dlqStore;
+  }
+
+  attachDlqStore(dlqStore: WebhookDlqStore): void {
+    this.dlqStore = dlqStore;
   }
 
   async notify(
@@ -45,24 +56,22 @@ export class AlertNotifierService {
     let telegramSent = false;
 
     if (webhookUrl) {
-      const check = await validateExternalWebhookUrl(webhookUrl, { skipDns: this.skipDnsCheck });
-      if (check.ok && check.normalizedUrl) {
-        try {
-          const res = await this.fetchImpl(check.normalizedUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              source: 'cakma-watchdog',
-              alert,
-              text: formatAlertMessage(alert),
-              sentAt: new Date(nowMs).toISOString(),
-            }),
-          });
-          webhookSent = res.ok;
-        } catch {
-          webhookSent = false;
-        }
-      }
+      const outcome = await dispatchWebhookWithRetry({
+        source: `watchdog:${alert.code}`,
+        url: webhookUrl,
+        payload: {
+          source: 'cakma-watchdog',
+          alert,
+          text: formatAlertMessage(alert),
+          sentAt: new Date(nowMs).toISOString(),
+        },
+        maxAttempts: 2,
+        baseDelayMs: 50,
+        fetchImpl: this.fetchImpl,
+        skipDnsCheck: this.skipDnsCheck,
+        dlqStore: this.dlqStore,
+      });
+      webhookSent = outcome.ok;
     }
 
     if (botToken && chatId) {
