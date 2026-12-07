@@ -23,6 +23,7 @@ import {
 } from '../../utils/adminHelpers';
 import { AdminStorageAndWebhooksCard } from './AdminStorageAndWebhooksCard';
 import { AdminWatchdogCard } from './AdminWatchdogCard';
+import { AdminVoiceMosCard } from './AdminVoiceMosCard';
 import { AdminReadinessCard } from './AdminReadinessCard';
 import type { Socket } from 'socket.io-client';
 
@@ -822,6 +823,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       />
 
       <AdminWatchdogCard currentServerHost={currentServerHost} />
+
+      <AdminVoiceMosCard currentServerHost={currentServerHost} />
 
       <AdminStorageAndWebhooksCard currentServerHost={currentServerHost} />
     </div>

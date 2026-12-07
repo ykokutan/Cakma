@@ -78,6 +78,7 @@ import { useDirectCallState } from './hooks/useDirectCallState';
 import { useDynamicIceServers } from './hooks/useDynamicIceServers';
 import { useBookmarkAndSyncState } from './hooks/useBookmarkAndSyncState';
 import { useUserWorkspacePrefs } from './hooks/useUserWorkspacePrefs';
+import { useVoiceTelemetryReporter } from './hooks/useVoiceTelemetryReporter';
 import { useSocialAndFriendsState } from './hooks/useSocialAndFriendsState';
 import { useVoiceChannelLifecycle } from './hooks/useVoiceChannelLifecycle';
 import { useDesktopTrayAndShortcuts } from '../hooks/useDesktopTrayAndShortcuts';
@@ -275,6 +276,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [voiceTransportMode, setVoiceTransportMode] = useState<'p2p' | 'sfu'>('p2p');
   const livekitRoomRef = useRef<any>(null);
   const livekitScreenTracksRef = useRef<any[]>([]);
+  const livekitRemoteVideoPubsRef = useRef<Map<string, any>>(new Map());
   const [newIpAlert, setNewIpAlert] = useState<{ ip: string; timestamp: string } | null>(null);
   const dismissNewIpAlert = useCallback(() => setNewIpAlert(null), []);
   const [dmReadReceipts, setDmReadReceipts] = useState<Record<string, number>>({});
@@ -783,6 +785,14 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const peerIceRecoveryRef = useRef<Map<string, IceRecoveryController>>(new Map());
   const pendingIceCandidatesRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const tauriInvokeRef = useRef<((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | null>(null);
+
+  useVoiceTelemetryReporter({
+    isAuthenticated,
+    connectedVoiceChannelId,
+    currentServerHost,
+    voiceTransportMode,
+    peerConnectionsRef,
+  });
 
   // Direct Messaging, Group DMs & 1-on-1 Voice Calling State (extracted to useDirectCallState hook)
   const {
@@ -2556,13 +2566,20 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             try { if (pub?.track) livekitRoomRef.current.localParticipant.unpublishTrack(pub.track); } catch {}
           }
           livekitScreenTracksRef.current = [];
+          livekitRemoteVideoPubsRef.current.clear();
           try { livekitRoomRef.current.disconnect(); } catch {}
           livekitRoomRef.current = null;
         }
         const lkWsUrl = `${backendUrl.replace(/^http/i, 'ws')}${path || '/livekit'}`;
-        const room = new Room({ adaptiveStream: true, dynacast: true });
+        const room = new Room({
+          adaptiveStream: true,
+          dynacast: true,
+          publishDefaults: {
+            simulcast: true,
+          },
+        });
 
-        room.on(RoomEvent.TrackSubscribed, (track: any, _pub: any, participant: any) => {
+        room.on(RoomEvent.TrackSubscribed, (track: any, pub: any, participant: any) => {
           const peerIdentity = participant?.identity || participant?.sid || 'sfu-peer';
           const peerId = resolveSfuPeerId(peerIdentity);
           if (track.kind === Track.Kind.Audio) {
@@ -2585,6 +2602,9 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               setTimeout(() => applyRemoteAudioEq(peerId, savedEq || { bass: 0, treble: 0, normalize: false }), 50);
             }
           } else if (track.kind === Track.Kind.Video && track.mediaStreamTrack) {
+            if (pub && typeof pub.setVideoQuality === 'function') {
+              livekitRemoteVideoPubsRef.current.set(peerId, pub);
+            }
             const ms = new MediaStream([track.mediaStreamTrack]);
             setRemoteScreenStreams((prev) => {
               const next = new Map(prev);
@@ -2603,6 +2623,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             audioElementsRef.current.delete(peerId);
             disposeRemoteAudioEqChain(peerId);
           } else if (track.kind === Track.Kind.Video) {
+            livekitRemoteVideoPubsRef.current.delete(peerId);
             setRemoteScreenStreams((prev) => {
               const next = new Map(prev);
               next.delete(peerId);
@@ -6531,6 +6552,20 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [socket, isScreenSharing, screenStream, connectedVoiceChannelId]);
 
   const requestScreenShareQuality = useCallback((presenterUserId: string, quality: ViewerStreamQuality) => {
+    const lkPub = livekitRemoteVideoPubsRef.current.get(presenterUserId);
+    if (lkPub && typeof lkPub.setVideoQuality === 'function') {
+      void import('livekit-client')
+        .then(({ VideoQuality }) => {
+          const mapped =
+            quality === '360' || quality === '480'
+              ? VideoQuality.LOW
+              : quality === '720'
+                ? VideoQuality.MEDIUM
+                : VideoQuality.HIGH;
+          lkPub.setVideoQuality(mapped);
+        })
+        .catch(() => {});
+    }
     if (!socket || !presenterUserId) return;
     socket.emit('screen_share_quality_request', { targetUserId: presenterUserId, quality });
   }, [socket]);

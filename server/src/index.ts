@@ -206,6 +206,10 @@ import {
   startSubscriptionLifecyclePoller,
 } from './features/subscriptionLifecycleService.js';
 import {
+  VoiceTelemetryStore,
+  registerVoiceTelemetryRoutes,
+} from './features/voiceTelemetryService.js';
+import {
   buildIceServersResponse,
   registerRtcTurnRoutes,
 } from './features/rtcTurnService.js';
@@ -1478,6 +1482,8 @@ function buildRuntimeMetrics() {
   });
   const latestHist =
     typeof maintenanceService !== 'undefined' ? maintenanceService.getHistory(1)[0] : undefined;
+  const mosSummary =
+    typeof voiceTelemetryStore !== 'undefined' ? voiceTelemetryStore.getSummary() : null;
   return {
     uptimeSeconds: Math.floor((Date.now() - SERVER_START_TIME) / 1000),
     onlineUsers: activeUsers.size,
@@ -1490,6 +1496,8 @@ function buildRuntimeMetrics() {
     systemUsedMemMb: Math.max(0, totalSysMb - freeSysMb),
     eventLoopLagMs: cachedEventLoopLagMs,
     messagesPerMin: latestHist?.messagesPerMin ?? 0,
+    voiceMosAverage: mosSummary?.avgMos ?? 4.4,
+    voiceMosSamplesTotal: mosSummary?.sampleCount ?? 0,
     memoryRssMb: Math.round(mem.rss / 1048576),
     memoryHeapUsedMb: Math.round(mem.heapUsed / 1048576),
     pendingStorageWrites: getPendingWriteCount(),
@@ -1943,6 +1951,12 @@ registerRemindersRoutes(app, {
 });
 
 const giveawayStore = new GiveawayStore(path.join(getPersistentDir(), 'giveaways.json'));
+const voiceTelemetryStore = new VoiceTelemetryStore(120);
+registerVoiceTelemetryRoutes(app, {
+  store: voiceTelemetryStore,
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
+});
 const appendGiveawayChannelMessage = (serverId: string, channelId: string, msg: Message) => {
   if (!messages[channelId]) messages[channelId] = [];
   messages[channelId].push(msg);

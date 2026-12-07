@@ -22,6 +22,8 @@ export interface RuntimePrometheusInput {
   pushSubscriptionCount: number;
   messagesPerMin?: number;
   eventLoopLagMs?: number;
+  voiceMosAverage?: number;
+  voiceMosSamplesTotal?: number;
 }
 
 /**
@@ -132,6 +134,12 @@ export function formatPrometheusMetrics(m: RuntimePrometheusInput): string {
     '# HELP cakma_event_loop_lag_ms Event loop lag in milliseconds',
     '# TYPE cakma_event_loop_lag_ms gauge',
     `cakma_event_loop_lag_ms ${m.eventLoopLagMs ?? 0}`,
+    '# HELP cakma_voice_mos_average Mean opinion score for voice quality (1.0-4.5)',
+    '# TYPE cakma_voice_mos_average gauge',
+    `cakma_voice_mos_average ${m.voiceMosAverage ?? 4.4}`,
+    '# HELP cakma_voice_mos_samples_total Number of collected voice MOS telemetry samples',
+    '# TYPE cakma_voice_mos_samples_total counter',
+    `cakma_voice_mos_samples_total ${m.voiceMosSamplesTotal ?? 0}`,
   ];
   return `${lines.join('\n')}\n`;
 }
