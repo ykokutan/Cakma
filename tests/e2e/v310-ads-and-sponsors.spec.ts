@@ -18,9 +18,9 @@ test.describe('Çakma v3.1.0 Yerli Sponsorluk & AdSense/AdMob Altyapısı', () =
     expect(appAdsTxtRes.status()).toBe(200);
     expect(appAdsTxtRes.headers()['content-type']).toContain('text/plain');
 
-    // 2. Auth v3.1.0 badge + Admin login
+    // 2. Auth version badge + Admin login
     await page.goto('/');
-    await expect(page.getByText('v3.1.0').first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

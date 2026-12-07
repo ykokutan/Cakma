@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v3.1.0 - Latest */}
-        <div className="p-3.5 rounded-xl bg-gradient-to-br from-amber-500/[0.12] via-indigo-500/[0.08] to-emerald-500/[0.06] border border-amber-400/35 space-y-2">
+        {/* v4.0.0 - Latest */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-emerald-500/[0.14] via-indigo-500/[0.10] to-cyan-500/[0.06] border border-emerald-400/35 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-emerald-200">v4.0.0 — Tam Platform, Sanal POS, HMAC TURN &amp; Büyüme Paketi</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-100 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-200 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Çok Sağlayıcılı Ödeme Hub &amp; Cüzdan Yükleme:</span> <code className="text-emerald-200">iyzico</code>, <code className="text-emerald-200">PayTR</code>, <code className="text-emerald-200">Shopier</code> ve <code className="text-emerald-200">Stripe</code> adaptörleri, Lisans Mağazası içi Bakiye Yükleme, Sandbox 3DS simülasyonu, HMAC webhook bakiye işleme ve yazdırılabilir makbuz HTML eklendi.</li>
+            <li><span className="text-white font-semibold">HMAC-SHA1 Dinamik TURN &amp; Coturn Dağıtımı:</span> RFC 5389 / coturn <code className="text-emerald-200">use-auth-secret</code> zamanlı TURN kimlikleri (<code className="text-emerald-200">/api/rtc/ice-servers</code>), istemci <code className="text-emerald-200">useDynamicIceServers</code> yenileme ve tek komutluk <code className="text-emerald-200">deploy/coturn/</code> Docker kurulumu geldi.</li>
+            <li><span className="text-white font-semibold">Android FCM HTTP v1 &amp; Deep Links / App Links:</span> RS256 OAuth bildirim köprüsü, <code className="text-emerald-200">/.well-known/assetlinks.json</code> ve <code className="text-emerald-200">cakma://</code> / <code className="text-emerald-200">/invite/:code</code> derin bağlantı otomatik davet açılışı eklendi.</li>
+            <li><span className="text-white font-semibold">Büyüme, Yer İmleri, Cevapsız Arama &amp; WebP Kuyruğu:</span> OpenGraph <code className="text-emerald-200">/invite/:code</code> önizleme sayfası, çapraz cihaz senkron <code className="text-emerald-200">/api/bookmarks</code>, 1-tıkla Geri Ara özellikli <code className="text-emerald-200">Cevapsız Aramalar</code> ve otomatik istemci WebP görsel sıkıştırma kuyruğu eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v3.1.0 */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-amber-500/[0.08] via-indigo-500/[0.05] to-transparent border border-amber-400/25 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-amber-200">v3.1.0 — Yerli Sponsorluk &amp; AdSense / AdMob Altyapısı</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-100 font-semibold">Yeni</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-zinc-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-200 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Yerli Sponsorluk Motoru (3 Slot):</span> Keşfet &amp; Sunucu Merkezi (<code className="text-amber-200">discover_spotlight</code>), Arkadaşlar sağ sütunu (<code className="text-amber-200">friends_sidebar</code>) ve Giriş Vitrini (<code className="text-amber-200">auth_showcase</code>) alanlarına <code className="text-amber-200">Sponsorlu / Reklam</code> etiketli, oturum içi kapatılabilir cam kartlar eklendi.</li>
