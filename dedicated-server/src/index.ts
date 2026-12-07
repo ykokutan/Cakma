@@ -13,6 +13,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { verifyLicenseKey, OFFICIAL_CLIENT_SIGNATURE, type LicenseData } from './licenseValidator.js';
 import {
+  getDedicatedStorageEngineName,
   loadDedicatedState,
   scheduleDedicatedStateSave,
   flushDedicatedStateSync,
@@ -22,6 +23,7 @@ import {
   type DedicatedStoredChannel,
   type DedicatedWebhook,
 } from './storage.js';
+import { registerDedicatedParityRoutes } from './parityFeatures.js';
 import { hashPasswordAsync, verifyPasswordAsync } from './authCrypto.js';
 import {
   DedicatedAntiRaidTracker,
@@ -2943,6 +2945,21 @@ app.post('/api/license/revoked', (req, res) => {
   const { reason } = req.body || {};
   res.json({ success: true, message: 'Revocation signal received. Shutting down...' });
   shutdownDueToLicenseRevocation(reason || 'Sistem yöneticisi tarafından lisans iptal edildi.');
+});
+
+registerDedicatedParityRoutes(app, {
+  getServerName: () => String(config.serverName || 'Çakma Dedicated'),
+  getVersion: () => '4.0.2',
+  getStorageEngine: () => getDedicatedStorageEngineName(),
+  getOnlineCount: () => connectedUsers.size,
+  getMaxSlots: () => Number(license.maxSlots || 50),
+  authenticateRequest: (req) => {
+    const tok = extractDedicatedToken(req);
+    const uname = tok ? verifyDedicatedToken(tok) : null;
+    if (!uname) return null;
+    const acc = registeredAccounts.get(uname.toLowerCase());
+    return acc ? { username: acc.username, role: acc.role } : null;
+  },
 });
 
 let hasReportedHeartbeat = false;

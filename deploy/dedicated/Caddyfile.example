@@ -1,0 +1,4 @@
+{$CAKMA_DOMAIN:localhost} {
+    encode gzip zstd
+    reverse_proxy dedicated-server:5000
+}

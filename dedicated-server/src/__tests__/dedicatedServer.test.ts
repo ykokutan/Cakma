@@ -6,12 +6,20 @@ import os from 'os';
 import path from 'path';
 import { hashPasswordAsync, verifyPasswordAsync } from '../authCrypto.js';
 import {
+  getDedicatedStorageEngineName,
   loadDedicatedState,
   scheduleDedicatedStateSave,
   flushDedicatedStateSync,
   writeDedicatedStateSync,
 } from '../storage.js';
+import { closeAllDedicatedSqliteStores } from '../sqliteStorage.js';
 import { verifyLicenseKey } from '../licenseValidator.js';
+import {
+  buildDedicatedIceServers,
+  computeDedicatedMos,
+  mintDedicatedLiveKitToken,
+  renderDedicatedInviteHtml,
+} from '../parityFeatures.js';
 
 describe('dedicated-server authCrypto', () => {
   it('hashes with scrypt$ format and rejects invalid or plaintext passwords', async () => {
@@ -79,7 +87,8 @@ describe('dedicated-server atomic storage', () => {
       if (prevEnvPass === undefined) delete process.env.DEDICATED_ADMIN_PASSWORD;
       else process.env.DEDICATED_ADMIN_PASSWORD = prevEnvPass;
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      closeAllDedicatedSqliteStores();
+      try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
     }
   });
 
@@ -151,7 +160,8 @@ describe('dedicated-server atomic storage', () => {
       assert.equal(state2.scheduledMessages[0].repeatIntervalMinutes, 1440);
       assert.equal(state2.nicknames['admin'], 'KlanLideri');
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      closeAllDedicatedSqliteStores();
+      try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
     }
   });
 });
@@ -183,5 +193,59 @@ describe('dedicated-server licenseValidator', () => {
     const tampered = `LIC2-${payload}.AAAA${sig.slice(4)}`;
     const badRes = verifyLicenseKey(tampered, publicKey);
     assert.equal(badRes.valid, false);
+  });
+});
+
+describe('dedicated-server v4.0.2 parity & SQLite WAL', () => {
+  it('activates node:sqlite-wal storage engine cleanly', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cakma-ded-sqlite-'));
+    try {
+      await loadDedicatedState({
+        defaultChannels: [{ id: 'ch-1', name: 'genel', type: 'text', serverId: 'root' }],
+        getBadges: () => [],
+        dataDir: tmpDir,
+      });
+      assert.equal(getDedicatedStorageEngineName(tmpDir), 'node:sqlite-wal');
+      assert.equal(fs.existsSync(path.join(tmpDir, 'dedicated.sqlite')), true);
+    } finally {
+      closeAllDedicatedSqliteStores();
+      try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
+    }
+  });
+
+  it('generates HMAC TURN credentials, HS256 LiveKit JWT, OpenGraph HTML, and E-Model MOS', () => {
+    const ice = buildDedicatedIceServers({
+      turnUrls: ['turn:turn.example.com:3478'],
+      turnSecret: 'super-turn-secret',
+      username: 'ahmet',
+      nowSec: 1700000000,
+      ttlSeconds: 3600,
+    });
+    assert.equal(ice.turnConfigured, true);
+    assert.equal(ice.iceServers[1]?.username, '1700003600:ahmet');
+    assert.ok(ice.iceServers[1]?.credential);
+
+    const jwt = mintDedicatedLiveKitToken({
+      apiKey: 'devkey',
+      apiSecret: 'secret123',
+      roomName: 'voice-1',
+      identity: 'ahmet',
+    });
+    assert.equal(jwt.split('.').length, 3);
+
+    const html = renderDedicatedInviteHtml({
+      serverName: 'Klan <Alpha>',
+      inviteCode: 'abc123',
+      onlineUsers: 12,
+      maxSlots: 50,
+      hostUrl: 'https://ses.example.com',
+    });
+    assert.ok(html.includes('og:title'));
+    assert.ok(html.includes('Klan &lt;Alpha&gt;'));
+
+    const goodMos = computeDedicatedMos({ rttMs: 25, jitterMs: 3, packetLossPct: 0 });
+    const badMos = computeDedicatedMos({ rttMs: 400, jitterMs: 60, packetLossPct: 12 });
+    assert.ok(goodMos.mos >= 4.0);
+    assert.ok(badMos.mos < goodMos.mos);
   });
 });

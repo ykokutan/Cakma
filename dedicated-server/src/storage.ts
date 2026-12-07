@@ -3,6 +3,10 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { hashPasswordAsync } from './authCrypto.js';
+import {
+  getLoadedDedicatedSqliteStore,
+  getOrInitDedicatedSqliteStore,
+} from './sqliteStorage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -134,6 +138,11 @@ function resolveStateFile(dataDir = DEFAULT_DATA_DIR): string {
   return path.join(dataDir, 'state.json');
 }
 
+export function getDedicatedStorageEngineName(dataDir = DEFAULT_DATA_DIR): string {
+  const sql = getLoadedDedicatedSqliteStore(dataDir);
+  return sql ? sql.getEngineName() : 'json-fallback';
+}
+
 export function writeDedicatedStateSync(snapshot: DedicatedPersistedState, dataDir = DEFAULT_DATA_DIR) {
   try {
     fs.mkdirSync(dataDir, { recursive: true });
@@ -157,6 +166,10 @@ export function writeDedicatedStateSync(snapshot: DedicatedPersistedState, dataD
         : {}),
       ...(snapshot.raidLockdownUntil !== undefined ? { raidLockdownUntil: snapshot.raidLockdownUntil } : {}),
     };
+    const sql = getLoadedDedicatedSqliteStore(dataDir);
+    if (sql?.isActive()) {
+      sql.setJson('state_snapshot_v1', cleanSnapshot);
+    }
     const stateFile = resolveStateFile(dataDir);
     const tmpPath = `${stateFile}.tmp-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
     fs.writeFileSync(tmpPath, JSON.stringify(cleanSnapshot, null, 2), 'utf-8');
@@ -180,10 +193,26 @@ export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promi
 }> {
   const targetDir = opts.dataDir || DEFAULT_DATA_DIR;
   const stateFile = resolveStateFile(targetDir);
+  const sql = await getOrInitDedicatedSqliteStore(targetDir);
 
-  if (fs.existsSync(stateFile)) {
+  let parsed: Partial<DedicatedPersistedState> | null = sql.isActive()
+    ? sql.getJson<Partial<DedicatedPersistedState>>('state_snapshot_v1')
+    : null;
+
+  if (!parsed && fs.existsSync(stateFile)) {
     try {
-      const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf-8')) as Partial<DedicatedPersistedState>;
+      parsed = JSON.parse(fs.readFileSync(stateFile, 'utf-8')) as Partial<DedicatedPersistedState>;
+      if (sql.isActive() && parsed) {
+        sql.setJson('state_snapshot_v1', parsed);
+      }
+    } catch (err) {
+      console.warn('⚠️ [Dedicated Storage] state.json okunamadı, temiz başlatılıyor:', err);
+      parsed = null;
+    }
+  }
+
+  if (parsed) {
+    try {
       const accounts = new Map<string, DedicatedStoredAccount>();
       for (const acc of parsed.accounts || []) {
         if (acc?.username) {

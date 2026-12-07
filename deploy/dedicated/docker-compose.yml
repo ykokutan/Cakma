@@ -1,0 +1,51 @@
+services:
+  dedicated-server:
+    build:
+      context: ../../dedicated-server
+      dockerfile: ../deploy/dedicated/Dockerfile
+    container_name: cakma-dedicated
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "5000"
+      TURN_URLS: "turn:${CAKMA_DOMAIN:-localhost}:3478,turns:${CAKMA_DOMAIN:-localhost}:5349"
+    ports:
+      - "5000:5000"
+    volumes:
+      - dedicated_data:/app/data
+
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    container_name: cakma-dedicated-turn
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --log-file=stdout
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:-change-me-turn-secret}
+      - --realm=${CAKMA_DOMAIN:-localhost}
+      - --min-port=49152
+      - --max-port=49250
+      - --no-tlsv1
+      - --no-tlsv1_1
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: cakma-dedicated-caddy
+    restart: unless-stopped
+    depends_on:
+      - dedicated-server
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile.example:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  dedicated_data:
+  caddy_data:
+  caddy_config:
