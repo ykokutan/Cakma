@@ -37,6 +37,22 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
 
+            <!-- Custom Scheme Deep Links (cakma://invite/CODE, cakma://server/ID, cakma://dm/USER) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cakma" />
+            </intent-filter>
+
+            <!-- Verified HTTPS Android App Links for invite URLs -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="ses.yahyakemalokutan.com" android:pathPrefix="/invite/" />
+            </intent-filter>
+
         </activity>
 
         <receiver

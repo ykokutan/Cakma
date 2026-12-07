@@ -204,6 +204,7 @@ export function computeSystemReadiness(
     ctx.effectiveTurnUrl ??
     ((cfg.turnUrl || '').trim() || (process.env.TURN_URL || '').trim())
   ).trim();
+  const effectiveTurnSecret = ((cfg.turnSecret || '').trim() || (process.env.TURN_SECRET || '').trim());
   const hasTurn = Boolean(effectiveTurnUrl);
   const hasBackups = Boolean(cfg.autoBackupEnabled || cfg.backupS3Enabled);
 
@@ -235,7 +236,9 @@ export function computeSystemReadiness(
       label: 'TURN NAT Geçiş Sunucusu',
       status: hasTurn ? 'pass' : 'warn',
       detail: hasTurn
-        ? `TURN aktarma yapılandırıldı (${effectiveTurnUrl}).`
+        ? effectiveTurnSecret
+          ? `Süreli HMAC-SHA1 Coturn TURN aktif (${effectiveTurnUrl}).`
+          : `TURN aktarma yapılandırıldı (${effectiveTurnUrl}).`
         : 'Özel TURN sunucusu tanımlı değil; sıkı NAT arkasındaki kullanıcılar seste zorlanabilir.',
       targetSection: 'media',
     },

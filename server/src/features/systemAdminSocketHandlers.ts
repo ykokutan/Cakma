@@ -466,6 +466,14 @@ export function registerSystemAdminSocketHandlers(
     if (typeof nextCfg.turnUrl === 'string') systemConfig.turnUrl = nextCfg.turnUrl.trim().slice(0, 240);
     if (typeof nextCfg.turnUsername === 'string') systemConfig.turnUsername = nextCfg.turnUsername.trim().slice(0, 120);
     if (typeof nextCfg.turnCredential === 'string') systemConfig.turnCredential = nextCfg.turnCredential.trim().slice(0, 200);
+    if (typeof nextCfg.turnSecret === 'string') systemConfig.turnSecret = nextCfg.turnSecret.trim().slice(0, 200);
+    if (typeof nextCfg.turnCredentialTtlSeconds === 'number') {
+      systemConfig.turnCredentialTtlSeconds = Math.min(86_400, Math.max(60, Math.floor(nextCfg.turnCredentialTtlSeconds)));
+    }
+    if (typeof nextCfg.fcmEnabled === 'boolean') systemConfig.fcmEnabled = nextCfg.fcmEnabled;
+    if (typeof nextCfg.fcmProjectId === 'string') systemConfig.fcmProjectId = nextCfg.fcmProjectId.trim().slice(0, 128);
+    if (typeof nextCfg.fcmClientEmail === 'string') systemConfig.fcmClientEmail = nextCfg.fcmClientEmail.trim().slice(0, 180);
+    if (typeof nextCfg.fcmPrivateKey === 'string') systemConfig.fcmPrivateKey = nextCfg.fcmPrivateKey.trim().slice(0, 4096);
     resetLiveKitHealthyCache();
     io.emit('ice_servers', getEffectiveIceServers());
     if (nextCfg.webhookEvents && typeof nextCfg.webhookEvents === 'object') {

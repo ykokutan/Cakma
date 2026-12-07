@@ -637,6 +637,12 @@ export interface SystemConfig {
   turnUrl?: string;
   turnUsername?: string;
   turnCredential?: string;
+  turnSecret?: string;
+  turnCredentialTtlSeconds?: number;
+  fcmEnabled?: boolean;
+  fcmProjectId?: string;
+  fcmClientEmail?: string;
+  fcmPrivateKey?: string;
   webhookEvents?: {
     security?: boolean;
     bans?: boolean;

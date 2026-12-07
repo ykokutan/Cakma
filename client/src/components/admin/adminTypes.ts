@@ -145,6 +145,8 @@ export interface AdminSystemConfig {
   turnUrl?: string;
   turnUsername?: string;
   turnCredential?: string;
+  turnSecret?: string;
+  turnCredentialTtlSeconds?: number;
 }
 
 export interface AdminDashboardData {

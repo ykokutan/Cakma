@@ -201,6 +201,14 @@ import {
   PaymentHubStore,
   registerPaymentHubRoutes,
 } from './features/paymentHubService.js';
+import {
+  buildIceServersResponse,
+  registerRtcTurnRoutes,
+} from './features/rtcTurnService.js';
+import {
+  FcmTokenStore,
+  registerAndroidPushAndLinksRoutes,
+} from './features/androidPushAndLinksService.js';
 import { registerRemoteAssistSocketHandlers } from './features/remoteAssistSocketHandlers.js';
 import { registerSystemAdminSocketHandlers } from './features/systemAdminSocketHandlers.js';
 import { RedisRealtimeBus } from './utils/redisRealtimeBus.js';
@@ -436,6 +444,10 @@ function getEffectiveLiveKitConfig() {
 }
 
 function getEffectiveIceServers() {
+  const dynamic = buildIceServersResponse(systemConfig || {}, process.env);
+  if (dynamic.mode !== 'stun-only') {
+    return dynamic.iceServers;
+  }
   return buildIceServers({
     turnUrl: (systemConfig?.turnUrl || process.env.TURN_URL || '').trim(),
     turnUsername: (systemConfig?.turnUsername || process.env.TURN_USERNAME || '').trim(),
@@ -1079,6 +1091,12 @@ const defaultSystemConfig: SystemConfig = {
   turnUrl: '',
   turnUsername: '',
   turnCredential: '',
+  turnSecret: '',
+  turnCredentialTtlSeconds: 3600,
+  fcmEnabled: false,
+  fcmProjectId: '',
+  fcmClientEmail: '',
+  fcmPrivateKey: '',
   webhookEvents: {
     security: true,
     bans: true,
@@ -1993,6 +2011,18 @@ registerPaymentHubRoutes(app, {
   saveAccounts,
   emitToUserSockets,
   recordPaymentWebhookEvent: (ev) => sqliteStore.recordPaymentWebhookEvent(ev),
+  addAuditLog,
+});
+registerRtcTurnRoutes(app, {
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  getSystemConfig: () => systemConfig,
+});
+const fcmTokenStore = new FcmTokenStore(path.join(getPersistentDir(), 'fcm_tokens.json'));
+registerAndroidPushAndLinksRoutes(app, {
+  store: fcmTokenStore,
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
+  getSystemConfig: () => systemConfig,
   addAuditLog,
 });
 registerWebhooksAndTemplatesRoutes(app, {

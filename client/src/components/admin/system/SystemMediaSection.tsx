@@ -209,7 +209,32 @@ export const SystemMediaSection: React.FC<SystemMediaSectionProps> = ({
                       fields.setSysTurnCredential(e.target.value);
                       setIsSystemDirty(true);
                     }}
-                    placeholder="TURN Şifre / Secret"
+                    placeholder="TURN Şifre (Statik)"
+                    className="px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-white font-mono outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-2.5">
+                  <input
+                    type="password"
+                    value={fields.sysTurnSecret}
+                    onChange={(e) => {
+                      fields.setSysTurnSecret(e.target.value);
+                      setIsSystemDirty(true);
+                    }}
+                    placeholder="Coturn HMAC Shared Secret (use-auth-secret)"
+                    className="sm:col-span-2 px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-white font-mono outline-none focus:border-cyan-400"
+                  />
+                  <input
+                    type="number"
+                    min={60}
+                    max={86400}
+                    value={fields.sysTurnTtlSeconds}
+                    onChange={(e) => {
+                      fields.setSysTurnTtlSeconds(Math.min(86400, Math.max(60, Number(e.target.value) || 3600)));
+                      setIsSystemDirty(true);
+                    }}
+                    placeholder="TTL (sn: 3600)"
+                    title="Süreli TURN kimlik geçerlilik süresi (saniye)"
                     className="px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-white font-mono outline-none focus:border-cyan-400"
                   />
                 </div>

@@ -75,6 +75,7 @@ import type { MessageContextResponse, MessageSearchHit } from '../sharedContract
 import { useOfflineMessageQueue } from './hooks/useOfflineMessageQueue';
 import { useAudioDspPipeline } from './hooks/useAudioDspPipeline';
 import { useDirectCallState } from './hooks/useDirectCallState';
+import { useDynamicIceServers } from './hooks/useDynamicIceServers';
 import { useSocialAndFriendsState } from './hooks/useSocialAndFriendsState';
 import { useVoiceChannelLifecycle } from './hooks/useVoiceChannelLifecycle';
 import { useDesktopTrayAndShortcuts } from '../hooks/useDesktopTrayAndShortcuts';
@@ -994,6 +995,16 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setRemoteAssistSafeModeState,
     remoteAssistSafeModeRef,
   } = useDirectCallState(DEFAULT_ICE_SERVERS);
+
+  const { iceServers: dynamicIceServers } = useDynamicIceServers({
+    defaultIceServers: DEFAULT_ICE_SERVERS,
+    isAuthenticated: Boolean(currentUser),
+  });
+  useEffect(() => {
+    if (Array.isArray(dynamicIceServers) && dynamicIceServers.length > 0) {
+      iceServersRef.current = dynamicIceServers;
+    }
+  }, [dynamicIceServers, iceServersRef]);
 
   const isTauriDesktopEnv = () =>
     typeof window !== 'undefined' &&

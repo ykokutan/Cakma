@@ -69,6 +69,8 @@ const SYSTEM_DIFF_LABELS: Record<string, string> = {
   turnUrl: 'TURN URL',
   turnUsername: 'TURN Kullanıcısı',
   turnCredential: 'TURN Kimlik Anahtarı',
+  turnSecret: 'TURN Shared Secret (HMAC)',
+  turnCredentialTtlSeconds: 'TURN TTL (sn)',
   webhookEvents: 'Webhook Olay Filtreleri',
 };
 
@@ -253,6 +255,8 @@ export interface SystemConfigUpdatePayload {
   turnUrl?: string;
   turnUsername?: string;
   turnCredential?: string;
+  turnSecret?: string;
+  turnCredentialTtlSeconds?: number;
   webhookEvents?: {
     security?: boolean;
     bans?: boolean;
@@ -321,6 +325,8 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
   const [sysTurnUrl, setSysTurnUrl] = useState<string>('');
   const [sysTurnUsername, setSysTurnUsername] = useState<string>('');
   const [sysTurnCredential, setSysTurnCredential] = useState<string>('');
+  const [sysTurnSecret, setSysTurnSecret] = useState<string>('');
+  const [sysTurnTtlSeconds, setSysTurnTtlSeconds] = useState<number>(3600);
   const [sysRequireEmailVerif, setSysRequireEmailVerif] = useState<boolean>(false);
   const [sysSmtpHost, setSysSmtpHost] = useState<string>('');
   const [sysSmtpPort, setSysSmtpPort] = useState<number>(587);
@@ -413,6 +419,8 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
     setSysTurnUrl(cfg.turnUrl || '');
     setSysTurnUsername(cfg.turnUsername || '');
     setSysTurnCredential(cfg.turnCredential || '');
+    setSysTurnSecret(cfg.turnSecret || '');
+    setSysTurnTtlSeconds(cfg.turnCredentialTtlSeconds ?? 3600);
     setSysRequireEmailVerif(Boolean(cfg.requireEmailVerification));
     setSysSmtpHost(cfg.smtpHost || '');
     setSysSmtpPort(cfg.smtpPort ?? 587);
@@ -509,6 +517,8 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
       turnUrl: sysTurnUrl,
       turnUsername: sysTurnUsername,
       turnCredential: sysTurnCredential,
+      turnSecret: sysTurnSecret,
+      turnCredentialTtlSeconds: sysTurnTtlSeconds,
       requireEmailVerification: sysRequireEmailVerif,
       smtpHost: sysSmtpHost,
       smtpPort: sysSmtpPort,
@@ -578,6 +588,8 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
     sysTurnUrl,
     sysTurnUsername,
     sysTurnCredential,
+    sysTurnSecret,
+    sysTurnTtlSeconds,
     sysRequireEmailVerif,
     sysSmtpHost,
     sysSmtpPort,
@@ -716,6 +728,10 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
       setSysTurnUsername,
       sysTurnCredential,
       setSysTurnCredential,
+      sysTurnSecret,
+      setSysTurnSecret,
+      sysTurnTtlSeconds,
+      setSysTurnTtlSeconds,
       sysRequireEmailVerif,
       setSysRequireEmailVerif,
       sysSmtpHost,

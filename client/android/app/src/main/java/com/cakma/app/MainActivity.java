@@ -54,6 +54,7 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
     private volatile boolean activeStreamWatching = false;
     private volatile boolean autoPipEnabled = true;
     private volatile String pendingSharedPayloadJson = null;
+    private volatile String pendingDeepLinkUrl = null;
 
     private boolean enterPipModeInternal() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -90,6 +91,7 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
         configureWebViewForWebRtc();
         handleIncomingShareIntent(getIntent());
         handleIncomingCallIntent(getIntent());
+        handleDeepLinkIntent(getIntent());
     }
 
     @Override
@@ -98,6 +100,26 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
         setIntent(intent);
         handleIncomingShareIntent(intent);
         handleIncomingCallIntent(intent);
+        handleDeepLinkIntent(intent);
+    }
+
+    private void handleDeepLinkIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        final String deepUrl = data.toString();
+        if (deepUrl == null || deepUrl.trim().isEmpty()) return;
+        pendingDeepLinkUrl = deepUrl.trim();
+        runOnUiThread(() -> {
+            try {
+                if (this.bridge == null || this.bridge.getWebView() == null) return;
+                String safeUrl = JSONObject.quote(pendingDeepLinkUrl);
+                String js = "window.dispatchEvent(new CustomEvent('cakma-deep-link',{detail:{url:"
+                        + safeUrl + "}}));";
+                this.bridge.getWebView().evaluateJavascript(js, null);
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     private void ensureIncomingCallChannel() {
@@ -377,6 +399,13 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
         public String consumePendingSharedPayload() {
             String current = pendingSharedPayloadJson;
             pendingSharedPayloadJson = null;
+            return current != null ? current : "";
+        }
+
+        @JavascriptInterface
+        public String consumePendingDeepLink() {
+            String current = pendingDeepLinkUrl;
+            pendingDeepLinkUrl = null;
             return current != null ? current : "";
         }
 
