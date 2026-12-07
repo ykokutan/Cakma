@@ -5,6 +5,7 @@ import type { Express, RequestHandler } from 'express';
 import type { Server as SocketIOServer, Socket } from 'socket.io';
 import type { GiveawayData, Message, Server, User } from '../types.js';
 import { getPersistentDir } from '../storage.js';
+import type { SqliteKvBackend } from '../sqliteStore.js';
 
 export function pickGiveawayWinners(
   entries: string[],
@@ -24,16 +25,51 @@ export function pickGiveawayWinners(
   return pool.slice(0, targetCount);
 }
 
+const GIVEAWAYS_KV_KEY = 'store:giveaways';
+
 export class GiveawayStore {
   private filePath: string;
+  private kvBackend?: SqliteKvBackend;
   private giveaways = new Map<string, GiveawayData>();
 
-  constructor(filePath = path.join(getPersistentDir(), 'giveaways.json')) {
+  constructor(filePath = path.join(getPersistentDir(), 'giveaways.json'), kvBackend?: SqliteKvBackend) {
     this.filePath = filePath;
+    this.kvBackend = kvBackend;
     this.load();
   }
 
+  attachKvBackend(kvBackend: SqliteKvBackend): void {
+    this.kvBackend = kvBackend;
+    if (!kvBackend.isActive()) return;
+    const fromSql =
+      kvBackend.get<GiveawayData[]>(GIVEAWAYS_KV_KEY) ??
+      kvBackend.importLegacy?.<GiveawayData[]>(GIVEAWAYS_KV_KEY, this.filePath);
+    if (Array.isArray(fromSql)) {
+      this.giveaways.clear();
+      for (const item of fromSql) {
+        if (item && typeof item.id === 'string') {
+          this.giveaways.set(item.id, item);
+        }
+      }
+    } else {
+      kvBackend.set(GIVEAWAYS_KV_KEY, Array.from(this.giveaways.values()));
+    }
+  }
+
   private load() {
+    if (this.kvBackend?.isActive()) {
+      const fromSql =
+        this.kvBackend.get<GiveawayData[]>(GIVEAWAYS_KV_KEY) ??
+        this.kvBackend.importLegacy?.<GiveawayData[]>(GIVEAWAYS_KV_KEY, this.filePath);
+      if (Array.isArray(fromSql)) {
+        for (const item of fromSql) {
+          if (item && typeof item.id === 'string') {
+            this.giveaways.set(item.id, item);
+          }
+        }
+        return;
+      }
+    }
     try {
       if (!fs.existsSync(this.filePath)) return;
       const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf-8'));
@@ -50,6 +86,10 @@ export class GiveawayStore {
   }
 
   private persist() {
+    if (this.kvBackend?.isActive()) {
+      this.kvBackend.set(GIVEAWAYS_KV_KEY, Array.from(this.giveaways.values()));
+      return;
+    }
     try {
       const dir = path.dirname(this.filePath);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });

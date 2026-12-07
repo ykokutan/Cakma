@@ -5,6 +5,7 @@ import type { Express, RequestHandler } from 'express';
 import type { RegisteredAccount } from '../types.js';
 import type { AuthenticatedRequest } from '../utils/adminAuth.js';
 import type { AdminPermission } from '../utils/adminPermissions.js';
+import type { SqliteKvBackend } from '../sqliteStore.js';
 
 export type PaymentProviderId = 'iyzico' | 'paytr' | 'shopier' | 'stripe';
 export type PaymentOrderStatus = 'pending' | 'paid' | 'failed';
@@ -288,29 +289,57 @@ function isMaskPlaceholder(val: unknown): boolean {
   return typeof val === 'string' && val.trim() === '***';
 }
 
+const PAYMENT_HUB_KV_KEY = 'store:payment_hub';
+
 export class PaymentHubStore {
   private readonly filePath: string;
+  private kvBackend?: SqliteKvBackend;
   private state: PersistedPaymentHubState;
 
-  constructor(filePath: string) {
+  constructor(filePath: string, kvBackend?: SqliteKvBackend) {
     this.filePath = filePath;
+    this.kvBackend = kvBackend;
     this.state = this.load();
+  }
+
+  attachKvBackend(kvBackend: SqliteKvBackend): void {
+    this.kvBackend = kvBackend;
+    if (!kvBackend.isActive()) return;
+    const fromSql =
+      kvBackend.get<Partial<PersistedPaymentHubState>>(PAYMENT_HUB_KV_KEY) ??
+      kvBackend.importLegacy?.<Partial<PersistedPaymentHubState>>(PAYMENT_HUB_KV_KEY, this.filePath);
+    if (fromSql) {
+      this.state = this.hydrateState(fromSql);
+    } else {
+      kvBackend.set(PAYMENT_HUB_KV_KEY, this.state);
+    }
+  }
+
+  private hydrateState(parsed: Partial<PersistedPaymentHubState>): PersistedPaymentHubState {
+    const defaults = createDefaultPaymentProviders();
+    for (const id of VALID_PAYMENT_PROVIDERS) {
+      if (parsed.providers?.[id]) {
+        defaults[id] = { ...defaults[id], ...parsed.providers[id], id };
+      }
+    }
+    return {
+      providers: defaults,
+      orders: Array.isArray(parsed.orders) ? parsed.orders.slice(0, 500) : [],
+    };
   }
 
   private load(): PersistedPaymentHubState {
     const defaults = createDefaultPaymentProviders();
+    if (this.kvBackend?.isActive()) {
+      const fromSql =
+        this.kvBackend.get<Partial<PersistedPaymentHubState>>(PAYMENT_HUB_KV_KEY) ??
+        this.kvBackend.importLegacy?.<Partial<PersistedPaymentHubState>>(PAYMENT_HUB_KV_KEY, this.filePath);
+      if (fromSql) return this.hydrateState(fromSql);
+    }
     try {
       if (fs.existsSync(this.filePath)) {
         const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf-8')) as Partial<PersistedPaymentHubState>;
-        for (const id of VALID_PAYMENT_PROVIDERS) {
-          if (parsed.providers?.[id]) {
-            defaults[id] = { ...defaults[id], ...parsed.providers[id], id };
-          }
-        }
-        return {
-          providers: defaults,
-          orders: Array.isArray(parsed.orders) ? parsed.orders.slice(0, 500) : [],
-        };
+        return this.hydrateState(parsed);
       }
     } catch {
       // ignore corrupted file
@@ -319,6 +348,10 @@ export class PaymentHubStore {
   }
 
   private persist(): void {
+    if (this.kvBackend?.isActive()) {
+      this.kvBackend.set(PAYMENT_HUB_KV_KEY, this.state);
+      return;
+    }
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
       const tmp = `${this.filePath}.${process.pid}.tmp`;

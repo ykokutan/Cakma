@@ -9,6 +9,13 @@ export interface FtsSearchHit {
   content: string;
 }
 
+export interface SqliteKvBackend {
+  isActive(): boolean;
+  get<T = unknown>(key: string): T | null;
+  set(key: string, value: unknown): boolean;
+  importLegacy?<T = unknown>(key: string, legacyFilePath: string): T | null;
+}
+
 const CODE_LANG_ALIASES: Record<string, string[]> = {
   ts: ['ts', 'typescript'],
   typescript: ['ts', 'typescript'],
@@ -217,11 +224,17 @@ export class SqliteStore {
           PRIMARY KEY (server_id, username)
         );
         CREATE INDEX IF NOT EXISTS idx_server_members_user ON server_members_index(username);
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+          version INTEGER PRIMARY KEY,
+          name TEXT NOT NULL,
+          applied_at TEXT NOT NULL
+        );
       `);
       const seqRow = this.db.prepare('SELECT COALESCE(MAX(seq), 0) AS maxSeq FROM messages').get();
       this.nextSeq = Number(seqRow?.maxSeq || 0);
       this.active = true;
       this.initReason = 'ok';
+      this.runSchemaMigrations();
       return true;
     } catch (err: any) {
       this.db = null;
@@ -291,6 +304,78 @@ export class SqliteStore {
       }
     } catch {}
     return null;
+  }
+
+  private runSchemaMigrations(): void {
+    if (!this.isActive()) return;
+    const migrations: Array<{ version: number; name: string }> = [
+      { version: 1, name: 'v1_unified_kv_stores' },
+    ];
+    try {
+      const checkStmt = this.db.prepare('SELECT version FROM schema_migrations WHERE version = ?');
+      const insertStmt = this.db.prepare(
+        'INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)'
+      );
+      for (const m of migrations) {
+        const existing = checkStmt.get(m.version);
+        if (!existing) {
+          insertStmt.run(m.version, m.name, new Date().toISOString());
+        }
+      }
+    } catch {
+      // ignore migration table edge cases
+    }
+  }
+
+  getSchemaVersion(): number {
+    if (!this.isActive()) return 0;
+    try {
+      const row = this.db.prepare('SELECT COALESCE(MAX(version), 0) AS ver FROM schema_migrations').get();
+      return Number(row?.ver || 0);
+    } catch {
+      return 0;
+    }
+  }
+
+  getJsonDocument<T = unknown>(docKey: string): T | null {
+    return this.getJsonSnapshot<T>(docKey);
+  }
+
+  setJsonDocument(docKey: string, value: unknown): boolean {
+    if (!this.isActive() || !docKey) return false;
+    try {
+      const stmt = this.db.prepare(
+        'INSERT OR REPLACE INTO kv_store (key, value, updated_at) VALUES (?, ?, ?)'
+      );
+      stmt.run(docKey, JSON.stringify(value), new Date().toISOString());
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  importLegacyJsonIfAbsent<T = unknown>(docKey: string, legacyFilePath: string): T | null {
+    if (!this.isActive() || !docKey) return null;
+    const existing = this.getJsonDocument<T>(docKey);
+    if (existing !== null) return existing;
+    if (!legacyFilePath || !fs.existsSync(legacyFilePath)) return null;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(legacyFilePath, 'utf-8')) as T;
+      this.setJsonDocument(docKey, parsed);
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  asKvBackend(): SqliteKvBackend {
+    return {
+      isActive: () => this.isActive(),
+      get: <T = unknown>(key: string) => this.getJsonDocument<T>(key),
+      set: (key: string, value: unknown) => this.setJsonDocument(key, value),
+      importLegacy: <T = unknown>(key: string, filePath: string) =>
+        this.importLegacyJsonIfAbsent<T>(key, filePath),
+    };
   }
 
   getMessageCount(): number {

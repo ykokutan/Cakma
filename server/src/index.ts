@@ -1390,6 +1390,19 @@ if (configuredRedisUrl) {
         }
       } else if (env.event === 'cluster:system_announcement' && env.payload) {
         io.emit('system_announcement', env.payload);
+      } else if (env.event === 'cluster:missed_call' && env.payload && typeof env.payload === 'object') {
+        const p = env.payload as { targetUsername?: string; call?: unknown; unreadCount?: number };
+        if (p.targetUsername && p.call) {
+          emitToUserSockets(p.targetUsername, 'missed_call_recorded', {
+            call: p.call,
+            unreadCount: p.unreadCount ?? 1,
+          });
+        }
+      } else if (env.event === 'cluster:voice_reaction' && env.payload && typeof env.payload === 'object') {
+        const p = env.payload as { channelId?: string; emoji?: string; username?: string; id?: string };
+        if (p.channelId && p.emoji) {
+          io.to(p.channelId).emit('voice_room_reaction_burst', p);
+        }
       }
     },
     onError: (err) => {
@@ -2678,6 +2691,13 @@ function persistAndEmitDirectCallLog(
       }
       for (const sId of targetSockets) {
         io.to(sId).emit('missed_call_recorded', {
+          call: missedRec,
+          unreadCount: missedCallsStore.countUnread(userB.username),
+        });
+      }
+      if (redisBus?.isConnected()) {
+        void redisBus.publish('cluster:missed_call', {
+          targetUsername: userB.username,
           call: missedRec,
           unreadCount: missedCallsStore.countUnread(userB.username),
         });
@@ -4734,6 +4754,15 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
     void redisBus.start();
   }
   void initStorageEngine(messages, { accounts: registeredAccounts, auditLogs }).then(() => {
+    const kvBackend = sqliteStore.asKvBackend();
+    if (kvBackend.isActive()) {
+      paymentHubStore.attachKvBackend(kvBackend);
+      adsStore.attachKvBackend(kvBackend);
+      fcmTokenStore.attachKvBackend(kvBackend);
+      bookmarksStore.attachKvBackend(kvBackend);
+      missedCallsStore.attachKvBackend(kvBackend);
+      giveawayStore.attachKvBackend(kvBackend);
+    }
     sqliteStore.syncServersRelational(servers);
     if (process.env.NODE_ENV !== 'test') {
       healthWatchdog.start();

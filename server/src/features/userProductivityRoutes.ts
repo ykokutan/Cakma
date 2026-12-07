@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Express, RequestHandler, Response } from 'express';
 import type { Message } from '../types.js';
 import type { AuthenticatedRequest } from '../utils/adminAuth.js';
+import type { SqliteKvBackend } from '../sqliteStore.js';
 
 export const MAX_BOOKMARKS_PER_USER = 200;
 export const MAX_MISSED_CALLS_PER_USER = 50;
@@ -24,16 +25,42 @@ export interface MissedCallRecord {
   acked: boolean;
 }
 
+const BOOKMARKS_KV_KEY = 'store:user_bookmarks';
+const MISSED_CALLS_KV_KEY = 'store:missed_calls';
+
 export class BookmarksStore {
   private readonly filePath: string;
+  private kvBackend?: SqliteKvBackend;
   private byUser: Record<string, SyncedBookmarkEntry[]>;
 
-  constructor(filePath: string) {
+  constructor(filePath: string, kvBackend?: SqliteKvBackend) {
     this.filePath = filePath;
+    this.kvBackend = kvBackend;
     this.byUser = this.load();
   }
 
+  public attachKvBackend(kvBackend: SqliteKvBackend): void {
+    this.kvBackend = kvBackend;
+    if (!kvBackend.isActive()) return;
+    const fromSql =
+      kvBackend.get<Record<string, SyncedBookmarkEntry[]>>(BOOKMARKS_KV_KEY) ??
+      kvBackend.importLegacy?.<Record<string, SyncedBookmarkEntry[]>>(BOOKMARKS_KV_KEY, this.filePath);
+    if (fromSql && typeof fromSql === 'object' && !Array.isArray(fromSql)) {
+      this.byUser = fromSql;
+    } else {
+      kvBackend.set(BOOKMARKS_KV_KEY, this.byUser);
+    }
+  }
+
   private load(): Record<string, SyncedBookmarkEntry[]> {
+    if (this.kvBackend?.isActive()) {
+      const fromSql =
+        this.kvBackend.get<Record<string, SyncedBookmarkEntry[]>>(BOOKMARKS_KV_KEY) ??
+        this.kvBackend.importLegacy?.<Record<string, SyncedBookmarkEntry[]>>(BOOKMARKS_KV_KEY, this.filePath);
+      if (fromSql && typeof fromSql === 'object' && !Array.isArray(fromSql)) {
+        return fromSql;
+      }
+    }
     try {
       if (fs.existsSync(this.filePath)) {
         const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf-8')) as unknown;
@@ -48,6 +75,10 @@ export class BookmarksStore {
   }
 
   private persist(): void {
+    if (this.kvBackend?.isActive()) {
+      this.kvBackend.set(BOOKMARKS_KV_KEY, this.byUser);
+      return;
+    }
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
       const tmp = `${this.filePath}.${process.pid}.tmp`;
@@ -109,14 +140,37 @@ export class BookmarksStore {
 
 export class MissedCallsStore {
   private readonly filePath: string;
+  private kvBackend?: SqliteKvBackend;
   private byUser: Record<string, MissedCallRecord[]>;
 
-  constructor(filePath: string) {
+  constructor(filePath: string, kvBackend?: SqliteKvBackend) {
     this.filePath = filePath;
+    this.kvBackend = kvBackend;
     this.byUser = this.load();
   }
 
+  public attachKvBackend(kvBackend: SqliteKvBackend): void {
+    this.kvBackend = kvBackend;
+    if (!kvBackend.isActive()) return;
+    const fromSql =
+      kvBackend.get<Record<string, MissedCallRecord[]>>(MISSED_CALLS_KV_KEY) ??
+      kvBackend.importLegacy?.<Record<string, MissedCallRecord[]>>(MISSED_CALLS_KV_KEY, this.filePath);
+    if (fromSql && typeof fromSql === 'object' && !Array.isArray(fromSql)) {
+      this.byUser = fromSql;
+    } else {
+      kvBackend.set(MISSED_CALLS_KV_KEY, this.byUser);
+    }
+  }
+
   private load(): Record<string, MissedCallRecord[]> {
+    if (this.kvBackend?.isActive()) {
+      const fromSql =
+        this.kvBackend.get<Record<string, MissedCallRecord[]>>(MISSED_CALLS_KV_KEY) ??
+        this.kvBackend.importLegacy?.<Record<string, MissedCallRecord[]>>(MISSED_CALLS_KV_KEY, this.filePath);
+      if (fromSql && typeof fromSql === 'object' && !Array.isArray(fromSql)) {
+        return fromSql;
+      }
+    }
     try {
       if (fs.existsSync(this.filePath)) {
         const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf-8')) as unknown;
@@ -131,6 +185,10 @@ export class MissedCallsStore {
   }
 
   private persist(): void {
+    if (this.kvBackend?.isActive()) {
+      this.kvBackend.set(MISSED_CALLS_KV_KEY, this.byUser);
+      return;
+    }
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
       const tmp = `${this.filePath}.${process.pid}.tmp`;

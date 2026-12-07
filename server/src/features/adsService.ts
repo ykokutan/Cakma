@@ -6,6 +6,7 @@ import type { Express, Request, RequestHandler } from 'express';
 import type { IssuedLicense, RegisteredAccount } from '../types.js';
 import type { AdminPermission } from '../utils/adminPermissions.js';
 import { extractSessionToken, isPrivateOrReservedIp } from '../utils/adminAuth.js';
+import type { SqliteKvBackend } from '../sqliteStore.js';
 
 export type AdSlotId = 'discover_spotlight' | 'friends_sidebar' | 'auth_showcase';
 export type AdPlatformTarget = 'web' | 'desktop' | 'android';
@@ -369,16 +370,47 @@ export function resolveUserAdFreeStatus(
   return { adFree: false, reason: null };
 }
 
+const ADS_STORE_KV_KEY = 'store:ads_config';
+
 export class AdsStore {
   private readonly filePath: string;
+  private kvBackend?: SqliteKvBackend;
   private state: PersistedAdsState;
 
-  constructor(filePath: string) {
+  constructor(filePath: string, kvBackend?: SqliteKvBackend) {
     this.filePath = filePath;
+    this.kvBackend = kvBackend;
     this.state = this.loadFromDisk();
   }
 
+  attachKvBackend(kvBackend: SqliteKvBackend): void {
+    this.kvBackend = kvBackend;
+    if (!kvBackend.isActive()) return;
+    const fromSql =
+      kvBackend.get<Partial<PersistedAdsState>>(ADS_STORE_KV_KEY) ??
+      kvBackend.importLegacy?.<Partial<PersistedAdsState>>(ADS_STORE_KV_KEY, this.filePath);
+    if (fromSql) {
+      this.state = {
+        settings: sanitizeAdProviderSettings(fromSql.settings),
+        campaigns: Array.isArray(fromSql.campaigns) ? fromSql.campaigns : [],
+      };
+    } else {
+      kvBackend.set(ADS_STORE_KV_KEY, this.state);
+    }
+  }
+
   private loadFromDisk(): PersistedAdsState {
+    if (this.kvBackend?.isActive()) {
+      const fromSql =
+        this.kvBackend.get<Partial<PersistedAdsState>>(ADS_STORE_KV_KEY) ??
+        this.kvBackend.importLegacy?.<Partial<PersistedAdsState>>(ADS_STORE_KV_KEY, this.filePath);
+      if (fromSql) {
+        return {
+          settings: sanitizeAdProviderSettings(fromSql.settings),
+          campaigns: Array.isArray(fromSql.campaigns) ? fromSql.campaigns : [],
+        };
+      }
+    }
     try {
       if (fs.existsSync(this.filePath)) {
         const raw = JSON.parse(fs.readFileSync(this.filePath, 'utf-8')) as Partial<PersistedAdsState>;
@@ -397,6 +429,10 @@ export class AdsStore {
   }
 
   private persist(): void {
+    if (this.kvBackend?.isActive()) {
+      this.kvBackend.set(ADS_STORE_KV_KEY, this.state);
+      return;
+    }
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
       const tmp = `${this.filePath}.${process.pid}.tmp`;

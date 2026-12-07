@@ -5,6 +5,7 @@ import type { Express, RequestHandler } from 'express';
 import type { SystemConfig } from '../storage.js';
 import type { AuthenticatedRequest } from '../utils/adminAuth.js';
 import type { AdminPermission } from '../utils/adminPermissions.js';
+import type { SqliteKvBackend } from '../sqliteStore.js';
 
 export const DEFAULT_ANDROID_APP_LINK_SHA256 =
   '81:C7:23:EB:C9:0C:5B:AF:3C:20:52:F4:9A:2F:50:3C:52:A6:6E:82:97:39:4D:32:A4:16:76:3E:53:77:42:67';
@@ -71,16 +72,39 @@ export function createGoogleOAuthJwtAssertion(params: {
   return `${signingInput}.${base64UrlEncode(signature)}`;
 }
 
+const FCM_TOKENS_KV_KEY = 'store:fcm_tokens';
+
 export class FcmTokenStore {
   private readonly filePath: string;
+  private kvBackend?: SqliteKvBackend;
   private tokens: FcmTokenRecord[];
 
-  constructor(filePath: string) {
+  constructor(filePath: string, kvBackend?: SqliteKvBackend) {
     this.filePath = filePath;
+    this.kvBackend = kvBackend;
     this.tokens = this.load();
   }
 
+  attachKvBackend(kvBackend: SqliteKvBackend): void {
+    this.kvBackend = kvBackend;
+    if (!kvBackend.isActive()) return;
+    const fromSql =
+      kvBackend.get<FcmTokenRecord[]>(FCM_TOKENS_KV_KEY) ??
+      kvBackend.importLegacy?.<FcmTokenRecord[]>(FCM_TOKENS_KV_KEY, this.filePath);
+    if (Array.isArray(fromSql)) {
+      this.tokens = fromSql;
+    } else {
+      kvBackend.set(FCM_TOKENS_KV_KEY, this.tokens);
+    }
+  }
+
   private load(): FcmTokenRecord[] {
+    if (this.kvBackend?.isActive()) {
+      const fromSql =
+        this.kvBackend.get<FcmTokenRecord[]>(FCM_TOKENS_KV_KEY) ??
+        this.kvBackend.importLegacy?.<FcmTokenRecord[]>(FCM_TOKENS_KV_KEY, this.filePath);
+      if (Array.isArray(fromSql)) return fromSql;
+    }
     try {
       if (fs.existsSync(this.filePath)) {
         const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf-8')) as unknown;
@@ -93,6 +117,10 @@ export class FcmTokenStore {
   }
 
   private persist(): void {
+    if (this.kvBackend?.isActive()) {
+      this.kvBackend.set(FCM_TOKENS_KV_KEY, this.tokens);
+      return;
+    }
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
       const tmp = `${this.filePath}.${process.pid}.tmp`;
