@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { Request, Response } from 'express';
 import {
   extractSessionToken,
   isPrivateOrReservedIp,
   validateExternalWebhookUrl,
   createAuthMiddlewares,
+  type AuthenticatedRequest,
 } from '../utils/adminAuth.js';
 import type { RegisteredAccount } from '../types.js';
 
@@ -26,33 +28,38 @@ function makeAccount(overrides: Partial<RegisteredAccount> = {}): RegisteredAcco
 function createMockRes() {
   let statusCode = 200;
   let body: unknown = null;
-  const res: any = {
+  const mockRes = {
     status(code: number) {
       statusCode = code;
-      return res;
+      return mockRes;
     },
     json(data: unknown) {
       body = data;
-      return res;
+      return mockRes;
     },
   };
+  const res = mockRes as unknown as Response;
   return { res, getStatus: () => statusCode, getBody: () => body };
+}
+
+function asReq(raw: { headers?: Record<string, string>; params?: Record<string, string> }): Request {
+  return raw as unknown as Request;
 }
 
 test('extractSessionToken prioritizes Bearer token over cookie and ignores __cookie__', () => {
   assert.equal(
-    extractSessionToken({ headers: { authorization: 'Bearer abc.123', cookie: 'cakma_session=cookie.tok' } } as any),
+    extractSessionToken(asReq({ headers: { authorization: 'Bearer abc.123', cookie: 'cakma_session=cookie.tok' } })),
     'abc.123'
   );
   assert.equal(
-    extractSessionToken({ headers: { authorization: 'Bearer __cookie__', cookie: 'cakma_session=cookie.tok' } } as any),
+    extractSessionToken(asReq({ headers: { authorization: 'Bearer __cookie__', cookie: 'cakma_session=cookie.tok' } })),
     'cookie.tok'
   );
   assert.equal(
-    extractSessionToken({ headers: { cookie: 'other=1; cakma_session=enc%2Etok' } } as any),
+    extractSessionToken(asReq({ headers: { cookie: 'other=1; cakma_session=enc%2Etok' } })),
     'enc.tok'
   );
-  assert.equal(extractSessionToken({ headers: {} } as any), null);
+  assert.equal(extractSessionToken(asReq({ headers: {} })), null);
 });
 
 test('createAuthMiddlewares enforces requireAuth, requireAdmin, and requireSelfOrAdmin', () => {
@@ -78,7 +85,7 @@ test('createAuthMiddlewares enforces requireAuth, requireAdmin, and requireSelfO
   {
     const m = createMockRes();
     let called = false;
-    requireAuth({ headers: {} } as any, m.res, () => {
+    requireAuth(asReq({ headers: {} }), m.res, () => {
       called = true;
     });
     assert.equal(called, false);
@@ -89,7 +96,7 @@ test('createAuthMiddlewares enforces requireAuth, requireAdmin, and requireSelfO
   {
     const m = createMockRes();
     let called = false;
-    requireAuth({ headers: { authorization: 'Bearer tok_ali_revoked' } } as any, m.res, () => {
+    requireAuth(asReq({ headers: { authorization: 'Bearer tok_ali_revoked' } }), m.res, () => {
       called = true;
     });
     assert.equal(called, false);
@@ -100,7 +107,7 @@ test('createAuthMiddlewares enforces requireAuth, requireAdmin, and requireSelfO
   {
     const m = createMockRes();
     let called = false;
-    requireAuth({ headers: { cookie: 'cakma_session=tok_banned' } } as any, m.res, () => {
+    requireAuth(asReq({ headers: { cookie: 'cakma_session=tok_banned' } }), m.res, () => {
       called = true;
     });
     assert.equal(called, false);
@@ -111,7 +118,7 @@ test('createAuthMiddlewares enforces requireAuth, requireAdmin, and requireSelfO
   {
     const mUser = createMockRes();
     let userCalled = false;
-    requireAdmin({ headers: { authorization: 'Bearer tok_ali_fresh' } } as any, mUser.res, () => {
+    requireAdmin(asReq({ headers: { authorization: 'Bearer tok_ali_fresh' } }), mUser.res, () => {
       userCalled = true;
     });
     assert.equal(userCalled, false);
@@ -119,7 +126,7 @@ test('createAuthMiddlewares enforces requireAuth, requireAdmin, and requireSelfO
 
     const mAdm = createMockRes();
     let admCalled = false;
-    const reqAdm: any = { headers: { cookie: 'cakma_session=tok_admin' } };
+    const reqAdm = asReq({ headers: { cookie: 'cakma_session=tok_admin' } }) as AuthenticatedRequest;
     requireAdmin(reqAdm, mAdm.res, () => {
       admCalled = true;
     });
@@ -132,14 +139,14 @@ test('createAuthMiddlewares enforces requireAuth, requireAdmin, and requireSelfO
     const mw = requireSelfOrAdmin('username');
     const mSelf = createMockRes();
     let selfOk = false;
-    mw({ headers: { authorization: 'Bearer tok_ali_fresh' }, params: { username: 'ali' } } as any, mSelf.res, () => {
+    mw(asReq({ headers: { authorization: 'Bearer tok_ali_fresh' }, params: { username: 'ali' } }), mSelf.res, () => {
       selfOk = true;
     });
     assert.equal(selfOk, true);
 
     const mOther = createMockRes();
     let otherOk = false;
-    mw({ headers: { authorization: 'Bearer tok_ali_fresh' }, params: { username: 'veli' } } as any, mOther.res, () => {
+    mw(asReq({ headers: { authorization: 'Bearer tok_ali_fresh' }, params: { username: 'veli' } }), mOther.res, () => {
       otherOk = true;
     });
     assert.equal(otherOk, false);
@@ -147,7 +154,7 @@ test('createAuthMiddlewares enforces requireAuth, requireAdmin, and requireSelfO
 
     const mAdmOther = createMockRes();
     let admOtherOk = false;
-    mw({ headers: { authorization: 'Bearer tok_admin' }, params: { username: 'veli' } } as any, mAdmOther.res, () => {
+    mw(asReq({ headers: { authorization: 'Bearer tok_admin' }, params: { username: 'veli' } }), mAdmOther.res, () => {
       admOtherOk = true;
     });
     assert.equal(admOtherOk, true);

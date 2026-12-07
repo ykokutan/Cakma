@@ -1,9 +1,20 @@
 import crypto from 'node:crypto';
-import express, { type Express, type Request } from 'express';
+import express, { type Express } from 'express';
+import { z } from 'zod';
 import type { RegisteredAccount, User, VerifiedConnection, VerifiedProviderId } from '../types.js';
 import type { SystemConfig } from '../storage.js';
 import { createAuthMiddlewares, type AuthenticatedRequest } from '../utils/adminAuth.js';
 import { hashPasswordAsync } from '../utils/authCrypto.js';
+import { validateBody } from '../validation/index.js';
+import {
+  OAuthAttemptStore,
+  extractSteamIdFromClaimedId,
+  fetchSteamProfileMetadata,
+  renderOAuthCallbackHtml,
+  resolveOAuthBaseUrl,
+} from './oauthProvidersAndHtml.js';
+
+export { extractSteamIdFromClaimedId, resolveOAuthBaseUrl, OAuthAttemptStore };
 
 export interface OAuthRoutesDeps {
   registeredAccounts: Map<string, RegisteredAccount>;
@@ -20,248 +31,42 @@ export interface OAuthRoutesDeps {
   addAuditLog: (action: string, details: string, type?: 'info' | 'warn' | 'voice' | 'auth') => void;
 }
 
-interface OAuthAttemptRecord {
-  attemptId: string;
-  pollSecretHash: string;
-  provider: VerifiedProviderId;
-  intent: 'login' | 'link';
-  linkUsername?: string;
-  inviteCode?: string;
-  createdAt: number;
-  status: 'pending' | 'completed' | 'requires_2fa' | 'error';
-  result?: {
-    token?: string;
-    mediaToken?: string;
-    username?: string;
-    pending2faToken?: string;
-    connection?: VerifiedConnection;
-    error?: string;
-    code?: string;
-  };
+const oauthStartSchema = z.object({
+  provider: z.string().trim().min(1).max(32),
+  intent: z.enum(['login', 'link']).optional(),
+  inviteCode: z.string().trim().max(64).optional(),
+});
+
+const patchConnectionSchema = z.object({
+  showOnProfile: z.boolean().optional(),
+});
+
+interface OAuthTokenResponse {
+  access_token?: string;
 }
 
-export function extractSteamIdFromClaimedId(claimedId: string): string | null {
-  const m = String(claimedId || '').match(/^https?:\/\/steamcommunity\.com\/openid\/id\/(\d{15,22})\/?$/i);
-  return m ? m[1] : null;
+interface GithubUserResponse {
+  id?: number | string;
+  login?: string;
+  name?: string;
+  html_url?: string;
+  avatar_url?: string;
+  email?: string;
+  public_repos?: number;
 }
 
-export function resolveOAuthBaseUrl(req: Request, cfg: SystemConfig): string {
-  const configured = String(cfg.oauthPublicBaseUrl || process.env.OAUTH_PUBLIC_BASE_URL || '')
-    .trim()
-    .replace(/\/+$/, '');
-  if (configured && /^https?:\/\//i.test(configured)) {
-    return configured;
-  }
-  const xfProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  const xfHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
-  const host = xfHost || String(req.get('host') || 'localhost:4000');
-  const proto = xfProto || req.protocol || (host.includes('localhost') || host.startsWith('127.') ? 'http' : 'https');
-  return `${proto}://${host}`;
+interface GithubEmailItem {
+  email?: string;
+  verified?: boolean;
+  primary?: boolean;
 }
 
-export class OAuthAttemptStore {
-  private readonly attempts = new Map<string, OAuthAttemptRecord>();
-  private readonly ttlMs = 10 * 60_000;
-
-  create(params: {
-    provider: VerifiedProviderId;
-    intent: 'login' | 'link';
-    linkUsername?: string;
-    inviteCode?: string;
-  }): { attemptId: string; pollSecret: string } {
-    this.prune();
-    const attemptId = crypto.randomBytes(16).toString('hex');
-    const pollSecret = crypto.randomBytes(24).toString('hex');
-    const pollSecretHash = crypto.createHash('sha256').update(pollSecret).digest('hex');
-    this.attempts.set(attemptId, {
-      attemptId,
-      pollSecretHash,
-      provider: params.provider,
-      intent: params.intent,
-      linkUsername: params.linkUsername,
-      inviteCode: params.inviteCode,
-      createdAt: Date.now(),
-      status: 'pending',
-    });
-    return { attemptId, pollSecret };
-  }
-
-  getPending(attemptId: string, expectedProvider?: VerifiedProviderId): OAuthAttemptRecord | null {
-    this.prune();
-    const rec = this.attempts.get(attemptId);
-    if (!rec || rec.status !== 'pending') return null;
-    if (expectedProvider && rec.provider !== expectedProvider) return null;
-    return rec;
-  }
-
-  complete(
-    attemptId: string,
-    status: 'completed' | 'requires_2fa' | 'error',
-    result: OAuthAttemptRecord['result']
-  ): boolean {
-    const rec = this.attempts.get(attemptId);
-    if (!rec) return false;
-    rec.status = status;
-    rec.result = result;
-    return true;
-  }
-
-  poll(
-    attemptId: string,
-    secret: string
-  ):
-    | { ok: true; status: 'pending' }
-    | { ok: true; status: 'completed' | 'requires_2fa'; result: NonNullable<OAuthAttemptRecord['result']> }
-    | { ok: false; status: 'error' | 'not_found'; error: string; code?: string } {
-    this.prune();
-    const rec = this.attempts.get(attemptId);
-    if (!rec) {
-      return { ok: false, status: 'not_found', error: 'OAuth oturumu bulunamadı veya süresi doldu.' };
-    }
-    const providedHash = crypto.createHash('sha256').update(String(secret || '')).digest('hex');
-    if (
-      providedHash.length !== rec.pollSecretHash.length ||
-      !crypto.timingSafeEqual(Buffer.from(providedHash), Buffer.from(rec.pollSecretHash))
-    ) {
-      return { ok: false, status: 'error', error: 'Geçersiz doğrulama anahtarı.' };
-    }
-    if (rec.status === 'pending') {
-      return { ok: true, status: 'pending' };
-    }
-    this.attempts.delete(attemptId);
-    if (rec.status === 'error') {
-      return {
-        ok: false,
-        status: 'error',
-        error: rec.result?.error || 'Kimlik doğrulama tamamlanamadı.',
-        code: rec.result?.code,
-      };
-    }
-    return { ok: true, status: rec.status, result: rec.result || {} };
-  }
-
-  private prune() {
-    const now = Date.now();
-    for (const [id, rec] of this.attempts.entries()) {
-      if (now - rec.createdAt > this.ttlMs) {
-        this.attempts.delete(id);
-      }
-    }
-  }
-}
-
-async function fetchSteamProfileMetadata(
-  steamId: string,
-  steamWebApiKey?: string
-): Promise<{
-  username: string;
-  displayName?: string;
-  profileUrl: string;
-  avatarUrl?: string;
-  metadata: { gameCount?: number; currentGame?: string };
-}> {
-  const profileUrl = `https://steamcommunity.com/profiles/${steamId}`;
-  const key = String(steamWebApiKey || process.env.STEAM_WEB_API_KEY || '').trim();
-  const metadata: { gameCount?: number; currentGame?: string } = {};
-
-  if (key) {
-    try {
-      const sumRes = await fetch(
-        `https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key=${encodeURIComponent(key)}&steamids=${encodeURIComponent(steamId)}`,
-        { signal: AbortSignal.timeout(6000) }
-      );
-      if (sumRes.ok) {
-        const sumData = (await sumRes.json()) as any;
-        const player = sumData?.response?.players?.[0];
-        if (player) {
-          if (typeof player.gameextrainfo === 'string' && player.gameextrainfo.trim()) {
-            metadata.currentGame = player.gameextrainfo.trim().slice(0, 64);
-          }
-          try {
-            const ownedRes = await fetch(
-              `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${encodeURIComponent(key)}&steamid=${encodeURIComponent(steamId)}&include_played_free_games=1`,
-              { signal: AbortSignal.timeout(6000) }
-            );
-            if (ownedRes.ok) {
-              const ownedData = (await ownedRes.json()) as any;
-              if (typeof ownedData?.response?.game_count === 'number') {
-                metadata.gameCount = ownedData.response.game_count;
-              }
-            }
-          } catch {}
-          return {
-            username: String(player.personaname || `Steam-${steamId.slice(-4)}`).slice(0, 40),
-            displayName: String(player.realname || player.personaname || '').slice(0, 48) || undefined,
-            profileUrl: String(player.profileurl || profileUrl),
-            avatarUrl: String(player.avatarfull || player.avatarmedium || '') || undefined,
-            metadata,
-          };
-        }
-      }
-    } catch {}
-  }
-
-  // Open XML community fallback (works even without STEAM_WEB_API_KEY)
-  try {
-    const xmlRes = await fetch(`${profileUrl}/?xml=1`, { signal: AbortSignal.timeout(6000) });
-    if (xmlRes.ok) {
-      const xml = await xmlRes.text();
-      const idMatch = xml.match(/<steamID><!\[CDATA\[(.*?)\]\]><\/steamID>/i);
-      const avatarMatch = xml.match(/<avatarFull><!\[CDATA\[(.*?)\]\]><\/avatarFull>/i);
-      const gameMatch = xml.match(/<inGameInfo>[\s\S]*?<gameName><!\[CDATA\[(.*?)\]\]><\/gameName>/i);
-      if (gameMatch?.[1]) metadata.currentGame = gameMatch[1].trim().slice(0, 64);
-      return {
-        username: idMatch?.[1]?.trim().slice(0, 40) || `Steam-${steamId.slice(-4)}`,
-        profileUrl,
-        avatarUrl: avatarMatch?.[1]?.trim() || undefined,
-        metadata,
-      };
-    }
-  } catch {}
-
-  return {
-    username: `Steam-${steamId.slice(-4)}`,
-    profileUrl,
-    metadata,
-  };
-}
-
-function renderOAuthCallbackHtml(params: { ok: boolean; title: string; subtitle: string; attemptId: string }): string {
-  const color = params.ok ? '#34d399' : '#fb7185';
-  const icon = params.ok ? '✅' : '⚠️';
-  const esc = (s: string) =>
-    String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
-  return `<!doctype html>
-<html lang="tr">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>${esc(params.title)} — Çakma</title>
-  <style>
-    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#090b10; color:#fff; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
-    .card { max-width:400px; width:100%; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.14); border-radius:20px; padding:24px; text-align:center; }
-    h1 { font-size:18px; margin:12px 0 8px; color:${color}; }
-    p { font-size:13px; color:rgba(255,255,255,0.72); line-height:1.5; margin:0 0 18px; }
-    button { background:#3b82f6; color:#fff; border:none; border-radius:12px; padding:10px 18px; font-weight:700; cursor:pointer; font-size:13px; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div style="font-size:34px">${icon}</div>
-    <h1>${esc(params.title)}</h1>
-    <p>${esc(params.subtitle)}</p>
-    <button onclick="window.close()">Pencereyi Kapat</button>
-  </div>
-  <script>
-    try {
-      if (window.opener) {
-        window.opener.postMessage({ type: 'cakma-oauth-done', attemptId: ${JSON.stringify(params.attemptId)}, ok: ${params.ok} }, '*');
-      }
-    } catch (e) {}
-    setTimeout(function() { try { window.close(); } catch (e) {} }, 1200);
-  </script>
-</body>
-</html>`;
+interface GoogleUserInfoResponse {
+  sub?: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+  picture?: string;
 }
 
 export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoutesDeps): {
@@ -303,11 +108,12 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
     });
   });
 
-  app.post('/api/oauth/start', express.json({ limit: '16kb' }), (req, res) => {
+  app.post('/api/oauth/start', express.json({ limit: '16kb' }), validateBody(oauthStartSchema), (req, res) => {
     const cfg = deps.getSystemConfig();
-    const providerRaw = String(req.body?.provider || '').trim().toLowerCase();
-    const intent = req.body?.intent === 'link' ? 'link' : 'login';
-    const inviteCode = typeof req.body?.inviteCode === 'string' ? req.body.inviteCode.trim().slice(0, 64) : undefined;
+    const body = req.body as z.infer<typeof oauthStartSchema>;
+    const providerRaw = body.provider.toLowerCase();
+    const intent = body.intent === 'link' ? 'link' : 'login';
+    const inviteCode = body.inviteCode;
 
     if (providerRaw !== 'steam' && providerRaw !== 'github' && providerRaw !== 'google') {
       return res.status(400).json({ ok: false, error: 'Desteklenmeyen kimlik sağlayıcı.' });
@@ -320,7 +126,6 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
 
     let linkUsername: string | undefined;
     if (intent === 'link') {
-      // Require active session for linking to existing account
       const authHeader = req.headers.authorization;
       const bearer = typeof authHeader === 'string' && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
       const cookieHeader = Array.isArray(req.headers.cookie) ? req.headers.cookie.join(';') : String(req.headers.cookie || '');
@@ -333,12 +138,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
       linkUsername = verified.username;
     }
 
-    const { attemptId, pollSecret } = attemptStore.create({
-      provider,
-      intent,
-      linkUsername,
-      inviteCode,
-    });
+    const { attemptId, pollSecret } = attemptStore.create({ provider, intent, linkUsername, inviteCode });
     const baseUrl = resolveOAuthBaseUrl(req, cfg);
     const callbackUrl = `${baseUrl}/api/oauth/callback/${provider}`;
 
@@ -385,11 +185,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
       return res.status(400).send('Geçersiz sağlayıcı');
     }
     const provider: VerifiedProviderId = providerRaw;
-    const attemptId =
-      provider === 'steam'
-        ? String(req.query.attempt || '').trim()
-        : String(req.query.state || '').trim();
-
+    const attemptId = provider === 'steam' ? String(req.query.attempt || '').trim() : String(req.query.state || '').trim();
     const attempt = attemptStore.getPending(attemptId, provider);
     if (!attempt) {
       return res.status(400).send(
@@ -409,12 +205,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
     const failCallback = (message: string, code?: string) => {
       attemptStore.complete(attemptId, 'error', { error: message, code });
       return res.status(400).send(
-        renderOAuthCallbackHtml({
-          ok: false,
-          title: 'Bağlantı Tamamlanamadı',
-          subtitle: message,
-          attemptId,
-        })
+        renderOAuthCallbackHtml({ ok: false, title: 'Bağlantı Tamamlanamadı', subtitle: message, attemptId })
       );
     };
 
@@ -430,14 +221,10 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
       if (provider === 'steam') {
         const claimedId = String(req.query['openid.claimed_id'] || '');
         const extractedId = extractSteamIdFromClaimedId(claimedId);
-        if (!extractedId) {
-          return failCallback('Steam OpenID kimliği doğrulanamadı.');
-        }
+        if (!extractedId) return failCallback('Steam OpenID kimliği doğrulanamadı.');
         const verifyParams = new URLSearchParams();
         for (const [k, v] of Object.entries(req.query)) {
-          if (k.startsWith('openid.') && typeof v === 'string') {
-            verifyParams.set(k, v);
-          }
+          if (k.startsWith('openid.') && typeof v === 'string') verifyParams.set(k, v);
         }
         verifyParams.set('openid.mode', 'check_authentication');
         const verifyResp = await fetch('https://steamcommunity.com/openid/login', {
@@ -464,15 +251,10 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
         const tokenResp = await fetch('https://github.com/login/oauth/access_token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            client_id: gh.clientId,
-            client_secret: gh.clientSecret,
-            code,
-            redirect_uri: callbackUrl,
-          }),
+          body: JSON.stringify({ client_id: gh.clientId, client_secret: gh.clientSecret, code, redirect_uri: callbackUrl }),
           signal: AbortSignal.timeout(8000),
         });
-        const tokenJson = (await tokenResp.json()) as any;
+        const tokenJson = (await tokenResp.json()) as OAuthTokenResponse;
         const accessToken = String(tokenJson?.access_token || '');
         if (!accessToken) return failCallback('GitHub erişim anahtarı alınamadı.');
 
@@ -484,7 +266,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
           },
           signal: AbortSignal.timeout(8000),
         });
-        const ghUser = (await userResp.json()) as any;
+        const ghUser = (await userResp.json()) as GithubUserResponse;
         if (!ghUser?.id) return failCallback('GitHub profil bilgileri alınamadı.');
         externalId = String(ghUser.id);
         extUsername = String(ghUser.login || `gh-${externalId}`).slice(0, 40);
@@ -503,7 +285,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
               signal: AbortSignal.timeout(6000),
             });
             if (emResp.ok) {
-              const emList = (await emResp.json()) as any[];
+              const emList = (await emResp.json()) as GithubEmailItem[];
               const primary = Array.isArray(emList)
                 ? emList.find((e) => e.verified && e.primary) || emList.find((e) => e.verified)
                 : null;
@@ -511,10 +293,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
             }
           } catch {}
         }
-        extMetadata = {
-          publicRepos: typeof ghUser.public_repos === 'number' ? ghUser.public_repos : undefined,
-          email: extEmail,
-        };
+        extMetadata = { publicRepos: typeof ghUser.public_repos === 'number' ? ghUser.public_repos : undefined, email: extEmail };
       } else {
         const code = String(req.query.code || '').trim();
         if (!code) return failCallback('Google yetkilendirme kodu alınamadı.');
@@ -531,7 +310,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
           }).toString(),
           signal: AbortSignal.timeout(8000),
         });
-        const tokenJson = (await tokenResp.json()) as any;
+        const tokenJson = (await tokenResp.json()) as OAuthTokenResponse;
         const accessToken = String(tokenJson?.access_token || '');
         if (!accessToken) return failCallback('Google erişim anahtarı alınamadı.');
 
@@ -539,7 +318,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
           headers: { Authorization: `Bearer ${accessToken}` },
           signal: AbortSignal.timeout(8000),
         });
-        const gUser = (await userResp.json()) as any;
+        const gUser = (await userResp.json()) as GoogleUserInfoResponse;
         if (!gUser?.sub) return failCallback('Google profil bilgileri alınamadı.');
         externalId = String(gUser.sub);
         extEmail = typeof gUser.email === 'string' && gUser.email_verified ? gUser.email.toLowerCase() : undefined;
@@ -548,8 +327,9 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
         extAvatarUrl = typeof gUser.picture === 'string' ? gUser.picture : undefined;
         extMetadata = { email: extEmail };
       }
-    } catch (err: any) {
-      return failCallback(err?.message || 'Harici sağlayıcı ile iletişim kurulamadı.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error && err.message ? err.message : 'Harici sağlayıcı ile iletişim kurulamadı.';
+      return failCallback(msg);
     }
 
     const verifiedConn: VerifiedConnection = {
@@ -602,12 +382,9 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
       }
     };
 
-    // Case A: Account Linking to existing signed-in user
     if (attempt.intent === 'link' && attempt.linkUsername) {
       const targetAcc = deps.registeredAccounts.get(attempt.linkUsername.toLowerCase());
-      if (!targetAcc) {
-        return failCallback('Hesabınız bulunamadı.');
-      }
+      if (!targetAcc) return failCallback('Hesabınız bulunamadı.');
       for (const other of deps.registeredAccounts.values()) {
         if (other.username.toLowerCase() === targetAcc.username.toLowerCase()) continue;
         if (other.verifiedConnections?.some((c) => c.provider === provider && c.externalId === externalId)) {
@@ -633,7 +410,6 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
       );
     }
 
-    // Case B: One-Click Login / Auto-Registration
     let matchedAcc: RegisteredAccount | undefined;
     for (const acc of deps.registeredAccounts.values()) {
       if (acc.verifiedConnections?.some((c) => c.provider === provider && c.externalId === externalId)) {
@@ -658,10 +434,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
       deps.saveAccounts(deps.registeredAccounts);
       if (matchedAcc.twoFactorEnabled) {
         const pending2faToken = deps.generatePending2faToken(matchedAcc.username);
-        attemptStore.complete(attemptId, 'requires_2fa', {
-          pending2faToken,
-          username: matchedAcc.username,
-        });
+        attemptStore.complete(attemptId, 'requires_2fa', { pending2faToken, username: matchedAcc.username });
         return res.send(
           renderOAuthCallbackHtml({
             ok: true,
@@ -674,11 +447,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
       const token = deps.generateSessionToken(matchedAcc.username);
       const mediaToken = deps.generateMediaToken(matchedAcc.username);
       deps.addAuditLog('OAUTH_GIRIS', `${matchedAcc.username}, ${provider.toUpperCase()} ile giriş yaptı.`, 'auth');
-      attemptStore.complete(attemptId, 'completed', {
-        token,
-        mediaToken,
-        username: matchedAcc.username,
-      });
+      attemptStore.complete(attemptId, 'completed', { token, mediaToken, username: matchedAcc.username });
       return res.send(
         renderOAuthCallbackHtml({
           ok: true,
@@ -689,7 +458,6 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
       );
     }
 
-    // Auto-create new account via OAuth/Steam
     if (cfg.registrationEnabled === false) {
       return failCallback('Yeni üye kayıtları yönetici tarafından geçici olarak kapatılmıştır.');
     }
@@ -698,19 +466,15 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
       const code = String(attempt.inviteCode || '').trim().toUpperCase();
       const inv = (cfg.registrationInvites || []).find((i) => i.code.toUpperCase() === code);
       if (!inv || inv.uses >= inv.maxUses || (inv.expiresAt && Date.now() > inv.expiresAt)) {
-        return failCallback(
-          'Davet zorunlu mod açık: Geçerli bir kayıt davet kodu girerek tekrar deneyin.',
-          'INVITE_REQUIRED'
-        );
+        return failCallback('Davet zorunlu mod açık: Geçerli bir kayıt davet kodu girerek tekrar deneyin.', 'INVITE_REQUIRED');
       }
       inv.uses += 1;
       deps.saveSystemConfig(cfg);
     }
 
-    const baseRaw = (extUsername || `${provider}user`)
-      .replace(/[^a-zA-Z0-9._-]/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 16) || provider;
+    const baseRaw =
+      (extUsername || `${provider}user`).replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^_+|_+$/g, '').slice(0, 16) ||
+      provider;
     let candidate = baseRaw.length >= 3 ? baseRaw : `${baseRaw}_user`;
     let suffix = 1;
     while (deps.registeredAccounts.has(candidate.toLowerCase())) {
@@ -745,11 +509,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
 
     const token = deps.generateSessionToken(newAccount.username);
     const mediaToken = deps.generateMediaToken(newAccount.username);
-    attemptStore.complete(attemptId, 'completed', {
-      token,
-      mediaToken,
-      username: newAccount.username,
-    });
+    attemptStore.complete(attemptId, 'completed', { token, mediaToken, username: newAccount.username });
     return res.send(
       renderOAuthCallbackHtml({
         ok: true,
@@ -772,38 +532,35 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
         ...(polled.code ? { code: polled.code } : {}),
       });
     }
-    if (polled.status === 'pending') {
-      return res.json({ ok: true, status: 'pending' });
-    }
-    return res.json({
-      ok: true,
-      status: polled.status,
-      ...polled.result,
-    });
+    if (polled.status === 'pending') return res.json({ ok: true, status: 'pending' });
+    return res.json({ ok: true, status: polled.status, ...polled.result });
   });
 
-  app.patch('/api/oauth/connections/:provider', requireAuth, express.json({ limit: '16kb' }), (req, res) => {
-    const acc = (req as AuthenticatedRequest).authUser!.account;
-    const provider = String(req.params.provider || '').trim().toLowerCase();
-    const list = Array.isArray(acc.verifiedConnections) ? [...acc.verifiedConnections] : [];
-    const target = list.find((c) => c.provider === provider);
-    if (!target) {
-      return res.status(404).json({ ok: false, error: 'Bağlı hesap bulunamadı.' });
-    }
-    if (typeof req.body?.showOnProfile === 'boolean') {
-      target.showOnProfile = req.body.showOnProfile;
-    }
-    acc.verifiedConnections = list;
-    deps.saveAccounts(deps.registeredAccounts);
-    for (const u of deps.activeUsers.values()) {
-      if (u.username.toLowerCase() === acc.username.toLowerCase()) {
-        u.verifiedConnections = [...list];
-        deps.syncUserMembershipProfiles(u);
-        deps.emitUserUpdated(u);
+  app.patch(
+    '/api/oauth/connections/:provider',
+    requireAuth,
+    express.json({ limit: '16kb' }),
+    validateBody(patchConnectionSchema),
+    (req, res) => {
+      const acc = (req as AuthenticatedRequest).authUser!.account;
+      const provider = String(req.params.provider || '').trim().toLowerCase();
+      const list = Array.isArray(acc.verifiedConnections) ? [...acc.verifiedConnections] : [];
+      const target = list.find((c) => c.provider === provider);
+      if (!target) return res.status(404).json({ ok: false, error: 'Bağlı hesap bulunamadı.' });
+      const body = req.body as z.infer<typeof patchConnectionSchema>;
+      if (typeof body.showOnProfile === 'boolean') target.showOnProfile = body.showOnProfile;
+      acc.verifiedConnections = list;
+      deps.saveAccounts(deps.registeredAccounts);
+      for (const u of deps.activeUsers.values()) {
+        if (u.username.toLowerCase() === acc.username.toLowerCase()) {
+          u.verifiedConnections = [...list];
+          deps.syncUserMembershipProfiles(u);
+          deps.emitUserUpdated(u);
+        }
       }
+      return res.json({ ok: true, verifiedConnections: list });
     }
-    return res.json({ ok: true, verifiedConnections: list });
-  });
+  );
 
   app.delete('/api/oauth/connections/:provider', requireAuth, (req, res) => {
     const acc = (req as AuthenticatedRequest).authUser!.account;
@@ -833,9 +590,7 @@ export function registerOAuthAndConnectionsRoutes(app: Express, deps: OAuthRoute
     const acc = (req as AuthenticatedRequest).authUser!.account;
     const list = Array.isArray(acc.verifiedConnections) ? [...acc.verifiedConnections] : [];
     const steamConn = list.find((c) => c.provider === 'steam');
-    if (!steamConn) {
-      return res.status(404).json({ ok: false, error: 'Bağlı Steam hesabı yok.' });
-    }
+    if (!steamConn) return res.status(404).json({ ok: false, error: 'Bağlı Steam hesabı yok.' });
     const cfg = deps.getSystemConfig();
     const fresh = await fetchSteamProfileMetadata(steamConn.externalId, cfg.steamWebApiKey);
     steamConn.username = fresh.username;

@@ -145,7 +145,7 @@ export interface SocketChatAndServerSlice {
     category?: ServerCategory;
     tags?: string[];
   }) => void;
-  restoreServerBackup: (serverId: string, backupData: any) => void;
+  restoreServerBackup: (serverId: string, backupData: Record<string, unknown>) => void;
   createServerRole: (data: { serverId: string; name: string; color: string; icon?: string; permissions: ServerPermission[] }) => void;
   updateServerRole: (data: { serverId: string; roleId: string; name: string; color: string; icon?: string; permissions: ServerPermission[]; position?: number }) => void;
   deleteServerRole: (serverId: string, roleId: string) => void;

@@ -7,6 +7,8 @@ import {
   getLoadedDedicatedSqliteStore,
   getOrInitDedicatedSqliteStore,
 } from './sqliteStorage.js';
+import type { DedicatedAntiRaidConfig } from './parityHelpers.js';
+import type { DedicatedFriendRequest, DedicatedMessage } from './types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -113,13 +115,13 @@ export interface DedicatedScheduledMessage {
 export interface DedicatedPersistedState {
   accounts: DedicatedStoredAccount[];
   channels: DedicatedStoredChannel[];
-  messages: Record<string, any[]>;
-  friendRequests: any[];
+  messages: Record<string, DedicatedMessage[]>;
+  friendRequests: DedicatedFriendRequest[];
   categories?: DedicatedChannelCategory[];
   webhooks?: DedicatedWebhook[];
   scheduledMessages?: DedicatedScheduledMessage[];
   nicknames?: Record<string, string>;
-  antiRaidConfig?: any;
+  antiRaidConfig?: Partial<DedicatedAntiRaidConfig>;
   raidLockdownUntil?: number | null;
 }
 
@@ -146,7 +148,7 @@ export function getDedicatedStorageEngineName(dataDir = DEFAULT_DATA_DIR): strin
 export function writeDedicatedStateSync(snapshot: DedicatedPersistedState, dataDir = DEFAULT_DATA_DIR) {
   try {
     fs.mkdirSync(dataDir, { recursive: true });
-    const boundedMessages: Record<string, any[]> = {};
+    const boundedMessages: Record<string, DedicatedMessage[]> = {};
     for (const [chId, list] of Object.entries(snapshot.messages || {})) {
       if (Array.isArray(list)) {
         boundedMessages[chId] = list.slice(-MAX_MESSAGES_PER_CHANNEL);
@@ -182,13 +184,13 @@ export function writeDedicatedStateSync(snapshot: DedicatedPersistedState, dataD
 export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promise<{
   accounts: Map<string, DedicatedStoredAccount>;
   channels: DedicatedStoredChannel[];
-  messages: Record<string, any[]>;
-  friendRequests: Map<string, any>;
+  messages: Record<string, DedicatedMessage[]>;
+  friendRequests: Map<string, DedicatedFriendRequest>;
   categories: DedicatedChannelCategory[];
   webhooks: DedicatedWebhook[];
   scheduledMessages: DedicatedScheduledMessage[];
   nicknames: Record<string, string>;
-  antiRaidConfig?: any;
+  antiRaidConfig?: Partial<DedicatedAntiRaidConfig>;
   raidLockdownUntil?: number | null;
 }> {
   const targetDir = opts.dataDir || DEFAULT_DATA_DIR;
@@ -224,7 +226,7 @@ export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promi
           ? parsed.channels
           : opts.defaultChannels;
       const messages = parsed.messages && typeof parsed.messages === 'object' ? parsed.messages : {};
-      const friendRequests = new Map<string, any>();
+      const friendRequests = new Map<string, DedicatedFriendRequest>();
       for (const req of parsed.friendRequests || []) {
         if (req?.id) {
           friendRequests.set(req.id, req);
@@ -283,8 +285,8 @@ export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promi
 
   const accounts = new Map<string, DedicatedStoredAccount>([['admin', adminAccount]]);
   const channels = [...opts.defaultChannels];
-  const messages: Record<string, any[]> = {};
-  const friendRequests = new Map<string, any>();
+  const messages: Record<string, DedicatedMessage[]> = {};
+  const friendRequests = new Map<string, DedicatedFriendRequest>();
   const categories: DedicatedChannelCategory[] = [];
   const webhooks: DedicatedWebhook[] = [];
   const scheduledMessages: DedicatedScheduledMessage[] = [];
@@ -320,8 +322,8 @@ export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promi
 export function scheduleDedicatedStateSave(
   accounts: Map<string, DedicatedStoredAccount>,
   channels: DedicatedStoredChannel[],
-  messages: Record<string, any[]>,
-  friendRequests: Map<string, any>,
+  messages: Record<string, DedicatedMessage[]>,
+  friendRequests: Map<string, DedicatedFriendRequest>,
   delayMs = 250,
   dataDir = DEFAULT_DATA_DIR,
   extra?: {
@@ -329,7 +331,7 @@ export function scheduleDedicatedStateSave(
     webhooks?: DedicatedWebhook[];
     scheduledMessages?: DedicatedScheduledMessage[];
     nicknames?: Record<string, string>;
-    antiRaidConfig?: any;
+    antiRaidConfig?: Partial<DedicatedAntiRaidConfig>;
     raidLockdownUntil?: number | null;
   }
 ) {

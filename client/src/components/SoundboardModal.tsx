@@ -16,7 +16,12 @@ interface SoundboardModalProps {
   connectedVoiceChannelName?: string | null;
 }
 
-type ExtendedSound = SoundboardItem & { audioUrl?: string; isServerSound?: boolean; canDelete?: boolean };
+type ExtendedSound = Omit<SoundboardItem, 'category'> & {
+  category: SoundboardItem['category'] | 'custom';
+  audioUrl?: string;
+  isServerSound?: boolean;
+  canDelete?: boolean;
+};
 
 export const SoundboardModal: React.FC<SoundboardModalProps> = ({
   isOpen,
@@ -29,7 +34,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
   const { customSoundboard, addServerSound, deleteServerSound } = useWorkspace();
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'server' | 'meme' | 'gaming' | 'reaction' | 'alert' | 'custom'>('all');
   const [lastPlayedId, setLastPlayedId] = useState<string | null>(null);
-  const [customSounds, setCustomSounds] = useState<Array<SoundboardItem & { audioUrl?: string }>>(() => {
+  const [customSounds, setCustomSounds] = useState<Array<ExtendedSound>>(() => {
     try {
       const saved = localStorage.getItem('dc_custom_sounds');
       return saved ? JSON.parse(saved) : [];
@@ -64,7 +69,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
         id: clip.id,
         name: clip.name,
         emoji: clip.emoji || '🔊',
-        category: 'custom' as any,
+        category: 'custom',
         description: `${activeServer?.name || 'Sunucu'} Ortak Sesi (@${clip.uploadedBy})`,
         audioUrl: resolveMediaUrl(clip.dataUrl, currentServerHost),
         isServerSound: true,
@@ -76,7 +81,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
     id: cs.id,
     name: cs.name,
     emoji: '🎵',
-    category: 'custom' as any,
+    category: 'custom',
     description: 'Ayarlardan Eklenen Özel Ses',
     audioUrl: cs.dataUrl,
   }));
@@ -129,11 +134,11 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       const base64 = reader.result as string;
-      const newSound: SoundboardItem & { audioUrl?: string } = {
+      const newSound: ExtendedSound = {
         id: `custom-${Date.now()}`,
         name: soundName,
         emoji: '🎵',
-        category: 'custom' as any,
+        category: 'custom',
         description: 'Özel Yüklenen Ses',
         audioUrl: base64,
       };

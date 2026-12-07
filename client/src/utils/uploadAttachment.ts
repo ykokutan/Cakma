@@ -79,14 +79,15 @@ export async function uploadDataUrlAttachment(
       const errJson = (await resp.json().catch(() => null)) as { error?: string } | null;
       throw new Error(errJson?.error || `"${params.name}" sunucu tarafından reddedildi.`);
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
     if (
-      err?.message &&
-      (err.message.includes('çok büyük') ||
-        err.message.includes('reddedildi') ||
-        err.message.includes('Çalıştırılabilir') ||
-        err.message.includes('limit') ||
-        err.message.includes('kota'))
+      msg &&
+      (msg.includes('çok büyük') ||
+        msg.includes('reddedildi') ||
+        msg.includes('Çalıştırılabilir') ||
+        msg.includes('limit') ||
+        msg.includes('kota'))
     ) {
       throw err;
     }
@@ -197,9 +198,11 @@ export async function uploadBinaryWithProgress(
       xhr.send(params.blob);
     });
     return uploaded;
-  } catch (err: any) {
-    if (err?.name === 'AbortError') throw err;
-    if (err?.message === 'STREAM_ENDPOINT_404' || err?.message === 'NETWORK_UPLOAD_ERROR') {
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'AbortError') throw err;
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    const msg = err instanceof Error ? err.message : '';
+    if (msg === 'STREAM_ENDPOINT_404' || msg === 'NETWORK_UPLOAD_ERROR') {
       const dataUrl = await blobToDataUrl(params.blob);
       const res = await uploadDataUrlAttachment(
         host,
@@ -271,8 +274,8 @@ export async function uploadFileChunked(
         }
         lastErr = null;
         break;
-      } catch (err: any) {
-        if (err?.name === 'AbortError') throw err;
+      } catch (err: unknown) {
+        if ((err instanceof Error || err instanceof DOMException) && err.name === 'AbortError') throw err;
         lastErr = err instanceof Error ? err : new Error(String(err));
         if (attempt < 3) {
           await new Promise((r) => setTimeout(r, 250 * attempt));
@@ -403,8 +406,8 @@ export async function uploadEncryptedAttachmentFile(
       },
       opts
     );
-  } catch (err: any) {
-    if (err?.name === 'AbortError') throw err;
+  } catch (err: unknown) {
+    if ((err instanceof Error || err instanceof DOMException) && err.name === 'AbortError') throw err;
     const dataUrl = `data:application/octet-stream;base64,${bytesToBase64(encrypted.ciphertext)}`;
     uploaded = await uploadDataUrlAttachment(
       host,
@@ -481,8 +484,8 @@ export async function uploadGroupEncryptedAttachmentFile(
       },
       opts
     );
-  } catch (err: any) {
-    if (err?.name === 'AbortError') throw err;
+  } catch (err: unknown) {
+    if ((err instanceof Error || err instanceof DOMException) && err.name === 'AbortError') throw err;
     const dataUrl = `data:application/octet-stream;base64,${bytesToBase64(encrypted.ciphertext)}`;
     uploaded = await uploadDataUrlAttachment(
       host,

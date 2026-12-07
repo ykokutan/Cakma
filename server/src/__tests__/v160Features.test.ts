@@ -239,7 +239,7 @@ test('RedisRealtimeBus parses fragmented RESP2 frames and relays pub/sub events 
   const redisUrl = `redis://127.0.0.1:${addr.port}/0`;
 
   const receivedA: string[] = [];
-  const receivedB: Array<{ event: string; payload: any }> = [];
+  const receivedB: Array<{ event: string; payload: unknown }> = [];
 
   const busA = new RedisRealtimeBus({
     redisUrl,
@@ -262,7 +262,7 @@ test('RedisRealtimeBus parses fragmented RESP2 frames and relays pub/sub events 
     assert.equal(receivedA.length, 0); // No self-echo
     assert.equal(receivedB.length, 1);
     assert.equal(receivedB[0].event, 'cluster:system_announcement');
-    assert.equal(receivedB[0].payload.message, 'Bakim bitti');
+    assert.equal((receivedB[0].payload as { message?: string })?.message, 'Bakim bitti');
   } finally {
     await Promise.all([busA.stop(), busB.stop()]);
     for (const s of sockets) s.destroy();

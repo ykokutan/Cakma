@@ -20,6 +20,7 @@ import { pickDesktopCaptureSource } from '../../components/DesktopSourcePickerMo
 import { captureVideoStreamThumbnailDataUrl } from '../../utils/streamThumbnailCapture';
 import { loadCustomGameRules } from '../../utils/gameDetectionRules';
 import { appToast } from '../../utils/appDialogs';
+import type { LiveKitRoomHandle } from './useSocketCoreState';
 
 interface UseRealtimeVoiceAndScreenShareActionsParams {
   socket: Socket | null;
@@ -44,14 +45,24 @@ interface UseRealtimeVoiceAndScreenShareActionsParams {
   localStreamRef: MutableRefObject<MediaStream | null>;
   audioElementsRef: MutableRefObject<Map<string, HTMLAudioElement>>;
   peerConnectionsRef: MutableRefObject<Map<string, RTCPeerConnection>>;
-  livekitRoomRef: MutableRefObject<any>;
-  livekitScreenTracksRef: MutableRefObject<any[]>;
-  livekitRemoteVideoPubsRef: MutableRefObject<Map<string, any>>;
+  livekitRoomRef: MutableRefObject<LiveKitRoomHandle | null>;
+  livekitScreenTracksRef: MutableRefObject<Array<{ track?: MediaStreamTrack }>>;
+  livekitRemoteVideoPubsRef: MutableRefObject<Map<string, { setVideoQuality?: (q: number) => void }>>;
   screenShareStatsPrevRef: MutableRefObject<{ bytes: number; ts: number } | null>;
   tsSoundEffectsRef: MutableRefObject<boolean>;
   setVoicePasswordError: Dispatch<SetStateAction<string | null>>;
   setUnlockedChannelIds: Dispatch<SetStateAction<string[]>>;
-  setVoicePullInvite: Dispatch<SetStateAction<any>>;
+  setVoicePullInvite: Dispatch<
+    SetStateAction<{
+      requestId: string;
+      fromUserId: string;
+      fromUsername: string;
+      fromAvatar?: string;
+      targetChannelId: string;
+      channelName: string;
+      serverName: string;
+    } | null>
+  >;
   setVoicePullNotice: Dispatch<SetStateAction<{ status: 'sent' | 'accepted' | 'rejected'; message: string } | null>>;
   setRadioBotState: Dispatch<SetStateAction<RadioBotState>>;
   cleanupWebRTC: () => void;
@@ -445,7 +456,7 @@ export function useRealtimeVoiceAndScreenShareActions({
                 selfBrowserSurface: 'exclude',
               }
             : {}),
-        } as any);
+        } as DisplayMediaStreamOptions);
       }
 
       const videoTrack = rawStream.getVideoTracks()[0];
@@ -506,7 +517,7 @@ export function useRealtimeVoiceAndScreenShareActions({
               simulcast: track.kind === 'video',
               videoEncoding: track.kind === 'video' ? { maxBitrate: videoBitrateBps, maxFramerate: fps } : undefined,
             });
-            livekitScreenTracksRef.current.push(pub);
+            livekitScreenTracksRef.current.push(pub as { track?: MediaStreamTrack });
           }
         } catch (err) {
           console.warn('[SFU] Ekran paylaşımı LiveKit üzerinden yayınlanamadı:', err);
@@ -602,7 +613,7 @@ export function useRealtimeVoiceAndScreenShareActions({
                 : quality === '720'
                   ? VideoQuality.MEDIUM
                   : VideoQuality.HIGH;
-            lkPub.setVideoQuality(mapped);
+            lkPub.setVideoQuality?.(mapped);
           })
           .catch(() => {});
       }
@@ -660,15 +671,31 @@ export function useRealtimeVoiceAndScreenShareActions({
         try {
           const report = await targetPc.getStats();
           const codecMap = new Map<string, string>();
-          let bestVideo: any = null;
+          interface RtcVideoStat {
+            id: string;
+            type: string;
+            mimeType?: string;
+            kind?: string;
+            mediaType?: string;
+            frameWidth?: number;
+            frameHeight?: number;
+            framesPerSecond?: number;
+            bytesReceived?: number;
+            bytesSent?: number;
+            packetsLost?: number;
+            codecId?: string;
+          }
+          let bestVideo: RtcVideoStat | null = null;
 
-          report.forEach((stat: any) => {
+          report.forEach((rawStat: unknown) => {
+            const stat = rawStat as RtcVideoStat;
             if (stat.type === 'codec' && stat.mimeType?.startsWith('video/')) {
               codecMap.set(stat.id, stat.mimeType.replace('video/', '').toUpperCase());
             }
           });
 
-          report.forEach((stat: any) => {
+          report.forEach((rawStat: unknown) => {
+            const stat = rawStat as RtcVideoStat;
             if (stat.type === targetType && (stat.kind === 'video' || stat.mediaType === 'video')) {
               if (!bestVideo || (stat.frameWidth || 0) >= (bestVideo.frameWidth || 0)) {
                 bestVideo = stat;
@@ -676,8 +703,9 @@ export function useRealtimeVoiceAndScreenShareActions({
             }
           });
 
-          if (bestVideo) {
-            const bytes = Number(presenterUserId ? bestVideo.bytesReceived : bestVideo.bytesSent) || 0;
+          const selectedVideo = bestVideo as RtcVideoStat | null;
+          if (selectedVideo) {
+            const bytes = Number(presenterUserId ? selectedVideo.bytesReceived : selectedVideo.bytesSent) || 0;
             const now = Date.now();
             let bitrateKbps = 0;
             if (screenShareStatsPrevRef.current && now > screenShareStatsPrevRef.current.ts) {
@@ -688,12 +716,12 @@ export function useRealtimeVoiceAndScreenShareActions({
             screenShareStatsPrevRef.current = { bytes, ts: now };
 
             return {
-              codec: (bestVideo.codecId && codecMap.get(bestVideo.codecId)) || 'VP8/VP9',
-              width: Number(bestVideo.frameWidth) || 0,
-              height: Number(bestVideo.frameHeight) || 0,
-              fps: Math.round(Number(bestVideo.framesPerSecond) || 0),
+              codec: (selectedVideo.codecId && codecMap.get(selectedVideo.codecId)) || 'VP8/VP9',
+              width: Number(selectedVideo.frameWidth) || 0,
+              height: Number(selectedVideo.frameHeight) || 0,
+              fps: Math.round(Number(selectedVideo.framesPerSecond) || 0),
               bitrateKbps,
-              packetsLost: Number(bestVideo.packetsLost) || 0,
+              packetsLost: Number(selectedVideo.packetsLost) || 0,
             };
           }
         } catch {}

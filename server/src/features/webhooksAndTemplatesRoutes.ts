@@ -139,11 +139,22 @@ export function formatIncomingWebhookPayload(
   headers: Record<string, string | string[] | undefined>
 ): { content: string; username?: string; avatar?: string } | null {
   if (!rawBody || typeof rawBody !== 'object') return null;
-  const body = rawBody as Record<string, any>;
+  interface WebhookCommit { id?: unknown; message?: unknown }
+  interface WebhookPayload {
+    commits?: WebhookCommit[];
+    repository?: { full_name?: unknown; name?: unknown };
+    ref?: unknown;
+    pusher?: { username?: unknown; login?: unknown };
+    sender?: { login?: unknown };
+    pull_request?: { title?: unknown; number?: unknown; html_url?: unknown };
+    action?: unknown;
+    issue?: { title?: unknown; number?: unknown; html_url?: unknown };
+    [key: string]: unknown;
+  }
+  const body = rawBody as WebhookPayload;
   const eventHeaderRaw = headers['x-forgejo-event'] || headers['x-gitea-event'] || headers['x-github-event'];
   const eventHeader = (Array.isArray(eventHeaderRaw) ? eventHeaderRaw[0] : eventHeaderRaw || '').toLowerCase();
 
-  // Forgejo / Gitea / GitHub Push event
   if (
     eventHeader === 'push' ||
     (Array.isArray(body.commits) && body.repository?.full_name)
@@ -152,7 +163,7 @@ export function formatIncomingWebhookPayload(
     const branch = String(body.ref || '').replace(/^refs\/heads\//, '') || 'main';
     const pusher = String(body.pusher?.username || body.pusher?.login || body.sender?.login || 'git');
     const commits = Array.isArray(body.commits) ? body.commits : [];
-    const lines = commits.slice(0, 5).map((c: any) => {
+    const lines = commits.slice(0, 5).map((c) => {
       const sha = String(c?.id || '').slice(0, 7);
       const msg = String(c?.message || '').split('\n')[0].trim().slice(0, 120);
       return `• \`${sha || 'commit'}\` ${msg}`;
@@ -292,7 +303,34 @@ export function registerWebhooksAndTemplatesRoutes(app: Express, deps: WebhooksA
   app.post('/api/servers/import-template', requireAuth, (req: Request, res) => {
     const authReq = req as AuthenticatedRequest;
     const acc = authReq.authUser!.account;
-    const raw = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
+    interface TemplateImportBody {
+      name?: unknown;
+      icon?: unknown;
+      description?: unknown;
+      isPublic?: unknown;
+      tags?: unknown;
+      bitrateKbps?: unknown;
+      autoModEnabled?: unknown;
+      categories?: Array<{ id?: unknown; key?: unknown; name?: unknown; position?: unknown; collapsedByDefault?: unknown }>;
+      channels?: Array<{
+        name?: unknown;
+        type?: unknown;
+        categoryId?: unknown;
+        categoryKey?: unknown;
+        position?: unknown;
+        topic?: unknown;
+        bitrateKbps?: unknown;
+        userLimit?: unknown;
+        isTempCreatorChannel?: unknown;
+        collabMode?: unknown;
+        wikiPages?: Channel['wikiPages'];
+        kanbanCards?: Channel['kanbanCards'];
+      }>;
+      roles?: Array<{ name?: unknown; color?: unknown; position?: unknown; permissions?: ServerRole['permissions']; isDefault?: unknown }>;
+      rules?: unknown[];
+      category?: ServerCategory;
+    }
+    const raw = (req.body && typeof req.body === 'object' ? req.body : {}) as TemplateImportBody;
 
     const rawName = deps.sanitizeText(String(raw.name || '')).trim().slice(0, 64);
     if (!rawName) {
@@ -303,7 +341,7 @@ export function registerWebhooksAndTemplatesRoutes(app: Express, deps: WebhooksA
     const validCategories: ChannelCategory[] = [];
     const catIdMap = new Map<string, string>();
     if (Array.isArray(raw.categories)) {
-      raw.categories.slice(0, 20).forEach((cat: any, idx: number) => {
+      raw.categories.slice(0, 20).forEach((cat, idx) => {
         if (!cat || typeof cat !== 'object') return;
         const cName = deps.sanitizeText(String(cat.name || '')).trim().slice(0, 48);
         if (!cName) return;
@@ -321,7 +359,7 @@ export function registerWebhooksAndTemplatesRoutes(app: Express, deps: WebhooksA
 
     const channels: Channel[] = [];
     if (Array.isArray(raw.channels) && raw.channels.length > 0) {
-      raw.channels.slice(0, 50).forEach((ch: any, idx: number) => {
+      raw.channels.slice(0, 50).forEach((ch, idx) => {
         if (!ch || typeof ch !== 'object') return;
         const chName = deps.sanitizeText(String(ch.name || '')).trim().slice(0, 40);
         if (!chName) return;
@@ -335,9 +373,9 @@ export function registerWebhooksAndTemplatesRoutes(app: Express, deps: WebhooksA
             ? ch.type
             : 'text';
         const isVoiceOrStage = chType === 'voice' || chType === 'stage';
-        const mappedCat =
-          (ch.categoryId && catIdMap.get(String(ch.categoryId))) ||
-          (ch.categoryKey && catIdMap.get(String(ch.categoryKey))) ||
+        const mappedCat: string | null =
+          (typeof ch.categoryId === 'string' && catIdMap.get(ch.categoryId)) ||
+          (typeof ch.categoryKey === 'string' && catIdMap.get(ch.categoryKey)) ||
           null;
         channels.push({
           id: `ch-${chType}-${Date.now()}-${idx}`,
@@ -369,12 +407,14 @@ export function registerWebhooksAndTemplatesRoutes(app: Express, deps: WebhooksA
 
     const roles: ServerRole[] =
       Array.isArray(raw.roles) && raw.roles.length > 0
-        ? raw.roles.slice(0, 20).map((r: any, idx: number) => ({
+        ? raw.roles.slice(0, 20).map((r, idx) => ({
             id: idx === 0 && r.isDefault ? 'role-everyone' : `role-${Date.now()}-${idx}`,
             name: deps.sanitizeText(String(r.name || 'Rol')).trim().slice(0, 36) || 'Rol',
             color: typeof r.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(r.color) ? r.color : '#3b82f6',
             position: typeof r.position === 'number' ? r.position : idx + 1,
-            permissions: Array.isArray(r.permissions) ? r.permissions : ['send_messages', 'connect_voice', 'speak_voice'],
+            permissions: Array.isArray(r.permissions)
+              ? (r.permissions as ServerRole['permissions'])
+              : (['send_messages', 'connect_voice', 'speak_voice'] as ServerRole['permissions']),
             isDefault: Boolean(r.isDefault),
           }))
         : getDefaultRoles();
@@ -386,7 +426,8 @@ export function registerWebhooksAndTemplatesRoutes(app: Express, deps: WebhooksA
       : undefined;
 
     const validServerCategories: ServerCategory[] = ['gaming', 'community', 'tech', 'music', 'education', 'other'];
-    const srvCat: ServerCategory = validServerCategories.includes(raw.category) ? raw.category : 'community';
+    const srvCat: ServerCategory =
+      raw.category && validServerCategories.includes(raw.category) ? raw.category : 'community';
 
     const newServer: Server = {
       id: newServerId,

@@ -126,7 +126,7 @@ export const MeetingNotesModal: React.FC<MeetingNotesModalProps> = ({
       const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       ownStreamRef.current = micStream;
 
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext!;
       const mixCtx = new AudioCtx();
       mixCtxRef.current = mixCtx;
       const dest = mixCtx.createMediaStreamDestination();
@@ -158,8 +158,8 @@ export const MeetingNotesModal: React.FC<MeetingNotesModalProps> = ({
             const sttText = await transcribeVoiceNoteUrl(url);
             setTranscript(sttText);
             await generateNotesFromTranscript(sttText);
-          } catch (err: any) {
-            setErrorMsg(err?.message || 'Konuşma metne dökülemedi.');
+          } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'Konuşma metne dökülemedi.');
             setStatus('ready');
           }
         })();
@@ -177,10 +177,10 @@ export const MeetingNotesModal: React.FC<MeetingNotesModalProps> = ({
           return next;
         });
       }, 1000);
-    } catch (err: any) {
+    } catch (err: unknown) {
       cleanupRecordingResources();
       setMeetingNotesState(channelId, false);
-      setErrorMsg(err?.message || 'Mikrofon izni alınamadı.');
+      setErrorMsg(err instanceof Error ? err.message : 'Mikrofon izni alınamadı.');
     }
   };
 

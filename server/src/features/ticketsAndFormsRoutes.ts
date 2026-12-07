@@ -210,7 +210,8 @@ export function registerTicketsAndFormsRoutes(app: Express, deps: TicketsAndForm
 
     const ticket = (deps.store.tickets || []).find((t) => t.id === req.params.ticketId && t.serverId === srv.id);
     if (!ticket) return res.status(404).json({ ok: false, error: 'Destek talebi bulunamadı.' });
-    const assignedTo = deps.sanitizeText(String((req.body as any)?.assignedTo || u.username)).trim().slice(0, 48);
+    const rawBody = (req.body && typeof req.body === 'object' ? req.body : {}) as { assignedTo?: unknown };
+    const assignedTo = deps.sanitizeText(String(rawBody.assignedTo || u.username)).trim().slice(0, 48);
     ticket.assignedTo = assignedTo || undefined;
     deps.saveStore(deps.store);
     return res.json({ ok: true, ticket });

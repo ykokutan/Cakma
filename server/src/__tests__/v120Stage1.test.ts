@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Server as SocketIOServer, Socket } from 'socket.io';
 import type { Message, Server, ServerPermission, User } from '../types.js';
 import type { SystemConfig } from '../storage.js';
 import { createSocketEventRateLimiter } from '../utils/socketGuard.js';
@@ -9,7 +10,7 @@ import { isServerOwner } from '../utils/serverIdentity.js';
 function createMockSocket(id: string) {
   const handlers = new Map<string, (payload: unknown) => void>();
   const emitted: Array<{ event: string; payload: unknown }> = [];
-  const socket: any = {
+  const socketObj = {
     id,
     on: (ev: string, fn: (p: unknown) => void) => handlers.set(ev, fn),
     emit: (ev: string, payload: unknown) => emitted.push({ event: ev, payload }),
@@ -17,6 +18,7 @@ function createMockSocket(id: string) {
     join: () => {},
     leave: () => {},
   };
+  const socket = socketObj as unknown as Socket;
   return {
     socket,
     emitted,
@@ -128,9 +130,9 @@ describe('v1.2.0 Stage 1: Forum Solved & Rich Polls', () => {
       ],
     };
 
-    const broadcasts: Array<{ event: string; payload: any }> = [];
-    const deps: any = {
-      io: { to: () => ({ emit: () => {} }) },
+    const broadcasts: Array<{ event: string; payload: unknown }> = [];
+    const deps: Parameters<typeof registerChatMessageHandlers>[1] = {
+      io: { to: () => ({ emit: () => {} }) } as unknown as SocketIOServer,
       activeUsers,
       registeredAccounts: new Map(),
       servers: [srv],
@@ -155,6 +157,7 @@ describe('v1.2.0 Stage 1: Forum Solved & Rich Polls', () => {
         broadcasts.push({ event, payload }),
       emitToRelevantUsers: () => {},
       sendWebPushToUsername: async () => {},
+      addAuditLog: () => {},
     };
 
     registerChatMessageHandlers(ownerSock.socket, deps);
@@ -177,7 +180,13 @@ describe('v1.2.0 Stage 1: Forum Solved & Rich Polls', () => {
     assert.equal(messages['ch-forum'][0].forumPost?.solved, true);
     assert.equal(messages['ch-forum'][0].forumPost?.solvedBy, 'bob');
     assert.ok(messages['ch-forum'][0].forumPost?.solvedAt);
-    assert.ok(broadcasts.some((b) => b.event === 'forum_post_updated' && b.payload.forumPost.solved === true));
+    assert.ok(
+      broadcasts.some(
+        (b) =>
+          b.event === 'forum_post_updated' &&
+          (b.payload as { forumPost?: { solved?: boolean } })?.forumPost?.solved === true
+      )
+    );
 
     // Owner can reopen
     ownerSock.trigger('toggle_forum_solved', { channelId: 'ch-forum', messageId: 'forum-msg-1' });

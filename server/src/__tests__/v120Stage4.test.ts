@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import type { Server as SocketIOServer, Socket } from 'socket.io';
 import type { ContentReport, IssuedLicense, RegisteredAccount, StoreSettings, User } from '../types.js';
 import { SqliteStore } from '../sqliteStore.js';
 import { registerStoreSocketHandlers } from '../features/storeSocketHandlers.js';
@@ -10,11 +11,12 @@ import { registerStoreSocketHandlers } from '../features/storeSocketHandlers.js'
 function createMockSocket(id: string) {
   const handlers = new Map<string, (payload: unknown) => void>();
   const emitted: Array<{ event: string; payload: unknown }> = [];
-  const socket: any = {
+  const socketObj = {
     id,
     on: (ev: string, fn: (p: unknown) => void) => handlers.set(ev, fn),
     emit: (ev: string, payload: unknown) => emitted.push({ event: ev, payload }),
   };
+  const socket = socketObj as unknown as Socket;
   return {
     socket,
     emitted,
@@ -158,7 +160,7 @@ describe('v1.2.0 Stage 4: Relational SQLite & Extracted Store Socket Handlers', 
     };
 
     registerStoreSocketHandlers(buyerSock.socket, {
-      io: { to: () => ({ emit: () => {} }) } as any,
+      io: { to: () => ({ emit: () => {} }) } as unknown as SocketIOServer,
       activeUsers,
       registeredAccounts: accounts,
       issuedLicenses,

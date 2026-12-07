@@ -456,7 +456,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
                 { id: 'all', label: 'Tüm Mesajlar', icon: Bell },
                 { id: 'mentions', label: 'Sadece @Bahsetmeler', icon: Bell },
                 { id: 'muted', label: 'Sunucuyu Sessize Al', icon: BellOff },
-              ] as Array<{ id: NotificationLevel; label: string; icon: any }>
+              ] as Array<{ id: NotificationLevel; label: string; icon: React.ComponentType<{ className?: string }> }>
             ).map((opt) => {
               const current = notificationPrefs[serverMenu.server.id] || 'all';
               const Icon = opt.icon;

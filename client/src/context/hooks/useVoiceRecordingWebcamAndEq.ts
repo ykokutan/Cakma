@@ -90,11 +90,11 @@ export function useVoiceRecordingWebcamAndEq({
   const [voiceRecordingSeconds, setVoiceRecordingSeconds] = useState<number>(0);
   const voiceMediaRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceRecordingChunksRef = useRef<Blob[]>([]);
-  const voiceRecordingTimerRef = useRef<any>(null);
+  const voiceRecordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const startVoiceRecording = useCallback(async () => {
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext!;
       const ctx = new AudioCtx();
       const dest = ctx.createMediaStreamDestination();
 

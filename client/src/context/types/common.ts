@@ -89,7 +89,7 @@ export interface AdminSystemConfigInput {
 
 export interface AdminDashboardData {
   stats: SystemStats;
-  registeredUsers: any[];
+  registeredUsers: import('../../types').User[];
   servers: Server[];
   auditLogs: AuditLog[];
   dedicatedServers?: DedicatedServerInfo[];

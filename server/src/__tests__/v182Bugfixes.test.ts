@@ -183,8 +183,11 @@ test('SqliteStore preserves messages beyond recent window on deleteLastNChannelM
       saveScheduledMessages: () => {},
       saveChannelMessageUpsert: () => {},
       sweepExpiredSqliteMessages: (nowMs) => store.sweepExpiredMessages(nowMs),
-      emitToChannelAudience: (_chId, _srvId, event, payload: any) => {
-        if (event === 'message_deleted') deletedEvents.push(payload.messageId);
+      emitToChannelAudience: (_chId, _srvId, event, payload: unknown) => {
+        if (event === 'message_deleted') {
+          const msgId = (payload as { messageId?: string } | undefined)?.messageId;
+          if (msgId) deletedEvents.push(msgId);
+        }
       },
     });
     const purgedCount = svc.sweepExpiredMessages(Date.now());

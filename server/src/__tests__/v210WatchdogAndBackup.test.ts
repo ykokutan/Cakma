@@ -39,7 +39,12 @@ describe('v2.1.0 SQLite VACUUM INTO snapshot backup', () => {
     assert.ok((res.sizeBytes || 0) > 0);
     assert.equal(fs.existsSync(snapshotPath), true);
 
-    const sqliteMod: any = await import('node:sqlite');
+    const sqliteMod = (await import('node:sqlite')) as unknown as {
+      DatabaseSync: new (path: string) => {
+        prepare: (sql: string) => { get: () => { cnt?: number } | undefined };
+        close: () => void;
+      };
+    };
     const verifyDb = new sqliteMod.DatabaseSync(snapshotPath);
     const row = verifyDb.prepare('SELECT COUNT(*) AS cnt FROM servers_index').get();
     verifyDb.close();

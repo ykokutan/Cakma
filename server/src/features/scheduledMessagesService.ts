@@ -215,7 +215,7 @@ export function registerScheduledMessagesRoutes(app: Express, deps: ScheduledMes
       return res.status(400).json({ success: false, error: 'Sunucu başına en fazla 50 bekleyen zamanlanmış mesaj olabilir.' });
     }
 
-    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
     const channelId = typeof body.channelId === 'string' ? body.channelId.trim() : '';
     const ch = srv.channels.find((c) => c.id === channelId && c.type !== 'voice' && c.type !== 'stage');
     if (!ch) {

@@ -41,11 +41,11 @@ export type FieldSpec =
       required?: boolean;
     };
 
-export type SchemaSpec<T extends Record<string, any>> = {
+export type SchemaSpec<T extends Record<string, unknown>> = {
   [K in keyof T]: FieldSpec;
 };
 
-export function validatePayload<T extends Record<string, any>>(
+export function validatePayload<T extends Record<string, unknown>>(
   payload: unknown,
   spec: SchemaSpec<T>
 ): { ok: true; data: T } | { ok: false; error: string } {

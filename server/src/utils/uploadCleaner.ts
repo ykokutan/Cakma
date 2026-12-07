@@ -49,7 +49,10 @@ export function collectReferencedMediaUrls(params: {
   try {
     const prefsPath = path.join(dataDir, 'user-prefs.json');
     if (fs.existsSync(prefsPath)) {
-      const prefs = JSON.parse(fs.readFileSync(prefsPath, 'utf-8')) as Record<string, any>;
+      const prefs = JSON.parse(fs.readFileSync(prefsPath, 'utf-8')) as Record<
+        string,
+        { customSoundboard?: Array<{ dataUrl?: string; url?: string }> }
+      >;
       for (const userPref of Object.values(prefs || {})) {
         const list = userPref?.customSoundboard;
         if (Array.isArray(list)) {
@@ -90,7 +93,8 @@ export function collectReferencedMediaUrls(params: {
     for (const srv of servers) {
       collectFromString(srv.icon, refs);
       collectFromString(srv.bannerImage, refs);
-      const emojis = (srv as any).customEmojis || (srv as any).emojis;
+      const srvRecord = srv as Server & { emojis?: Array<{ url?: string }> };
+      const emojis = srv.customEmojis || srvRecord.emojis;
       if (Array.isArray(emojis)) {
         for (const em of emojis) {
           collectFromString(em?.url, refs);
@@ -164,7 +168,8 @@ export function collectProtectedMediaUrls(params: {
     for (const srv of servers) {
       collectFromString(srv.icon, protectedRefs);
       collectFromString(srv.bannerImage, protectedRefs);
-      const emojis = (srv as any).customEmojis || (srv as any).emojis;
+      const srvRecord = srv as Server & { emojis?: Array<{ url?: string }> };
+      const emojis = srv.customEmojis || srvRecord.emojis;
       if (Array.isArray(emojis)) {
         for (const em of emojis) {
           collectFromString(em?.url, protectedRefs);

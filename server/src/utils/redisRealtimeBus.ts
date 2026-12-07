@@ -344,7 +344,7 @@ export class RedisRealtimeBus {
       this.pubSocket.write(encodeRespCommand(['PUBLISH', this.channel, JSON.stringify(envelope)]));
       this.publishedCount += 1;
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.onError?.(err instanceof Error ? err : new Error(String(err)));
       return false;
     }

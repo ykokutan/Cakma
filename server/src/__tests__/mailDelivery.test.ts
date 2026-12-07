@@ -5,6 +5,7 @@ import {
   extractBareEmail,
   maskEmail,
   resolveMailSettings,
+  type MailDeliveryDeps,
 } from '../utils/mailDelivery.js';
 
 describe('mailDelivery helpers', () => {
@@ -120,7 +121,7 @@ describe('mailDelivery helpers', () => {
   it('deliverEmail sends bare from + X-Relay-Secret on valid relay response', async () => {
     let capturedUrl = '';
     let capturedHeaders: Record<string, string> = {};
-    let capturedBody: any = null;
+    const capturedBody: { from?: string; subject?: string } = {};
 
     const res = await deliverEmail(
       'user@gmail.com',
@@ -137,7 +138,7 @@ describe('mailDelivery helpers', () => {
         fetchImpl: async (input, init) => {
           capturedUrl = String(input);
           capturedHeaders = (init?.headers || {}) as Record<string, string>;
-          capturedBody = JSON.parse(String(init?.body || '{}'));
+          Object.assign(capturedBody, JSON.parse(String(init?.body || '{}')));
           return new Response(JSON.stringify({ ok: true }), { status: 200 });
         },
       }
@@ -170,7 +171,7 @@ describe('mailDelivery helpers', () => {
             accepted: [],
             rejected: ['bad@invalid.test'],
           }),
-        })) as any,
+        })) as unknown as MailDeliveryDeps['createTransportImpl'],
       }
     );
 

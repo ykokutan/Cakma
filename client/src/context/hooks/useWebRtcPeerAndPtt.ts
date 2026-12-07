@@ -221,7 +221,7 @@ export function useWebRtcPeerAndPtt({
             scrAudio.muted = isDeafened;
             scrAudio.volume = Math.min(1, Math.max(0, outputVolume / 100));
             if ('setSinkId' in scrAudio && selectedOutputDeviceId) {
-              (scrAudio as any).setSinkId(selectedOutputDeviceId).catch(() => {});
+              (scrAudio as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> }).setSinkId(selectedOutputDeviceId).catch(() => {});
             }
             scrAudio.play().catch(() => {});
             return;
@@ -229,7 +229,7 @@ export function useWebRtcPeerAndPtt({
 
           if (event.receiver && 'playoutDelayHint' in event.receiver) {
             try {
-              (event.receiver as any).playoutDelayHint = lowLatencyAudio ? 0.02 : 0.08;
+              (event.receiver as RTCRtpReceiver & { playoutDelayHint?: number }).playoutDelayHint = lowLatencyAudio ? 0.02 : 0.08;
             } catch {}
           }
           let audio = existingPrimary;
@@ -245,7 +245,7 @@ export function useWebRtcPeerAndPtt({
           audio.muted = isDeafened || isLocallyMuted;
           audio.volume = Math.min(1, Math.max(0, (outputVolume / 100) * (userVol / 100)));
           if ('setSinkId' in audio && selectedOutputDeviceId) {
-            (audio as any).setSinkId(selectedOutputDeviceId).catch(() => {});
+            (audio as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> }).setSinkId(selectedOutputDeviceId).catch(() => {});
           }
           audio.play().catch((err) => {
             console.warn('Remote audio playback blocked:', err);

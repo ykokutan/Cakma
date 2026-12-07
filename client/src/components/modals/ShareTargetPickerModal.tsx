@@ -132,8 +132,8 @@ export const ShareTargetPickerModal: React.FC<ShareTargetPickerModalProps> = ({
       }
       appToast(`${activeChoice.label} hedefine paylaşıldı!`, 'success');
       onClose();
-    } catch (err: any) {
-      appToast(err?.message || 'Paylaşım başarısız oldu.', 'error');
+    } catch (err: unknown) {
+      appToast(err instanceof Error ? err.message : 'Paylaşım başarısız oldu.', 'error');
     } finally {
       setSending(false);
     }

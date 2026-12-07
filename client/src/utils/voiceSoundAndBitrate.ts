@@ -62,7 +62,7 @@ export async function applyAudioBitrate(pc: RTCPeerConnection, bitrateKbps: numb
         }
         params.encodings[0].maxBitrate = Math.max(32000, bitrateKbps * 1000);
         try {
-          (params.encodings[0] as any).networkPriority = 'high';
+          (params.encodings[0] as RTCRtpEncodingParameters & { networkPriority?: string }).networkPriority = 'high';
         } catch {}
         await sender.setParameters(params);
       }

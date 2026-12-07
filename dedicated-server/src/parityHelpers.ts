@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { DedicatedMessage, DedicatedMessageAttachment } from './types.js';
 
 export interface DedicatedLfgParticipant {
   username: string;
@@ -161,15 +162,15 @@ export function appendDedicatedEditHistory(
 }
 
 export function sweepDedicatedExpiredMessages(
-  messagesMap: Record<string, any[]>,
+  messagesMap: Record<string, DedicatedMessage[]>,
   onDeleted: (channelId: string, messageId: string) => void,
   nowMs = Date.now()
 ): number {
   let purged = 0;
   for (const [channelId, list] of Object.entries(messagesMap)) {
     if (!Array.isArray(list) || list.length === 0) continue;
-    const expired: any[] = [];
-    const kept: any[] = [];
+    const expired: DedicatedMessage[] = [];
+    const kept: DedicatedMessage[] = [];
     for (const msg of list) {
       if (msg?.expiresAt) {
         const expMs = Date.parse(msg.expiresAt);
@@ -207,11 +208,11 @@ const LANG_ALIASES: Record<string, string[]> = {
 };
 
 export function searchDedicatedMessages(
-  allMessages: Record<string, any[]>,
+  allMessages: Record<string, DedicatedMessage[]>,
   query: string,
   allowedChannelIds?: Set<string>,
   limit = 50
-): Array<{ channelId: string; message: any }> {
+): Array<{ channelId: string; message: DedicatedMessage }> {
   const raw = String(query || '').trim();
   if (!raw) return [];
   const parts = raw.split(/\s+/).filter(Boolean);
@@ -249,7 +250,7 @@ export function searchDedicatedMessages(
   }
   const textQuery = textTokens.join(' ').toLowerCase();
   const nowMs = Date.now();
-  const hits: Array<{ channelId: string; message: any }> = [];
+  const hits: Array<{ channelId: string; message: DedicatedMessage }> = [];
 
   for (const [chId, list] of Object.entries(allMessages)) {
     if (allowedChannelIds && !allowedChannelIds.has(chId)) continue;
@@ -262,7 +263,7 @@ export function searchDedicatedMessages(
         if (Number.isFinite(expMs) && expMs <= nowMs) continue;
       }
       const content = String(m.content || '');
-      const atts: any[] = Array.isArray(m.attachments) ? m.attachments : [];
+      const atts: DedicatedMessageAttachment[] = Array.isArray(m.attachments) ? m.attachments : [];
       if (isPinned && !m.isPinned) continue;
       if (fromUser && !String(m.author?.username || '').toLowerCase().includes(fromUser)) continue;
       if (hasImage && !atts.some((a) => String(a?.e2ee?.origType || a?.type || '').startsWith('image/'))) continue;

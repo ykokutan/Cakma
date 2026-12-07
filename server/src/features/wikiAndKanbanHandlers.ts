@@ -80,7 +80,7 @@ export function registerWikiAndKanbanHandlers(
     return { server, channel };
   };
 
-  socket.on('wiki_page_upsert', (raw: any) => {
+  socket.on('wiki_page_upsert', (raw: Record<string, unknown>) => {
     const user = activeUsers.get(socket.id);
     if (!user || !raw || typeof raw !== 'object') return;
     if (!socketEventLimiter.allow(socket.id, 'wiki_page_upsert', 20, 30_000)) return;
@@ -138,7 +138,7 @@ export function registerWikiAndKanbanHandlers(
     emitServerUpdatedToMembers(found.server);
   });
 
-  socket.on('wiki_page_delete', (raw: any) => {
+  socket.on('wiki_page_delete', (raw: Record<string, unknown>) => {
     const user = activeUsers.get(socket.id);
     if (!user || !raw || typeof raw !== 'object') return;
     const found = findTargetChannel(String(raw.serverId || ''), String(raw.channelId || ''));
@@ -154,7 +154,7 @@ export function registerWikiAndKanbanHandlers(
     emitServerUpdatedToMembers(found.server);
   });
 
-  socket.on('wiki_page_restore_revision', (raw: any) => {
+  socket.on('wiki_page_restore_revision', (raw: Record<string, unknown>) => {
     const user = activeUsers.get(socket.id);
     if (!user || !raw || typeof raw !== 'object') return;
     const found = findTargetChannel(String(raw.serverId || ''), String(raw.channelId || ''));
@@ -188,7 +188,7 @@ export function registerWikiAndKanbanHandlers(
     emitServerUpdatedToMembers(found.server);
   });
 
-  socket.on('kanban_card_upsert', (raw: any) => {
+  socket.on('kanban_card_upsert', (raw: Record<string, unknown>) => {
     const user = activeUsers.get(socket.id);
     if (!user || !raw || typeof raw !== 'object') return;
     if (!socketEventLimiter.allow(socket.id, 'kanban_card_upsert', 30, 30_000)) return;
@@ -253,7 +253,7 @@ export function registerWikiAndKanbanHandlers(
     emitServerUpdatedToMembers(found.server);
   });
 
-  socket.on('kanban_card_move', (raw: any) => {
+  socket.on('kanban_card_move', (raw: Record<string, unknown>) => {
     const user = activeUsers.get(socket.id);
     if (!user || !raw || typeof raw !== 'object') return;
     const found = findTargetChannel(String(raw.serverId || ''), String(raw.channelId || ''));
@@ -280,7 +280,7 @@ export function registerWikiAndKanbanHandlers(
     emitServerUpdatedToMembers(found.server);
   });
 
-  socket.on('kanban_card_delete', (raw: any) => {
+  socket.on('kanban_card_delete', (raw: Record<string, unknown>) => {
     const user = activeUsers.get(socket.id);
     if (!user || !raw || typeof raw !== 'object') return;
     const found = findTargetChannel(String(raw.serverId || ''), String(raw.channelId || ''));

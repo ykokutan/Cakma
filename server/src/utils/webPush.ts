@@ -170,12 +170,12 @@ export async function sendWebPush(
       gone,
       error: resp.ok ? undefined : `Push service HTTP ${resp.status}`,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       ok: false,
       status: 0,
       gone: false,
-      error: err?.message || 'Push network error',
+      error: err instanceof Error ? err.message : 'Push network error',
     };
   }
 }

@@ -12,6 +12,7 @@ import {
 import { appToast } from '../../utils/appDialogs';
 import type { IceRecoveryController } from '../../utils/webrtcIceRecovery';
 import { useAudioE2eeAndEqControls } from './useAudioE2eeAndEqControls';
+import type { LiveKitRoomHandle } from './useSocketCoreState';
 import {
   NOISE_DSP_PROFILE_CONFIGS,
   loadRnnoiseWasmBinary,
@@ -37,8 +38,8 @@ interface UseAudioStreamAndDspControlsParams {
   screenStreamRef: MutableRefObject<MediaStream | null>;
   peerConnectionsRef: MutableRefObject<Map<string, RTCPeerConnection>>;
   peerIceRecoveryRef: MutableRefObject<Map<string, IceRecoveryController>>;
-  livekitRoomRef: MutableRefObject<any>;
-  livekitScreenTracksRef: MutableRefObject<any[]>;
+  livekitRoomRef: MutableRefObject<LiveKitRoomHandle | null>;
+  livekitScreenTracksRef: MutableRefObject<Array<{ track?: MediaStreamTrack }>>;
   screenAudioElementsRef: MutableRefObject<Map<string, HTMLAudioElement>>;
   remoteDataChannelsRef: MutableRefObject<Map<string, { control?: RTCDataChannel; move?: RTCDataChannel }>>;
   userVolumes: Record<string, number>;
@@ -211,7 +212,7 @@ export function useAudioStreamAndDspControls({
 
       try {
         if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
-          const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+          const AudioCtx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext!;
           audioContextRef.current = new AudioCtx({ sampleRate: 48000, latencyHint: 'interactive' });
         }
 
@@ -425,7 +426,7 @@ export function useAudioStreamAndDspControls({
     audioElementsRef.current.forEach(async (audio) => {
       if ('setSinkId' in audio) {
         try {
-          await (audio as any).setSinkId(deviceId);
+          await (audio as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> }).setSinkId(deviceId);
         } catch (e) {
           console.warn('SinkId değiştirilemedi:', e);
         }

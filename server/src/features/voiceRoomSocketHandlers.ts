@@ -12,7 +12,7 @@ export interface VoiceRoomSocketDeps {
   activeDirectCallPairs: Map<string, string>;
   soundboardCooldowns: Map<string, number>;
   userVoiceActivity: Map<string, number>;
-  voiceThumbnails: Map<string, any>;
+  voiceThumbnails: Map<string, unknown>;
   redisBus: RedisBusLike | null;
   emitUserUpdated: (user: User) => void;
   addAuditLog: (action: string, details: string, type?: 'info' | 'warn' | 'voice' | 'auth') => void;
@@ -90,7 +90,7 @@ export function registerVoiceRoomSocketHandlers(
     }
   });
 
-  socket.on('voice_radio_state', (payload: any) => {
+  socket.on('voice_radio_state', (payload: Record<string, unknown> & { channelId?: string }) => {
     const user = activeUsers.get(socket.id);
     if (!user || !payload?.channelId || user.currentVoiceChannelId !== payload.channelId) return;
     io.to(payload.channelId).emit('voice_radio_synced', {
@@ -123,7 +123,7 @@ export function registerVoiceRoomSocketHandlers(
     }
   });
 
-  socket.on('whiteboard_draw', (data: any) => {
+  socket.on('whiteboard_draw', (data: unknown) => {
     const user = activeUsers.get(socket.id);
     if (!user || !user.currentVoiceChannelId) return;
     socket.to(user.currentVoiceChannelId).emit('whiteboard_draw', data);
@@ -147,7 +147,7 @@ export function registerVoiceRoomSocketHandlers(
 
   socket.on(
     'webrtc_signal',
-    ({ targetUserId, signal, type }: { targetUserId: string; signal: any; type: 'offer' | 'answer' | 'candidate' }) => {
+    ({ targetUserId, signal, type }: { targetUserId: string; signal: unknown; type: 'offer' | 'answer' | 'candidate' }) => {
       const sender = activeUsers.get(socket.id);
       const target = activeUsers.get(targetUserId);
       if (!sender || !target) return;
@@ -239,7 +239,7 @@ export function registerVoiceRoomSocketHandlers(
     }
   );
 
-  socket.on('screen_share_status', ({ isSharing, settings }: { isSharing: boolean; settings?: any }) => {
+  socket.on('screen_share_status', ({ isSharing, settings }: { isSharing: boolean; settings?: Record<string, unknown> }) => {
     const user = activeUsers.get(socket.id);
     if (!user) return;
 

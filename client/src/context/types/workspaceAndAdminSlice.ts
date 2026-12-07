@@ -105,7 +105,7 @@ export interface SocketWorkspaceAndAdminSlice {
   adminBanIp: (ip: string, reason?: string, durationMinutes?: number) => void;
   adminUnbanIp: (ip: string) => void;
   adminExportFullBackup: () => void;
-  adminRestoreFullBackup: (bundle: any) => void;
+  adminRestoreFullBackup: (bundle: unknown) => void;
   adminTriggerBackupNow: () => void;
   adminRestoreScheduledBackup: (filename: string) => void;
   adminDeleteScheduledBackup: (filename: string) => void;

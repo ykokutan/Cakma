@@ -31,7 +31,15 @@ export function useVoiceTelemetryReporter(params: {
         if (firstPc && typeof firstPc.getStats === 'function') {
           try {
             const report = await firstPc.getStats();
-            report.forEach((stat: any) => {
+            report.forEach((rawStat: unknown) => {
+              const stat = rawStat as {
+                type?: string;
+                kind?: string;
+                roundTripTime?: number;
+                jitter?: number;
+                packetsLost?: number;
+                packetsReceived?: number;
+              };
               if (stat.type === 'remote-inbound-rtp' && stat.kind === 'audio') {
                 if (typeof stat.roundTripTime === 'number') {
                   rttMs = Math.round(stat.roundTripTime * 1000);

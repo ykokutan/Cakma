@@ -183,8 +183,8 @@ export async function pollSingleFeedSubscription(
       return { ok: true };
     }
     return { ok: true, newItem: latest };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'Akış alınamadı.' };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Akış alınamadı.' };
   } finally {
     clearTimeout(timeout);
   }

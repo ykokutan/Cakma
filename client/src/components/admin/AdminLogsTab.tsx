@@ -135,18 +135,20 @@ export const AdminLogsTab: React.FC<AdminLogsTabProps> = ({
           </select>
 
           <div className="flex bg-white/5 p-0.5 rounded-xl border border-white/10 text-[11px]">
-            {[
-              { id: 'all', label: 'Tümü' },
-              { id: 'security', label: 'Güvenlik' },
-              { id: 'info', label: 'Bilgi' },
-              { id: 'warn', label: 'Uyarı' },
-              { id: 'auth', label: 'Yetki' },
-              { id: 'voice', label: 'Ses' },
-            ].map((t) => (
+            {(
+              [
+                { id: 'all', label: 'Tümü' },
+                { id: 'security', label: 'Güvenlik' },
+                { id: 'info', label: 'Bilgi' },
+                { id: 'warn', label: 'Uyarı' },
+                { id: 'auth', label: 'Yetki' },
+                { id: 'voice', label: 'Ses' },
+              ] as const
+            ).map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setLogTypeFilter(t.id as any)}
+                onClick={() => setLogTypeFilter(t.id)}
                 className={`px-2 py-1 rounded-lg font-semibold transition ${
                   logTypeFilter === t.id ? 'bg-amber-500 text-black' : 'text-white/60 hover:text-white'
                 }`}

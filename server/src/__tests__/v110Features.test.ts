@@ -6,7 +6,7 @@ import fs from 'fs';
 import http from 'http';
 import os from 'os';
 import path from 'path';
-import { Server as SocketIOServer } from 'socket.io';
+import { Server as SocketIOServer, type Socket } from 'socket.io';
 import type { Message, RegisteredAccount, Server, ServerPermission, User } from '../types.js';
 import { getPersistentDir, type SystemConfig } from '../storage.js';
 import { SqliteStore } from '../sqliteStore.js';
@@ -23,7 +23,7 @@ import { isServerOwner } from '../utils/serverIdentity.js';
 function createMockSocket(id: string) {
   const handlers = new Map<string, (payload: unknown) => void>();
   const emitted: Array<{ event: string; payload: unknown }> = [];
-  const socket: any = {
+  const socketObj = {
     id,
     on: (ev: string, fn: (p: unknown) => void) => handlers.set(ev, fn),
     emit: (ev: string, payload: unknown) => emitted.push({ event: ev, payload }),
@@ -31,6 +31,7 @@ function createMockSocket(id: string) {
     join: () => {},
     leave: () => {},
   };
+  const socket = socketObj as unknown as Socket;
   return {
     socket,
     emitted,
@@ -146,7 +147,7 @@ describe('v1.1.0 Backend & Core Improvements', () => {
         body: Buffer.from('fake-webm-bytes-v110'),
       });
       assert.equal(okRes.status, 200);
-      const json = (await okRes.json()) as any;
+      const json = (await okRes.json()) as { ok: boolean; attachment: { url: string } };
       assert.equal(json.ok, true);
       assert.ok(String(json.attachment.url).startsWith('/uploads/upl-vid-'));
       createdFiles.push(path.join(getPersistentDir(), 'uploads', path.basename(json.attachment.url)));
@@ -256,7 +257,7 @@ describe('v1.1.0 Backend & Core Improvements', () => {
       saveServerModerationCases: () => {},
     });
 
-    const deps: any = {
+    const deps: Parameters<typeof registerServerGovernanceSocketHandlers>[1] = {
       activeUsers,
       registeredAccounts: new Map(),
       servers: [srv],
@@ -325,9 +326,9 @@ describe('v1.1.0 Backend & Core Improvements', () => {
     };
 
     const bulkCalls: string[][] = [];
-    const broadcasts: Array<{ event: string; payload: any }> = [];
-    const deps: any = {
-      io: { to: () => ({ emit: () => {} }) },
+    const broadcasts: Array<{ event: string; payload: unknown }> = [];
+    const deps: Parameters<typeof registerChatMessageHandlers>[1] = {
+      io: { to: () => ({ emit: () => {} }) } as unknown as SocketIOServer,
       activeUsers,
       registeredAccounts: new Map(),
       servers: [srv],
@@ -366,7 +367,14 @@ describe('v1.1.0 Backend & Core Improvements', () => {
     assert.equal(messages['ch-bulk'].length, 1);
     assert.equal(messages['ch-bulk'][0].id, 'msg-2');
     assert.equal(bulkCalls.length, 1);
-    assert.equal(broadcasts.some((b) => b.event === 'messages_bulk_deleted' && b.payload.messageIds.length === 2), true);
+    assert.equal(
+      broadcasts.some(
+        (b) =>
+          b.event === 'messages_bulk_deleted' &&
+          ((b.payload as { messageIds?: unknown[] })?.messageIds?.length ?? 0) === 2
+      ),
+      true
+    );
   });
 
   it('completes single-use same-user E2EE QR pairing flow and blocks cross-user access', async () => {
@@ -398,7 +406,7 @@ describe('v1.1.0 Backend & Core Improvements', () => {
         headers: { Authorization: `Bearer ${aliceTok}` },
       });
       assert.equal(startRes.status, 200);
-      const startJson = (await startRes.json()) as any;
+      const startJson = (await startRes.json()) as { ok: boolean; code: string };
       assert.equal(startJson.ok, true);
       const code = String(startJson.code);
 
@@ -406,7 +414,7 @@ describe('v1.1.0 Backend & Core Improvements', () => {
       const pendingRes = await fetch(`${baseUrl}/api/e2ee/pairing/${code}/status`, {
         headers: { Authorization: `Bearer ${aliceTok}` },
       });
-      assert.equal((await pendingRes.json() as any).status, 'pending');
+      assert.equal(((await pendingRes.json()) as { status?: string }).status, 'pending');
 
       // Cross-user complete attempt fails 403
       const bobComplete = await fetch(`${baseUrl}/api/e2ee/pairing/${code}/complete`, {
@@ -428,7 +436,7 @@ describe('v1.1.0 Backend & Core Improvements', () => {
       const readyRes = await fetch(`${baseUrl}/api/e2ee/pairing/${code}/status`, {
         headers: { Authorization: `Bearer ${aliceTok}` },
       });
-      const readyJson = (await readyRes.json()) as any;
+      const readyJson = (await readyRes.json()) as { status: string; encryptedPayload: string; ivBase64: string };
       assert.equal(readyJson.status, 'ready');
       assert.equal(readyJson.encryptedPayload, 'ciphertext-bundle');
       assert.equal(readyJson.ivBase64, 'iv-abc');

@@ -341,10 +341,10 @@ export async function uploadBufferToS3(opts: S3BufferUploadOptions): Promise<S3U
       url: baseUrl.toString(),
       key: opts.objectKey,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       ok: false,
-      error: err?.message || 'S3/R2 bağlantısı kurulamadı.',
+      error: err instanceof Error ? err.message : 'S3/R2 bağlantısı kurulamadı.',
     };
   }
 }
@@ -370,8 +370,8 @@ export async function uploadFileToS3(opts: S3UploadOptions): Promise<S3UploadRes
       contentType: opts.contentType,
       skipDns: opts.skipDns,
     });
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'Dosya okunamadı.' };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Dosya okunamadı.' };
   }
 }
 
@@ -421,8 +421,8 @@ export async function fetchBufferFromS3(opts: {
       buffer: buf,
       contentType: resp.headers.get('content-type') || undefined,
     };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'S3 okuma hatası.' };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'S3 okuma hatası.' };
   }
 }
 
@@ -470,10 +470,10 @@ export async function deleteObjectFromS3(opts: S3DeleteOptions): Promise<S3Delet
       deleted: true,
       key: cleanKey,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       ok: false,
-      error: err?.message || 'S3 nesnesi silinemedi.',
+      error: err instanceof Error ? err.message : 'S3 nesnesi silinemedi.',
     };
   }
 }

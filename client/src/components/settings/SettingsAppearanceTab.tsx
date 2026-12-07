@@ -1,6 +1,7 @@
 import React from 'react';
 import { Bell, Check, Globe, Monitor, Palette, RotateCcw, Smartphone } from 'lucide-react';
 import type { User } from '../../types';
+import type { UiThemeId } from '../../context/socketContextTypes';
 import { appToast } from '../../utils/appDialogs';
 import { LANGUAGE_OPTIONS, t, type AppLanguage } from '../../utils/i18n';
 import { DEFAULT_CUSTOM_THEME, decodeShareableTheme, encodeShareableTheme } from '../../utils/themeBuilder';
@@ -18,7 +19,7 @@ export interface SettingsAppearanceTabProps {
   setLanguage: (lang: AppLanguage) => void;
   currentUser: User | null;
   uiTheme: string;
-  setUiTheme: (theme: any) => void;
+  setUiTheme: (theme: UiThemeId) => void;
   customTheme: CustomThemeConfig;
   setCustomTheme: (patch: Partial<CustomThemeConfig>) => void;
   chatFontSize: 'sm' | 'base' | 'lg';

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import type { Express, RequestHandler } from 'express';
+import type { Express, Request, RequestHandler } from 'express';
 import type { Server as SocketIOServer, Socket } from 'socket.io';
 import type { GiveawayData, Message, Server, User } from '../types.js';
 import { getPersistentDir } from '../storage.js';
@@ -194,7 +194,9 @@ export function registerGiveawayRoutes(
   deps: { store: GiveawayStore; requireAuth: RequestHandler; canUserAccessChannel: GiveawayDeps['canUserAccessChannel'] }
 ): void {
   app.get('/api/giveaways/:channelId', deps.requireAuth, (req, res) => {
-    const authUser = (req as any).authUser;
+    const authUser = (req as Request & {
+      authUser?: { username: string; role: 'admin' | 'user'; account: { id: string } };
+    }).authUser;
     const channelId = String(req.params.channelId || '').trim();
     if (!channelId || !authUser) {
       return res.status(400).json({ ok: false, error: 'Geçersiz kanal.' });

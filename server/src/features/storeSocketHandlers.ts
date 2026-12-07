@@ -34,7 +34,21 @@ export function registerStoreSocketHandlers(socket: Socket, deps: StoreSocketHan
   } = deps;
 
   // Store: Lisans Satın Alma (Dinamik Fiyat, Kampanya & Çoklu Ödeme Yöntemi)
-  socket.on('store_purchase_license', ({ serverName, maxSlots, expireDays, tier, paymentMethod }: any) => {
+  socket.on(
+    'store_purchase_license',
+    ({
+      serverName,
+      maxSlots,
+      expireDays,
+      tier,
+      paymentMethod,
+    }: {
+      serverName?: string;
+      maxSlots?: number;
+      expireDays?: number;
+      tier?: string;
+      paymentMethod?: string;
+    }) => {
     const user = activeUsers.get(socket.id);
     if (!user) {
       return socket.emit('store_purchase_response', { success: false, error: 'Satın almak için oturum açmalısınız.' });
@@ -171,7 +185,9 @@ export function registerStoreSocketHandlers(socket: Socket, deps: StoreSocketHan
   });
 
   // Store: Extend License
-  socket.on('store_extend_license', ({ licenseId, addDays, paymentMethod }: any) => {
+  socket.on(
+    'store_extend_license',
+    ({ licenseId, addDays, paymentMethod }: { licenseId?: string; addDays?: number; paymentMethod?: string }) => {
     const user = activeUsers.get(socket.id);
     if (!user) {
       return socket.emit('store_extend_response', { success: false, error: 'Oturum açmalısınız.' });
@@ -184,7 +200,7 @@ export function registerStoreSocketHandlers(socket: Socket, deps: StoreSocketHan
       });
     }
 
-    const lic = issuedLicenses.get(licenseId);
+    const lic = licenseId ? issuedLicenses.get(licenseId) : undefined;
     if (!lic || lic.assignedUsername.toLowerCase() !== user.username.toLowerCase()) {
       return socket.emit('store_extend_response', { success: false, error: 'Lisans bulunamadı veya bu lisans size ait değil.' });
     }

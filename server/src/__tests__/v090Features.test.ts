@@ -6,6 +6,7 @@ import fs from 'fs';
 import http from 'http';
 import os from 'os';
 import path from 'path';
+import type { Server as SocketIOServer, Socket } from 'socket.io';
 import type {
   GroupDmRoom,
   Message,
@@ -32,7 +33,7 @@ import { isServerOwner } from '../utils/serverIdentity.js';
 function createMockSocket(id: string) {
   const handlers = new Map<string, (payload: unknown) => void>();
   const emitted: Array<{ event: string; payload: unknown }> = [];
-  const socket: any = {
+  const socketObj = {
     id,
     on: (ev: string, fn: (p: unknown) => void) => {
       handlers.set(ev, fn);
@@ -44,6 +45,7 @@ function createMockSocket(id: string) {
     join: () => {},
     leave: () => {},
   };
+  const socket = socketObj as unknown as Socket;
   return {
     socket,
     emitted,
@@ -176,7 +178,7 @@ describe('v0.9.0 features suite (Group DMs, Webhooks, Templates, Categories, For
     const messages: Record<string, Message[]> = { 'ch-wh-1': [] };
     const webhooks: ServerWebhook[] = [];
     const activeUsers = new Map<string, User>();
-    const broadcasts: Array<{ channelId: string; event: string; payload: any }> = [];
+    const broadcasts: Array<{ channelId: string; event: string; payload: unknown }> = [];
 
     registerWebhooksAndTemplatesRoutes(app, {
       verifySessionTokenWithMeta: verifyToken,
@@ -488,9 +490,9 @@ describe('v0.9.0 features suite (Group DMs, Webhooks, Templates, Categories, For
 
     const ownerSock = createMockSocket(ownerUser.id);
     const memberSock = createMockSocket(memberUser.id);
-    const emittedAudience: Array<{ channelId: string; event: string; payload: any }> = [];
+    const emittedAudience: Array<{ channelId: string; event: string; payload: unknown }> = [];
 
-    const mockIo = { to: () => ({ emit: () => true }) } as any;
+    const mockIo = { to: () => ({ emit: () => true }) } as unknown as SocketIOServer;
 
     const registerFor = (mockSock: ReturnType<typeof createMockSocket>) => {
       registerServerAdminSocketHandlers(mockSock.socket, {

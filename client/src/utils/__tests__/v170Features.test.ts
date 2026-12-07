@@ -58,7 +58,8 @@ describe('v1.7.0 client features', () => {
 
   it('tracks multi-source Android stream watch state without clobbering sibling views', () => {
     const setStreamWatchState = vi.fn();
-    (window as any).CakmaAndroidBridge = { setStreamWatchState };
+    const win = window as Window & { CakmaAndroidBridge?: { setStreamWatchState: typeof setStreamWatchState } };
+    win.CakmaAndroidBridge = { setStreamWatchState };
 
     expect(isAutoPipEnabled()).toBe(true);
     setAutoPipEnabled(false);
@@ -76,6 +77,6 @@ describe('v1.7.0 client features', () => {
     syncAndroidStreamWatchState(false, 'voice-room');
     expect(setStreamWatchState).toHaveBeenLastCalledWith(false, true);
 
-    delete (window as any).CakmaAndroidBridge;
+    delete win.CakmaAndroidBridge;
   });
 });

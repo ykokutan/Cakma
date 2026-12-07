@@ -109,6 +109,8 @@ export function createServerGovernanceHelpers(deps: {
   return { recordServerAudit, recordModerationCase };
 }
 
+export type ServerGovernanceHelpers = ReturnType<typeof createServerGovernanceHelpers>;
+
 function isSelfAssignableCandidate(server: Server, roleId: string): boolean {
   if (!roleId || roleId === 'role-owner') return false;
   const role = (server.roles || []).find((r) => r.id === roleId);
@@ -176,7 +178,7 @@ export function registerServerGovernanceRoutes(
     if (!srv) return res.status(404).json({ success: false, error: 'Sunucu bulunamadı.' });
     const u = toUser(authReq);
 
-    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
     const action = String(body.action || '').trim() as ModerationCaseAction;
     if (!['warn', 'timeout', 'kick', 'ban', 'untimeout'].includes(action)) {
       return res.status(400).json({ success: false, error: 'Geçersiz moderasyon işlemi.' });

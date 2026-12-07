@@ -19,8 +19,8 @@ interface CollaborativePadModalProps {
   channelName: string;
   socket: {
     emit: (event: string, payload?: unknown) => void;
-    on: (event: string, cb: (...args: any[]) => void) => void;
-    off: (event: string, cb: (...args: any[]) => void) => void;
+    on: (event: string, cb: (st: CollabPadState) => void) => void;
+    off: (event: string, cb: (st: CollabPadState) => void) => void;
   } | null;
   onShareToChat: (text: string) => void;
   onClose: () => void;

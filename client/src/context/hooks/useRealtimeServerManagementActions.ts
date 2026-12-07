@@ -301,7 +301,7 @@ export function useRealtimeServerManagementActions({
   );
 
   const restoreServerBackup = useCallback(
-    (serverId: string, backupData: any) => {
+    (serverId: string, backupData: Record<string, unknown>) => {
       socket?.emit('restore_server_backup', { serverId, backupData });
     },
     [socket]
@@ -455,7 +455,17 @@ export function useRealtimeServerManagementActions({
           resolve({ success: false, error: 'Sunucuya bağlı değilsiniz.' });
           return;
         }
-        const handler = (res: any) => {
+        interface InvitePreviewResponse {
+          success: boolean;
+          preview?: {
+            serverId: string;
+            serverName: string;
+            icon: string;
+            memberCount: number;
+          };
+          error?: string;
+        }
+        const handler = (res: InvitePreviewResponse) => {
           socket.off('preview_invite_response', handler);
           resolve(res);
         };

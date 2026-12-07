@@ -374,7 +374,26 @@ export function useDirectCallAndRemoteAssistBridge({
         const remoteCandidates = new Map<string, string>();
         let selectedPairId: string | null = null;
 
-        report.forEach((stat: any) => {
+        interface CandidateStatItem {
+          id: string;
+          type: string;
+          candidateType?: string;
+          selectedCandidatePairId?: string;
+          nominated?: boolean;
+          state?: string;
+          currentRoundTripTime?: number;
+          localCandidateId?: string;
+          remoteCandidateId?: string;
+          kind?: string;
+          bytesReceived?: number;
+          framesPerSecond?: number;
+          frameWidth?: number;
+          frameHeight?: number;
+          packetsLost?: number;
+          packetsReceived?: number;
+        }
+        report.forEach((rawStat: unknown) => {
+          const stat = rawStat as CandidateStatItem;
           if (stat.type === 'local-candidate') {
             localCandidates.set(stat.id, stat.candidateType || '');
           } else if (stat.type === 'remote-candidate') {
@@ -384,7 +403,8 @@ export function useDirectCallAndRemoteAssistBridge({
           }
         });
 
-        report.forEach((stat: any) => {
+        report.forEach((rawStat: unknown) => {
+          const stat = rawStat as CandidateStatItem;
           if (
             stat.type === 'candidate-pair' &&
             (stat.id === selectedPairId || (stat.nominated && stat.state === 'succeeded'))
@@ -392,8 +412,8 @@ export function useDirectCallAndRemoteAssistBridge({
             if (typeof stat.currentRoundTripTime === 'number') {
               rttMs = Math.round(stat.currentRoundTripTime * 1000);
             }
-            const lType = localCandidates.get(stat.localCandidateId) || '';
-            const rType = remoteCandidates.get(stat.remoteCandidateId) || '';
+            const lType = (stat.localCandidateId ? localCandidates.get(stat.localCandidateId) : '') || '';
+            const rType = (stat.remoteCandidateId ? remoteCandidates.get(stat.remoteCandidateId) : '') || '';
             pathType = lType === 'relay' || rType === 'relay' ? 'relay' : 'p2p';
           } else if (stat.type === 'inbound-rtp') {
             if (typeof stat.bytesReceived === 'number') {

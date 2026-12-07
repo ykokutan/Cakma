@@ -66,8 +66,8 @@ export async function subscribeToWebPush(serverHost: string): Promise<{ ok: bool
       return { ok: false, error: data?.error || 'Web Push aboneliği sunucuya kaydedilemedi.' };
     }
     return { ok: true };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'Web Push aboneliği başlatılamadı.' };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Web Push aboneliği başlatılamadı.' };
   }
 }
 
@@ -83,8 +83,8 @@ export async function unsubscribeFromWebPush(serverHost: string): Promise<{ ok: 
     }).catch(() => {});
     await sub.unsubscribe().catch(() => {});
     return { ok: true };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'Web Push aboneliği iptal edilemedi.' };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Web Push aboneliği iptal edilemedi.' };
   }
 }
 
@@ -98,7 +98,7 @@ export async function sendTestWebPush(serverHost: string): Promise<{ ok: boolean
       return { ok: false, error: data?.error || 'Test bildirimi gönderilemedi.' };
     }
     return { ok: true };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'Bağlantı hatası.' };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Bağlantı hatası.' };
   }
 }

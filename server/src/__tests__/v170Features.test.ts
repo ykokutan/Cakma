@@ -10,7 +10,9 @@ import {
 } from '../utils/chatPrivacyAndScreening.js';
 import { ScheduledMessagesService } from '../features/scheduledMessagesService.js';
 import { registerHealthAndPushRoutes } from '../features/healthAndPushRoutes.js';
-import type { Message, ServerOnboardingConfig } from '../types.js';
+import type { SystemConfig } from '../storage.js';
+import type { VapidKeys } from '../utils/webPush.js';
+import type { Message, ServerOnboardingConfig, SystemStats } from '../types.js';
 
 test('canExchangeReadReceipt enforces strict mutual reciprocity', () => {
   assert.equal(canExchangeReadReceipt(undefined, undefined), true);
@@ -165,7 +167,7 @@ test('POST /api/client-errors redacts PII/tokens and logs sanitized summary', as
   const auditEntries: Array<{ action: string; details: string }> = [];
 
   registerHealthAndPushRoutes(app, {
-    systemConfig: {} as any,
+    systemConfig: {} as unknown as SystemConfig,
     buildRuntimeMetrics: () => ({
       uptimeSeconds: 10,
       onlineUsers: 1,
@@ -178,11 +180,11 @@ test('POST /api/client-errors redacts PII/tokens and logs sanitized summary', as
       livekitEnabled: false,
       pushSubscriptionCount: 0,
     }),
-    getSystemStats: () => ({} as any),
+    getSystemStats: () => ({} as unknown as SystemStats),
     getPushSubscriptions: () => [],
     setPushSubscriptions: () => {},
     savePushSubscriptions: () => {},
-    getVapidKeys: () => ({ publicKey: '', privateKeyPem: '', subject: '' } as any),
+    getVapidKeys: () => ({ publicKey: '', privateKeyPem: '', subject: '' } as VapidKeys),
     verifySessionTokenWithMeta: () => null,
     getAccount: () => undefined,
     isMasterRequest: () => false,

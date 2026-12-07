@@ -144,7 +144,7 @@ describe('v1.3.0 Stage 1: Persistent SQLite Payment Webhook Idempotency & Admin 
         body: JSON.stringify(body),
       });
       assert.equal(replayRes.status, 200);
-      const replayJson = (await replayRes.json()) as any;
+      const replayJson = (await replayRes.json()) as { duplicate?: boolean };
       assert.equal(replayJson.duplicate, true);
       assert.equal(accounts.get('alice')?.walletBalance, 175);
 
@@ -160,7 +160,7 @@ describe('v1.3.0 Stage 1: Persistent SQLite Payment Webhook Idempotency & Admin 
         headers: { Authorization: `Bearer ${adminTok}` },
       });
       assert.equal(adminListRes.status, 200);
-      const adminListJson = (await adminListRes.json()) as any;
+      const adminListJson = (await adminListRes.json()) as { ok: boolean; events: Array<{ eventId: string }> };
       assert.equal(adminListJson.ok, true);
       assert.equal(adminListJson.events.length, 1);
       assert.equal(adminListJson.events[0].eventId, 'evt-persist-1');

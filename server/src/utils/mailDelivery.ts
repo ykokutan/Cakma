@@ -199,9 +199,9 @@ export async function deliverEmail(
 
       const rawText = await res.text();
       const snippet = rawText.replace(/\s+/g, ' ').trim().slice(0, 140);
-      let parsed: any = null;
+      let parsed: { ok?: boolean; success?: boolean; error?: string; message?: string } | null = null;
       try {
-        parsed = JSON.parse(rawText);
+        parsed = JSON.parse(rawText) as { ok?: boolean; success?: boolean; error?: string; message?: string };
       } catch {}
 
       if (!res.ok) {
@@ -230,14 +230,14 @@ export async function deliverEmail(
         };
       }
       return { ok: true, transport: 'relay' };
-    } catch (err: any) {
-      if (err?.name === 'AbortError') {
+    } catch (err: unknown) {
+      if ((err instanceof Error || err instanceof DOMException) && err.name === 'AbortError') {
         return { ok: false, transport: 'relay', error: 'Mail Relay zaman aşımına uğradı (15 sn).' };
       }
       return {
         ok: false,
         transport: 'relay',
-        error: err?.message || 'Mail Relay bağlantısı başarısız.',
+        error: err instanceof Error ? err.message : 'Mail Relay bağlantısı başarısız.',
       };
     } finally {
       clearTimeout(timeout);
@@ -271,7 +271,9 @@ export async function deliverEmail(
 
     if (Array.isArray(info?.rejected) && info.rejected.length > 0) {
       const rejectedList = info.rejected
-        .map((r: any) => (typeof r === 'string' ? r : r?.address || String(r)))
+        .map((r: unknown) =>
+          typeof r === 'string' ? r : (r as { address?: string } | null)?.address || String(r)
+        )
         .join(', ');
       return {
         ok: false,
@@ -281,11 +283,11 @@ export async function deliverEmail(
     }
 
     return { ok: true, transport: 'smtp' };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       ok: false,
       transport: 'smtp',
-      error: err?.message || 'E-posta gönderilemedi.',
+      error: err instanceof Error ? err.message : 'E-posta gönderilemedi.',
     };
   }
 }

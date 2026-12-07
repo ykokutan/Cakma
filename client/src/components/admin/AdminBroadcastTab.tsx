@@ -75,7 +75,7 @@ export const AdminBroadcastTab: React.FC<AdminBroadcastTabProps> = ({
             <label className="block text-[11px] font-semibold text-white/50 mb-1">Hedef Kitle</label>
             <select
               value={broadcastTarget}
-              onChange={(e) => setBroadcastTarget(e.target.value as any)}
+              onChange={(e) => setBroadcastTarget(e.target.value as 'all' | 'admins' | 'server')}
               className="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-white outline-none focus:border-amber-400"
             >
               <option value="all">Tüm Bağlı Kullanıcılar</option>

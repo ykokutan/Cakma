@@ -124,7 +124,7 @@ describe('HTTP integration tests (/api/upload, /uploads, /api/link-preview)', ()
         }),
       });
       assert.equal(authUpload.status, 200);
-      const uploadedJson = (await authUpload.json()) as any;
+      const uploadedJson = (await authUpload.json()) as { ok: boolean; attachment: { url: string } };
       assert.equal(uploadedJson.ok, true);
       const uploadRelUrl = String(uploadedJson.attachment.url);
       assert.ok(uploadRelUrl.startsWith('/uploads/'));

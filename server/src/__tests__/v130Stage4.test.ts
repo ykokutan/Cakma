@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Server as SocketIOServer, Socket } from 'socket.io';
 import type { MiniGameState, ServerInvite, User, WatchTogetherState } from '../types.js';
 import { normalizeInviteSourceLabel, summarizeInviteSources } from '../utils/inviteAnalytics.js';
 import { registerWatchTogetherAndGamesHandlers } from '../features/watchTogetherAndGamesHandlers.js';
@@ -21,20 +22,20 @@ describe('v1.3.0 Stage 4: Invite Analytics & Extracted WatchTogether/Games Handl
   });
 
   it('registerWatchTogetherAndGamesHandlers handles watch_together_start/enqueue and minigame XOX win flow', () => {
-    const handlers = new Map<string, (payload: any) => void>();
-    const emitted: Array<{ target: string; event: string; payload: any }> = [];
+    const handlers = new Map<string, (payload: unknown) => void>();
+    const emitted: Array<{ target: string; event: string; payload: unknown }> = [];
 
     const fakeSocket = {
       id: 'sock-1',
-      on: (ev: string, fn: (payload: any) => void) => {
+      on: (ev: string, fn: (payload: unknown) => void) => {
         handlers.set(ev, fn);
       },
-      emit: (ev: string, payload?: any) => {
+      emit: (ev: string, payload?: unknown) => {
         emitted.push({ target: 'self', event: ev, payload });
         return true;
       },
       to: (room: string) => ({
-        emit: (ev: string, payload?: any) => {
+        emit: (ev: string, payload?: unknown) => {
           emitted.push({ target: `to:${room}`, event: ev, payload });
           return true;
         },
@@ -43,7 +44,7 @@ describe('v1.3.0 Stage 4: Invite Analytics & Extracted WatchTogether/Games Handl
 
     const fakeIo = {
       to: (room: string) => ({
-        emit: (ev: string, payload?: any) => {
+        emit: (ev: string, payload?: unknown) => {
           emitted.push({ target: `io:${room}`, event: ev, payload });
           return true;
         },
@@ -69,8 +70,8 @@ describe('v1.3.0 Stage 4: Invite Analytics & Extracted WatchTogether/Games Handl
     const watchTogetherRooms = new Map<string, WatchTogetherState>();
     const miniGameRooms = new Map<string, MiniGameState>();
 
-    registerWatchTogetherAndGamesHandlers(fakeSocket as any, {
-      io: fakeIo as any,
+    registerWatchTogetherAndGamesHandlers(fakeSocket as unknown as Socket, {
+      io: fakeIo as unknown as SocketIOServer,
       activeUsers,
       watchTogetherRooms,
       miniGameRooms,

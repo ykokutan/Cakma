@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { Server as SocketIOServer, Socket } from 'socket.io';
 import {
   isCorrectDrawGuess,
   maskDrawWord,
@@ -12,28 +13,28 @@ import {
 import type { MiniGameState, User, WatchTogetherState } from '../types.js';
 
 function createMockSocket(id: string) {
-  const handlers = new Map<string, (...args: any[]) => void>();
-  const emitted: Array<{ target?: string; event: string; payload: any }> = [];
+  const handlers = new Map<string, (...args: unknown[]) => void>();
+  const emitted: Array<{ target?: string; event: string; payload: unknown }> = [];
 
   const socket = {
     id,
-    on(event: string, fn: (...args: any[]) => void) {
+    on(event: string, fn: (...args: unknown[]) => void) {
       handlers.set(event, fn);
       return socket;
     },
-    emit(event: string, payload?: any) {
+    emit(event: string, payload?: unknown) {
       emitted.push({ event, payload });
       return true;
     },
     to(target: string) {
       return {
-        emit(event: string, payload?: any) {
+        emit(event: string, payload?: unknown) {
           emitted.push({ target, event, payload });
           return true;
         },
       };
     },
-    trigger(event: string, payload?: any) {
+    trigger(event: string, payload?: unknown) {
       const fn = handlers.get(event);
       assert.ok(fn, `Expected handler for ${event}`);
       fn(payload);
@@ -52,11 +53,11 @@ test('drawGuessGame helpers normalize Turkish chars and mask words', () => {
 });
 
 test('registerWatchTogetherAndGamesHandlers completes Draw & Guess start -> guess -> score -> next round flow', () => {
-  const ioEmitted: Array<{ room: string; event: string; payload: any }> = [];
+  const ioEmitted: Array<{ room: string; event: string; payload: unknown }> = [];
   const io = {
     to(room: string) {
       return {
-        emit(event: string, payload?: any) {
+        emit(event: string, payload?: unknown) {
           ioEmitted.push({ room, event, payload });
           return true;
         },
@@ -102,7 +103,7 @@ test('registerWatchTogetherAndGamesHandlers completes Draw & Guess start -> gues
   const sock1 = createMockSocket('sock-1');
   const sock2 = createMockSocket('sock-2');
   const deps = {
-    io: io as any,
+    io: io as unknown as SocketIOServer,
     activeUsers,
     watchTogetherRooms,
     miniGameRooms,
@@ -110,14 +111,15 @@ test('registerWatchTogetherAndGamesHandlers completes Draw & Guess start -> gues
     addAuditLog: () => {},
   };
 
-  registerWatchTogetherAndGamesHandlers(sock1.socket as any, deps);
-  registerWatchTogetherAndGamesHandlers(sock2.socket as any, deps);
+  registerWatchTogetherAndGamesHandlers(sock1.socket as unknown as Socket, deps);
+  registerWatchTogetherAndGamesHandlers(sock2.socket as unknown as Socket, deps);
 
   sock1.socket.trigger('drawguess_start', { channelId: 'voice-dg' });
 
   const secretEvt = sock1.emitted.find((e) => e.event === 'drawguess_secret');
-  assert.ok(secretEvt && secretEvt.payload?.word);
-  const secretWord = String(secretEvt.payload.word);
+  const secretPayload = secretEvt?.payload as { word?: unknown } | undefined;
+  assert.ok(secretEvt && secretPayload?.word);
+  const secretWord = String(secretPayload.word);
   assert.equal(drawGuessRooms.get('voice-dg')?.drawerSocketId, 'sock-1');
 
   // Wrong guess from Bob

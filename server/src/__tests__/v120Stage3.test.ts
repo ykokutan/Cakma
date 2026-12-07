@@ -110,7 +110,7 @@ describe('v1.2.0 Stage 3: Payment Webhook & Disk Storage Quota', () => {
         body: JSON.stringify(topupBody),
       });
       assert.equal(okTopup.status, 200);
-      const topupJson = (await okTopup.json()) as any;
+      const topupJson = (await okTopup.json()) as { walletBalance: number };
       assert.equal(topupJson.walletBalance, 175);
       assert.equal(accountSaves, 1);
 
@@ -121,7 +121,7 @@ describe('v1.2.0 Stage 3: Payment Webhook & Disk Storage Quota', () => {
         body: JSON.stringify(topupBody),
       });
       assert.equal(dupRes.status, 200);
-      assert.equal(((await dupRes.json()) as any).duplicate, true);
+      assert.equal(((await dupRes.json()) as { duplicate?: boolean }).duplicate, true);
       assert.equal(accounts.get('alice')?.walletBalance, 175);
 
       const licBody = {
@@ -143,7 +143,7 @@ describe('v1.2.0 Stage 3: Payment Webhook & Disk Storage Quota', () => {
         body: JSON.stringify(licBody),
       });
       assert.equal(okLic.status, 200);
-      const licJson = (await okLic.json()) as any;
+      const licJson = (await okLic.json()) as { ok: boolean; license: { tier: string } };
       assert.equal(licJson.ok, true);
       assert.equal(licJson.license.tier, 'Pro');
       assert.equal(issuedLicenses.size, 1);
@@ -211,7 +211,7 @@ describe('v1.2.0 Stage 3: Payment Webhook & Disk Storage Quota', () => {
         headers: { Authorization: `Bearer ${token}` },
       });
       assert.equal(usageRes.status, 200);
-      const usageJson = (await usageRes.json()) as any;
+      const usageJson = (await usageRes.json()) as { fileCount: number; totalBytes: number };
       assert.equal(usageJson.fileCount, 1);
       assert.equal(usageJson.totalBytes, 1500);
 
@@ -235,7 +235,7 @@ describe('v1.2.0 Stage 3: Payment Webhook & Disk Storage Quota', () => {
         body: JSON.stringify({ targetFreeBytes: 1024 }),
       });
       assert.equal(pruneRes.status, 200);
-      const pruneJson = (await pruneRes.json()) as any;
+      const pruneJson = (await pruneRes.json()) as { deletedCount: number; remainingBytes: number };
       assert.equal(pruneJson.deletedCount, 1);
       assert.equal(pruneJson.remainingBytes, 0);
     } finally {

@@ -88,8 +88,8 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
       } else {
         setFeedback({ type: 'error', message: res.error || 'İstek gönderilemedi.' });
       }
-    } catch (err: any) {
-      setFeedback({ type: 'error', message: err?.message || 'Bir hata oluştu.' });
+    } catch (err: unknown) {
+      setFeedback({ type: 'error', message: err instanceof Error ? err.message : 'Bir hata oluştu.' });
     } finally {
       setIsSubmitting(false);
     }
@@ -482,7 +482,7 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
                       <div className="relative shrink-0">
                         <div
                           className={`w-10 h-10 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-center text-lg overflow-hidden ${
-                            (friend as any).isSpeaking ? 'ring-2 ring-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.45)]' : ''
+                            (friend as FriendUser & { isSpeaking?: boolean }).isSpeaking ? 'ring-2 ring-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.45)]' : ''
                           }`}
                         >
                           <AvatarView avatar={friend.avatar} alt={friend.username} fallback="👤" className="w-full h-full object-cover" />

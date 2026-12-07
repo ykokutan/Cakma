@@ -132,7 +132,7 @@ export function useRemoteAudioEqNormalizer({
       try {
         let chain = remoteAudioEqChainsRef.current.get(peerId);
         if (!chain) {
-          const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+          const AudioCtx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext!;
           const ctx = new AudioCtx({ sampleRate: 48000 });
           const source = ctx.createMediaStreamSource(stream);
           const lowShelf = ctx.createBiquadFilter();

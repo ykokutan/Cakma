@@ -144,7 +144,14 @@ export function registerPasskeyRoutes(app: Express, deps: PasskeyRoutesDeps): vo
   app.post('/api/auth/passkey/register-verify', requireAuth, (req: Request, res) => {
     const authReq = req as AuthenticatedRequest;
     const acc = authReq.authUser!.account;
-    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      challengeId?: unknown;
+      label?: unknown;
+      transports?: unknown;
+      attestationObject?: unknown;
+      clientDataJSON?: unknown;
+      response?: { attestationObject?: unknown; clientDataJSON?: unknown };
+    };
     const challengeId = typeof body.challengeId === 'string' ? body.challengeId : '';
     const stored = challengeStore.get(challengeId);
     challengeStore.delete(challengeId);
@@ -220,7 +227,7 @@ export function registerPasskeyRoutes(app: Express, deps: PasskeyRoutesDeps): vo
     }
 
     pruneChallenges();
-    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as { username?: unknown };
     const usernameQuery = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
     let targetAccount: RegisteredAccount | undefined;
     if (usernameQuery) {
@@ -281,7 +288,15 @@ export function registerPasskeyRoutes(app: Express, deps: PasskeyRoutesDeps): vo
       });
     }
 
-    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      challengeId?: unknown;
+      id?: unknown;
+      rawId?: unknown;
+      authenticatorData?: unknown;
+      clientDataJSON?: unknown;
+      signature?: unknown;
+      response?: { authenticatorData?: unknown; clientDataJSON?: unknown; signature?: unknown };
+    };
     const challengeId = typeof body.challengeId === 'string' ? body.challengeId : '';
     const stored = challengeStore.get(challengeId);
     challengeStore.delete(challengeId);

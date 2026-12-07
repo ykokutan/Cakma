@@ -296,12 +296,12 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
           const displayedBadges = isMe && showcaseBadges.length > 0
             ? showcaseBadges
                 .map((bid) => user.badges?.find((b) => b.id === bid) || ACHIEVEMENTS_CATALOG.find((a) => a.id === bid))
-                .filter(Boolean)
+                .filter((b): b is NonNullable<typeof b> => Boolean(b))
             : (user.badges || []).slice(0, 3);
           if (!displayedBadges || displayedBadges.length === 0) return null;
           return (
             <div className="flex flex-wrap gap-1">
-              {displayedBadges.map((b: any) => (
+              {displayedBadges.map((b) => (
                 <span
                   key={b.id}
                   title={b.description || b.name}

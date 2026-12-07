@@ -93,7 +93,7 @@ describe('v0.8.0 security, logger, guard, SQLite & contract suite', () => {
         privateKey: 'pem',
         safeField: 'visible',
       },
-    }) as Record<string, any>;
+    }) as { username: string; password: string; nested: Record<string, string> };
 
     assert.equal(redacted.username, 'Alice');
     assert.equal(redacted.password, '[REDACTED]');

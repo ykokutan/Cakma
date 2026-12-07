@@ -3,6 +3,7 @@ import { X, Search, Inbox, AtSign, Hash, ArrowRight, Bookmark, Trash2, StickyNot
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
 import { useWorkspace } from '../context/WorkspaceContext';
+import type { Message } from '../types';
 
 interface GlobalInboxModalProps {
   isOpen: boolean;
@@ -32,7 +33,7 @@ export const GlobalInboxModal: React.FC<GlobalInboxModalProps> = ({ isOpen, onCl
   }, [servers]);
 
   const { allMessages, msgChannelMap } = useMemo(() => {
-    const list: Array<{ channelId: string; msg: any }> = [];
+    const list: Array<{ channelId: string; msg: Message }> = [];
     const chMap: Record<string, string> = {};
     for (const [channelId, msgs] of Object.entries(messagesMap || {})) {
       for (const msg of msgs) {

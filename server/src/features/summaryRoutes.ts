@@ -41,12 +41,12 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
       rl.count += 1;
     }
 
-    const rawEntries = Array.isArray(req.body?.entries) ? req.body.entries : [];
+    const rawEntries: unknown[] = Array.isArray(req.body?.entries) ? req.body.entries : [];
     const channelName = typeof req.body?.channelName === 'string' ? req.body.channelName.slice(0, 64) : undefined;
     const entries: SummaryEntryInput[] = rawEntries
       .slice(-120)
-      .filter((e: unknown): e is SummaryEntryInput => Boolean(e && typeof e === 'object'))
-      .map((e: any) => ({
+      .filter((e: unknown): e is Partial<SummaryEntryInput> => Boolean(e && typeof e === 'object'))
+      .map((e: Partial<SummaryEntryInput>) => ({
         author: String(e.author || 'Kullanıcı').slice(0, 48),
         content: String(e.content || '').slice(0, 600),
         timestamp: typeof e.timestamp === 'string' ? e.timestamp : undefined,
@@ -78,7 +78,7 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
             }
           );
           if (resp.ok) {
-            const json: any = await resp.json();
+            const json = (await resp.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
             aiText = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '');
           }
         } else {
@@ -96,7 +96,7 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
             }),
           });
           if (resp.ok) {
-            const json: any = await resp.json();
+            const json = (await resp.json()) as { choices?: Array<{ message?: { content?: string } }> };
             aiText = String(json?.choices?.[0]?.message?.content || '');
           }
         }
@@ -104,15 +104,18 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
         if (aiText) {
           const jsonMatch = aiText.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
+            const parsed = JSON.parse(jsonMatch[0]) as {
+              headline?: unknown;
+              highlights?: Array<{ author?: unknown; text?: unknown }>;
+            };
             const highlights = Array.isArray(parsed.highlights)
               ? parsed.highlights
                   .slice(0, 5)
-                  .map((h: any) => ({
+                  .map((h) => ({
                     author: String(h?.author || 'AI').slice(0, 48),
                     text: String(h?.text || '').slice(0, 260),
                   }))
-                  .filter((h: any) => Boolean(h.text))
+                  .filter((h) => Boolean(h.text))
               : fallback.highlights;
             return res.json({
               ok: true,
@@ -258,7 +261,7 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
           }
         );
         if (resp.ok) {
-          const json: any = await resp.json();
+          const json = (await resp.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
           text = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
         }
       } else {
@@ -275,7 +278,7 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
           body: form,
         });
         if (resp.ok) {
-          const json: any = await resp.json();
+          const json = (await resp.json()) as { text?: string };
           text = String(json?.text || '').trim();
         }
       }
@@ -355,7 +358,7 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
             }
           );
           if (resp.ok) {
-            const json: any = await resp.json();
+            const json = (await resp.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
             markdown = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
           }
         } else {
@@ -373,7 +376,7 @@ export function registerSummaryRoutes(app: Express, deps: SummaryRoutesDeps): vo
             }),
           });
           if (resp.ok) {
-            const json: any = await resp.json();
+            const json = (await resp.json()) as { choices?: Array<{ message?: { content?: string } }> };
             markdown = String(json?.choices?.[0]?.message?.content || '').trim();
           }
         }

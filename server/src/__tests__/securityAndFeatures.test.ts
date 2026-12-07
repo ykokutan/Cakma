@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'crypto';
+import type { Server as SocketIOServer, Socket } from 'socket.io';
 import type { RegisteredAccount, Server, User } from '../types.js';
 import { toPublicUser } from '../utils/publicUser.js';
 import { validatePasswordAgainstPolicy } from '../utils/passwordPolicy.js';
@@ -158,24 +159,26 @@ describe('securityAndFeatures unit tests', () => {
       { username: 'Bob', endpoint: 'https://push.test/2', subscription: {}, updatedAt: 'now' },
     ];
 
-    const fakeSockets = new Map<string, any>([
+    const fakeSockets = new Map<string, Socket>([
       [
         'sock-alice-1',
         {
-          emit: () => {},
+          emit: () => true,
           disconnect: () => {
             disconnectedSockets.push('sock-alice-1');
           },
-        },
+        } as unknown as Socket,
       ],
     ]);
 
+    const mockIo = {
+      to: () => ({ emit: () => true }),
+      emit: () => true,
+      sockets: { sockets: fakeSockets },
+    } as unknown as SocketIOServer;
+
     const manager = createAccountSecurityManager({
-      io: {
-        to: () => ({ emit: () => {} }) as any,
-        emit: () => true,
-        sockets: { sockets: fakeSockets } as any,
-      } as any,
+      io: mockIo,
       registeredAccounts,
       activeUsers,
       activeSessions,

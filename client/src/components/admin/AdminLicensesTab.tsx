@@ -135,7 +135,7 @@ export const AdminLicensesTab: React.FC<AdminLicensesTabProps> = ({
             </label>
             <select
               value={licTier}
-              onChange={(e) => setLicTier(e.target.value as any)}
+              onChange={(e) => setLicTier(e.target.value as 'Starter' | 'Pro' | 'Enterprise')}
               className="w-full bg-[#181920] border border-white/10 text-white text-xs rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-amber-500"
             >
               <option value="Starter">Starter (Başlangıç)</option>

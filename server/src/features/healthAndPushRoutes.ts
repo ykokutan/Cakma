@@ -292,8 +292,19 @@ export function registerHealthAndPushRoutes(app: Express, deps: HealthAndPushDep
     let lastError = '';
 
     for (const rec of subs) {
+      const subObj = rec.subscription as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
+      if (
+        typeof subObj?.endpoint !== 'string' ||
+        typeof subObj?.keys?.p256dh !== 'string' ||
+        typeof subObj?.keys?.auth !== 'string'
+      ) {
+        continue;
+      }
       const result = await sendWebPush(
-        rec.subscription as any,
+        {
+          endpoint: subObj.endpoint,
+          keys: { p256dh: subObj.keys.p256dh, auth: subObj.keys.auth },
+        },
         {
           title: 'Çakma Test Bildirimi',
           body: `Merhaba ${authUser.username}, tarayıcı dışı push bildirimleri aktif!`,
@@ -392,7 +403,18 @@ export function registerHealthAndPushRoutes(app: Express, deps: HealthAndPushDep
         return res.json({ configured: true, source: 'fallback', error: `GIPHY HTTP ${response.status}`, gifs: [] });
       }
 
-      const payload = (await response.json()) as { data?: any[] };
+      const payload = (await response.json()) as {
+        data?: Array<{
+          id?: unknown;
+          title?: unknown;
+          images?: {
+            fixed_height?: { url?: string };
+            original?: { url?: string };
+            fixed_width_small?: { url?: string };
+            fixed_height_small?: { url?: string };
+          };
+        }>;
+      };
       const gifs = (Array.isArray(payload?.data) ? payload.data : [])
         .map((item) => {
           const url = item?.images?.fixed_height?.url || item?.images?.original?.url || '';

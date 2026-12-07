@@ -4,15 +4,20 @@ import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 declare global {
   interface Window {
-    __deferredInstallPrompt?: any;
+    __deferredInstallPrompt?: BeforeInstallPromptEvent;
   }
 }
 
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
-  window.__deferredInstallPrompt = e;
+  window.__deferredInstallPrompt = e as BeforeInstallPromptEvent;
   window.dispatchEvent(new CustomEvent('pwa-install-available'));
 });
 

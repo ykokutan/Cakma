@@ -31,7 +31,7 @@ function createProcessedFallbackStream(rawStream: MediaStream): {
   stream: MediaStream;
   close: () => void;
 } {
-  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+  const AudioCtx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext!;
   const ctx: AudioContext = new AudioCtx();
   const source = ctx.createMediaStreamSource(rawStream);
   const highpass = ctx.createBiquadFilter();
@@ -188,7 +188,7 @@ export const MicLoopbackTester: React.FC<MicLoopbackTesterProps> = ({
 
       // Live level meter from raw mic stream
       try {
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        const AudioCtx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext!;
         const meterCtx = new AudioCtx();
         meterCtxRef.current = meterCtx;
         const src = meterCtx.createMediaStreamSource(rawStream);
@@ -255,10 +255,10 @@ export const MicLoopbackTester: React.FC<MicLoopbackTesterProps> = ({
       setRawUrl(nextRawUrl);
       setProcessedUrl(nextProcUrl);
       setStatus('ready');
-    } catch (err: any) {
+    } catch (err: unknown) {
       stopTracksAndContext();
       setStatus('idle');
-      setErrorMsg(err?.message || 'Mikrofon erişimi sağlanamadı.');
+      setErrorMsg(err instanceof Error ? err.message : 'Mikrofon erişimi sağlanamadı.');
     }
   };
 

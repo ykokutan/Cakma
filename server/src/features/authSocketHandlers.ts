@@ -228,19 +228,33 @@ export function registerAuthSocketHandlers(socket: Socket, deps: AuthSocketHandl
   });
 
   // 1. REGISTER
-  socket.on('auth_register', async ({
-    username,
-    email,
-    password,
-    avatar,
-    inviteCode,
-    emailCode,
-    challengeToken,
-    challengeAnswer,
-    honeypot,
-    acceptedTerms,
-    acceptedTermsVersion,
-  }: any) => {
+  socket.on(
+    'auth_register',
+    async ({
+      username,
+      email,
+      password,
+      avatar,
+      inviteCode,
+      emailCode,
+      challengeToken,
+      challengeAnswer,
+      honeypot,
+      acceptedTerms,
+      acceptedTermsVersion,
+    }: {
+      username?: string;
+      email?: string;
+      password?: string;
+      avatar?: string;
+      inviteCode?: string;
+      emailCode?: string;
+      challengeToken?: string;
+      challengeAnswer?: string | number;
+      honeypot?: string;
+      acceptedTerms?: boolean;
+      acceptedTermsVersion?: string;
+    }) => {
     const systemConfig = deps.getSystemConfig();
     const clientIp = deps.getClientIp(socket);
     const ipBan = deps.findActiveIpBan(clientIp);
@@ -280,7 +294,7 @@ export function registerAuthSocketHandlers(socket: Socket, deps: AuthSocketHandl
       });
     }
 
-    if (!challengeToken || !deps.verifyRegisterChallenge(challengeToken, challengeAnswer)) {
+    if (!challengeToken || challengeAnswer === undefined || !deps.verifyRegisterChallenge(challengeToken, challengeAnswer)) {
       deps.recordRegisterAttempt(clientIp);
       return socket.emit('auth_response', {
         success: false,
@@ -299,7 +313,7 @@ export function registerAuthSocketHandlers(socket: Socket, deps: AuthSocketHandl
       });
     }
 
-    const cleanUsername = deps.sanitizeText(username?.trim()).replace(/[\u200B-\u200D\uFEFF]/g, '').slice(0, 24);
+    const cleanUsername = deps.sanitizeText((username ?? '').trim()).replace(/[\u200B-\u200D\uFEFF]/g, '').slice(0, 24);
     const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase().slice(0, 64) : '';
 
     if (!cleanUsername || !/^[a-zA-Z0-9_.-]{3,24}$/.test(cleanUsername)) {
@@ -433,7 +447,7 @@ export function registerAuthSocketHandlers(socket: Socket, deps: AuthSocketHandl
   });
 
   // 2. LOGIN
-  socket.on('auth_login', async ({ usernameOrEmail, password }: any) => {
+  socket.on('auth_login', async ({ usernameOrEmail, password }: { usernameOrEmail?: string; password?: string }) => {
     const systemConfig = deps.getSystemConfig();
     const clientIp = deps.getClientIp(socket);
     const ipBan = deps.findActiveIpBan(clientIp);

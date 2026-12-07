@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { Socket } from 'socket.io-client';
-import type { AdminTier, IssuedLicense, StoreSettings, User } from '../../types';
+import type { AdminTier, DedicatedServerInfo, IssuedLicense, StoreSettings, User } from '../../types';
 import type { AdminDashboardData, AdminSystemConfigInput } from '../types/common';
 import { authFetch, isNativeAppRuntime } from '../../utils/authFetch';
 import { clearAllTypingUsers, setDirectCallQualitySnapshot } from '../PresenceStore';
@@ -330,7 +330,7 @@ export function useRealtimeAuthAndAdminActions({
       }
 
       if (resDed && resDed.ok) {
-        const json: any = await resDed.json();
+        const json = (await resDed.json()) as { servers?: DedicatedServerInfo[]; total?: number };
         if (json.servers) {
           setAdminData((prev) => {
             if (!prev) {
@@ -473,7 +473,7 @@ export function useRealtimeAuthAndAdminActions({
   };
   const adminUnbanIp = (ip: string) => socket?.emit('admin_unban_ip', { ip });
   const adminExportFullBackup = () => socket?.emit('admin_export_full_backup');
-  const adminRestoreFullBackup = (bundle: any) => socket?.emit('admin_restore_full_backup', bundle);
+  const adminRestoreFullBackup = (bundle: unknown) => socket?.emit('admin_restore_full_backup', bundle);
   const adminTriggerBackupNow = () => socket?.emit('admin_trigger_backup_now');
   const adminRestoreScheduledBackup = (filename: string) => socket?.emit('admin_restore_scheduled_backup', { filename });
   const adminDeleteScheduledBackup = (filename: string) => socket?.emit('admin_delete_scheduled_backup', { filename });
