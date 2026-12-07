@@ -10,6 +10,7 @@ import {
 import {
   AppConfirmOptions,
   AppPromptOptions,
+  AppToastAction,
   AppToastVariant,
   registerAppDialogHandlers,
 } from '../utils/appDialogs';
@@ -18,6 +19,8 @@ interface ToastEntry {
   id: string;
   message: string;
   variant: AppToastVariant;
+  action?: AppToastAction;
+  durationMs: number;
 }
 
 type PendingModal =
@@ -31,6 +34,121 @@ type PendingModal =
       options: AppPromptOptions;
       resolve: (value: string | null) => void;
     };
+
+const ToastItem: React.FC<{
+  toast: ToastEntry;
+  onDismiss: (id: string) => void;
+}> = ({ toast, onDismiss }) => {
+  const [paused, setPaused] = useState(false);
+  const [remainingMs, setRemainingMs] = useState(toast.durationMs);
+  const [dragX, setDragX] = useState(0);
+  const startXRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (paused) return;
+    const stepMs = 80;
+    const id = window.setInterval(() => {
+      setRemainingMs((prev) => {
+        const next = prev - stepMs;
+        if (next <= 0) {
+          window.clearInterval(id);
+          onDismiss(toast.id);
+          return 0;
+        }
+        return next;
+      });
+    }, stepMs);
+    return () => window.clearInterval(id);
+  }, [paused, toast.id, onDismiss]);
+
+  const styles =
+    toast.variant === 'error'
+      ? 'border-rose-400/50 bg-[#231218]/95 text-rose-100'
+      : toast.variant === 'warning'
+      ? 'border-amber-400/50 bg-[#221c10]/95 text-amber-100'
+      : toast.variant === 'success'
+      ? 'border-emerald-400/50 bg-[#0f221b]/95 text-emerald-100'
+      : 'border-sky-400/45 bg-[#111622]/95 text-slate-100';
+  const progressBg =
+    toast.variant === 'error'
+      ? 'bg-rose-400'
+      : toast.variant === 'warning'
+      ? 'bg-amber-400'
+      : toast.variant === 'success'
+      ? 'bg-emerald-400'
+      : 'bg-sky-400';
+  const Icon =
+    toast.variant === 'error'
+      ? XCircle
+      : toast.variant === 'warning'
+      ? AlertTriangle
+      : toast.variant === 'success'
+      ? CheckCircle2
+      : Info;
+  const pct = Math.max(0, Math.min(100, (remainingMs / toast.durationMs) * 100));
+
+  return (
+    <div
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onPointerDown={(e) => {
+        startXRef.current = e.clientX;
+      }}
+      onPointerMove={(e) => {
+        if (startXRef.current === null) return;
+        const delta = Math.max(0, e.clientX - startXRef.current);
+        setDragX(delta);
+      }}
+      onPointerUp={() => {
+        if (startXRef.current === null) return;
+        const dismiss = dragX > 72;
+        startXRef.current = null;
+        setDragX(0);
+        if (dismiss) onDismiss(toast.id);
+      }}
+      onPointerCancel={() => {
+        startXRef.current = null;
+        setDragX(0);
+      }}
+      style={{
+        transform: dragX > 0 ? `translateX(${dragX}px)` : undefined,
+        opacity: dragX > 0 ? Math.max(0.25, 1 - dragX / 160) : 1,
+      }}
+      className={`pointer-events-auto relative overflow-hidden rounded-2xl border px-3.5 py-2.5 shadow-2xl backdrop-blur-xl flex items-start gap-2.5 text-xs animate-fade-in touch-pan-y ${styles}`}
+    >
+      <Icon className="w-4 h-4 shrink-0 mt-0.5" />
+      <div className="flex-1 min-w-0 space-y-1.5">
+        <span className="block whitespace-pre-line leading-relaxed">{toast.message}</span>
+        {toast.action && (
+          <button
+            type="button"
+            onClick={() => {
+              toast.action?.onClick();
+              onDismiss(toast.id);
+            }}
+            className="inline-flex items-center px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold text-white transition"
+          >
+            {toast.action.label}
+          </button>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={() => onDismiss(toast.id)}
+        aria-label="Bildirimi kapat"
+        className="p-0.5 rounded-lg hover:bg-white/10 opacity-70 hover:opacity-100 shrink-0"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+      <div className="absolute inset-x-0 bottom-0 h-[2px] bg-white/10">
+        <div
+          style={{ width: `${pct}%` }}
+          className={`h-full transition-[width] duration-75 ${progressBg}`}
+        />
+      </div>
+    </div>
+  );
+};
 
 export const AppDialogHost: React.FC = () => {
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
@@ -58,12 +176,13 @@ export const AppDialogHost: React.FC = () => {
     };
 
     return registerAppDialogHandlers({
-      toast: (message, variant) => {
+      toast: (message, variant, options) => {
         const id = `apptoast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        setToasts((prev) => [...prev.slice(-4), { id, message, variant }]);
-        window.setTimeout(() => {
-          setToasts((prev) => prev.filter((t) => t.id !== id));
-        }, 4600);
+        const durationMs = Math.max(1500, Math.min(12000, options?.durationMs ?? 4600));
+        setToasts((prev) => [
+          ...prev.slice(-4),
+          { id, message, variant, action: options?.action, durationMs },
+        ]);
       },
       confirm: (options) =>
         new Promise<boolean>((resolve) => {
@@ -113,43 +232,16 @@ export const AppDialogHost: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [modal]);
 
+  const dismissToast = React.useCallback((id: string) => {
+    setToasts((prev) => prev.filter((x) => x.id !== id));
+  }, []);
+
   const toastNode =
     toasts.length > 0 ? (
       <div className="fixed top-12 right-5 z-[10010] space-y-2 max-w-sm w-full pointer-events-none select-none">
-        {toasts.map((t) => {
-          const styles =
-            t.variant === 'error'
-              ? 'border-rose-400/50 bg-[#231218]/95 text-rose-100'
-              : t.variant === 'warning'
-              ? 'border-amber-400/50 bg-[#221c10]/95 text-amber-100'
-              : t.variant === 'success'
-              ? 'border-emerald-400/50 bg-[#0f221b]/95 text-emerald-100'
-              : 'border-sky-400/45 bg-[#111622]/95 text-slate-100';
-          const Icon =
-            t.variant === 'error'
-              ? XCircle
-              : t.variant === 'warning'
-              ? AlertTriangle
-              : t.variant === 'success'
-              ? CheckCircle2
-              : Info;
-          return (
-            <div
-              key={t.id}
-              className={`pointer-events-auto rounded-2xl border px-3.5 py-2.5 shadow-2xl backdrop-blur-xl flex items-start gap-2.5 text-xs animate-fade-in ${styles}`}
-            >
-              <Icon className="w-4 h-4 shrink-0 mt-0.5" />
-              <span className="flex-1 whitespace-pre-line leading-relaxed">{t.message}</span>
-              <button
-                type="button"
-                onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
-                className="p-0.5 rounded-lg hover:bg-white/10 opacity-70 hover:opacity-100 shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          );
-        })}
+        {toasts.map((toast) => (
+          <ToastItem key={toast.id} toast={toast} onDismiss={dismissToast} />
+        ))}
       </div>
     ) : null;
 
