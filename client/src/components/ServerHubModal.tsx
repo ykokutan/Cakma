@@ -30,6 +30,7 @@ export type ServerHubTabId = 'discover' | 'create' | 'invite' | 'dedicated' | 'g
 interface ServerHubModalProps {
   isOpen: boolean;
   initialTab?: ServerHubTabId;
+  initialInviteCode?: string;
   onClose: () => void;
   onOpenSettings?: () => void;
 }
@@ -45,6 +46,7 @@ const TAB_LABELS: Record<ServerHubTabId, string> = {
 export const ServerHubModal: React.FC<ServerHubModalProps> = ({
   isOpen,
   initialTab = 'discover',
+  initialInviteCode,
   onClose,
   onOpenSettings,
 }) => {
@@ -238,6 +240,7 @@ export const ServerHubModal: React.FC<ServerHubModalProps> = ({
 
         {activeTab === 'invite' && (
           <HubInviteTab
+            initialInviteCode={initialInviteCode}
             onPreviewInvite={previewServerInvite}
             onJoinByInvite={joinServerByInvite}
             onJoinedClose={onClose}

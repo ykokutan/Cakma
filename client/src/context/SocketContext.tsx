@@ -76,6 +76,7 @@ import { useOfflineMessageQueue } from './hooks/useOfflineMessageQueue';
 import { useAudioDspPipeline } from './hooks/useAudioDspPipeline';
 import { useDirectCallState } from './hooks/useDirectCallState';
 import { useDynamicIceServers } from './hooks/useDynamicIceServers';
+import { useBookmarkAndSyncState } from './hooks/useBookmarkAndSyncState';
 import { useSocialAndFriendsState } from './hooks/useSocialAndFriendsState';
 import { useVoiceChannelLifecycle } from './hooks/useVoiceChannelLifecycle';
 import { useDesktopTrayAndShortcuts } from '../hooks/useDesktopTrayAndShortcuts';
@@ -461,14 +462,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return {};
     }
   });
-  const [bookmarkedMessages, setBookmarkedMessages] = useState<Message[]>(() => {
-    try {
-      const raw = localStorage.getItem('dc_bookmarked_messages');
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
   const [showcaseBadges, setShowcaseBadgesState] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('dc_showcase_badges');
@@ -476,14 +469,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return Array.isArray(parsed) ? parsed.slice(0, 3) : [];
     } catch {
       return [];
-    }
-  });
-  const [bookmarkMeta, setBookmarkMetaState] = useState<Record<string, { note?: string; tag?: string }>>(() => {
-    try {
-      const raw = localStorage.getItem('dc_bookmark_meta');
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
     }
   });
   const [personalNotes, setPersonalNotesState] = useState<Array<{ id: string; text: string; pinned: boolean; createdAt: string }>>(() => {
@@ -575,37 +560,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   };
 
-  const toggleBookmarkMessage = (msg: Message) => {
-    setBookmarkedMessages(prev => {
-      const exists = prev.some(m => m.id === msg.id);
-      const next = exists ? prev.filter(m => m.id !== msg.id) : [msg, ...prev].slice(0, 50);
-      try { localStorage.setItem('dc_bookmarked_messages', JSON.stringify(next)); } catch {}
-      return next;
-    });
-  };
-
   const setShowcaseBadges = useCallback((badgeIds: string[]) => {
     const clean = Array.from(new Set(badgeIds.map((b) => String(b).trim()).filter(Boolean))).slice(0, 3);
     setShowcaseBadgesState(clean);
     try { localStorage.setItem('dc_showcase_badges', JSON.stringify(clean)); } catch {}
-  }, []);
-
-  const setBookmarkMeta = useCallback((messageId: string, meta: { note?: string; tag?: string }) => {
-    if (!messageId) return;
-    setBookmarkMetaState(prev => {
-      const next = {
-        ...prev,
-        [messageId]: {
-          note: String(meta.note || '').slice(0, 240),
-          tag: String(meta.tag || '').slice(0, 32),
-        },
-      };
-      if (!next[messageId].note && !next[messageId].tag) {
-        delete next[messageId];
-      }
-      try { localStorage.setItem('dc_bookmark_meta', JSON.stringify(next)); } catch {}
-      return next;
-    });
   }, []);
 
   const addPersonalNote = useCallback((text: string) => {
@@ -756,6 +714,25 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     currentServerHostRef.current = currentServerHost;
   }, [currentServerHost]);
+
+  const {
+    bookmarkedMessages,
+    setBookmarkedMessages,
+    toggleBookmarkMessage,
+    bookmarkMeta,
+    setBookmarkMeta,
+    setBookmarkMetaState,
+    missedCalls,
+    unreadMissedCallCount,
+    ackMissedCalls,
+    handleIncomingMissedCallEvent,
+  } = useBookmarkAndSyncState({
+    isAuthenticated,
+    currentServerHost,
+    username: currentUser?.username,
+  });
+  const handleIncomingMissedCallEventRef = useRef(handleIncomingMissedCallEvent);
+  handleIncomingMissedCallEventRef.current = handleIncomingMissedCallEvent;
 
   useEffect(() => {
     if (!currentUser || !getStoredAuthToken()) return;
@@ -3913,6 +3890,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const partnerId = directCallRef.current?.partner.id;
       setDirectCall(null);
       cleanupDirectCallMedia(partnerId);
+    });
+
+    newSocket.on('missed_call_recorded', (payload: any) => {
+      handleIncomingMissedCallEventRef.current(payload);
     });
 
     newSocket.on('direct_call_ended', () => {
@@ -8551,6 +8532,9 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setShowcaseBadges,
       bookmarkMeta,
       setBookmarkMeta,
+      missedCalls,
+      unreadMissedCallCount,
+      ackMissedCalls,
       personalNotes,
       addPersonalNote,
       togglePinPersonalNote,
@@ -8708,6 +8692,9 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setShowcaseBadges,
       bookmarkMeta,
       setBookmarkMeta,
+      missedCalls,
+      unreadMissedCallCount,
+      ackMissedCalls,
       personalNotes,
       addPersonalNote,
       togglePinPersonalNote,

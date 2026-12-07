@@ -48,6 +48,7 @@ import type { NotificationLevel } from '../utils/notificationPrefs';
 import type { VirtualBgMode } from '../utils/cameraBlur';
 import type { MessageContextResponse, MessageSearchHit, OfflineQueuedMessage } from '../sharedContracts';
 import type { useServerGovernanceAndStage, ModerationNoticeBanner } from '../hooks/useServerGovernanceAndStage';
+import type { MissedCallRecord } from './hooks/useBookmarkAndSyncState';
 import type { UserAudioEq } from '../hooks/useRemoteAudioEqNormalizer';
 import type { NoiseDspProfile } from '../utils/noiseDspProfiles';
 import type { ChatLayoutMode } from './ChatContext';
@@ -758,6 +759,9 @@ export interface SocketContextType {
   setShowcaseBadges: (badgeIds: string[]) => void;
   bookmarkMeta: Record<string, { note?: string; tag?: string }>;
   setBookmarkMeta: (messageId: string, meta: { note?: string; tag?: string }) => void;
+  missedCalls: MissedCallRecord[];
+  unreadMissedCallCount: number;
+  ackMissedCalls: (ids?: string[]) => Promise<void>;
   personalNotes: Array<{ id: string; text: string; pinned: boolean; createdAt: string }>;
   addPersonalNote: (text: string) => void;
   togglePinPersonalNote: (id: string) => void;

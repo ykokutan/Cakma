@@ -16,6 +16,7 @@ export interface InvitePreviewSummary {
 }
 
 interface HubInviteTabProps {
+  initialInviteCode?: string;
   onPreviewInvite: (code: string) => Promise<{
     success: boolean;
     server?: InvitePreviewSummary;
@@ -26,15 +27,22 @@ interface HubInviteTabProps {
 }
 
 export const HubInviteTab: React.FC<HubInviteTabProps> = ({
+  initialInviteCode,
   onPreviewInvite,
   onJoinByInvite,
   onJoinedClose,
 }) => {
-  const [inviteInput, setInviteInput] = useState('');
+  const [inviteInput, setInviteInput] = useState(initialInviteCode || '');
   const [preview, setPreview] = useState<InvitePreviewSummary | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialInviteCode) {
+      setInviteInput(initialInviteCode);
+    }
+  }, [initialInviteCode]);
 
   const normalizedCode = extractInviteCodeFromInput(inviteInput);
 

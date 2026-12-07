@@ -38,6 +38,7 @@ import {
 } from '../utils/chatExportAndFilters';
 import { t } from '../utils/i18n';
 import { uploadAttachmentFile, uploadDataUrlAttachment, uploadEncryptedAttachmentFile, uploadGroupEncryptedAttachmentFile } from '../utils/uploadAttachment';
+import { MAX_MULTI_MEDIA_QUEUE, compressImageFileToWebP, formatCompressionSummary } from '../utils/mediaCompressor';
 import { authFetch, resolveMediaUrl, resolvePublicServerOrigin } from '../utils/authFetch';
 import { ChannelSummaryCard } from './chat/ChannelSummaryCard';
 import { RichAttachmentPreview } from './chat/RichAttachmentPreview';
@@ -1434,9 +1435,20 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       setPendingCropFile(list[0]);
       return;
     }
-    list.forEach((file) => {
-      void uploadSingleFile(file);
-    });
+    const capped = list.slice(0, MAX_MULTI_MEDIA_QUEUE);
+    if (list.length > MAX_MULTI_MEDIA_QUEUE) {
+      appToast(`Tek seferde en fazla ${MAX_MULTI_MEDIA_QUEUE} dosya eklenebilir.`, 'info');
+    }
+    void (async () => {
+      const processed = await Promise.all(capped.map((f) => compressImageFileToWebP(f)));
+      const summary = formatCompressionSummary(processed);
+      if (summary) {
+        appToast(summary, 'info');
+      }
+      for (const item of processed) {
+        void uploadSingleFile(item.file);
+      }
+    })();
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -3516,6 +3528,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       {/* Pending Attachments Preview Shelf */}
       {pendingAttachments.length > 0 && (
         <div className="px-6 py-2 bg-neutral-900/80 border-t border-white/10 flex items-center gap-2 overflow-x-auto no-scrollbar select-none animate-fade-in">
+          <div className="shrink-0 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-[11px] font-semibold text-emerald-200">
+            {pendingAttachments.length} ek •{' '}
+            {formatFileSize(pendingAttachments.reduce((acc, a) => acc + (a.size || 0), 0))}
+          </div>
           {pendingAttachments.map((att) => (
             <div
               key={att.id}

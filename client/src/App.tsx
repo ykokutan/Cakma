@@ -35,6 +35,7 @@ const ShareTargetPickerModal = lazy(() =>
   import('./components/modals/ShareTargetPickerModal').then((m) => ({ default: m.ShareTargetPickerModal }))
 );
 import { subscribeAndroidShareTarget, type AndroidSharedPayload } from './utils/mobileVoiceBridge';
+import { parseDeepLinkIntent, registerConditionalAndroidFcmToken } from './utils/androidDeepLinks';
 import { LEGAL_DOCUMENTS_VERSION, resolveLegalDocFromLocation, type LegalDocumentId } from './data/legalDocuments';
 import { evaluateHorizontalSwipe, shouldOpenDrawerFromEdge, shouldCloseDrawerSwipe } from './utils/touchGestures';
 import { loadAccessibilityPrefs, applyAccessibilityPrefs } from './utils/accessibilityPrefs';
@@ -194,6 +195,7 @@ const MainLayout: React.FC = () => {
   const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState(false);
   const [isStoreOpen, setIsStoreOpen] = useState(false);
   const [serverHubTab, setServerHubTab] = useState<ServerHubTabId | null>(null);
+  const [pendingInviteCode, setPendingInviteCode] = useState<string | null>(null);
   const [isDownloadOpen, setIsDownloadOpen] = useState(false);
   const [selectedProfileUser, setSelectedProfileUser] = useState<User | null>(null);
   const [sharedPayload, setSharedPayload] = useState<AndroidSharedPayload | null>(null);
@@ -217,6 +219,44 @@ const MainLayout: React.FC = () => {
       consumeAutoOpenExplore();
     }
   }, [isAuthenticated, shouldAutoOpenExplore, consumeAutoOpenExplore]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const handleDeepLinkUrl = (rawUrl: string) => {
+      const parsed = parseDeepLinkIntent(rawUrl);
+      if (parsed.kind === 'invite' && parsed.code) {
+        setPendingInviteCode(parsed.code);
+        setServerHubTab('invite');
+      }
+    };
+
+    handleDeepLinkUrl(window.location.href);
+    if (window.location.search.includes('invite=')) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('invite');
+      window.history.replaceState({}, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
+    }
+
+    const bridge = (window as unknown as {
+      CakmaAndroidBridge?: { consumePendingDeepLink?: () => string | null };
+    }).CakmaAndroidBridge;
+    const androidPending = bridge?.consumePendingDeepLink?.();
+    if (androidPending) {
+      handleDeepLinkUrl(androidPending);
+    }
+
+    const onCustomDeepLink = (ev: Event) => {
+      const url = (ev as CustomEvent<{ url?: string }>).detail?.url;
+      if (url) handleDeepLinkUrl(url);
+    };
+    window.addEventListener('cakma-deep-link', onCustomDeepLink);
+    void registerConditionalAndroidFcmToken();
+
+    return () => {
+      window.removeEventListener('cakma-deep-link', onCustomDeepLink);
+    };
+  }, [isAuthenticated]);
   const [createChannelModal, setCreateChannelModal] = useState<{
     isOpen: boolean;
     type: 'text' | 'voice' | 'announcement' | 'forum' | 'stage' | 'wiki' | 'kanban';
@@ -520,9 +560,14 @@ const MainLayout: React.FC = () => {
           <ServerHubModal
             isOpen={true}
             initialTab={serverHubTab}
-            onClose={() => setServerHubTab(null)}
+            initialInviteCode={pendingInviteCode || undefined}
+            onClose={() => {
+              setServerHubTab(null);
+              setPendingInviteCode(null);
+            }}
             onOpenSettings={() => {
               setServerHubTab(null);
+              setPendingInviteCode(null);
               setIsSettingsOpen(true);
             }}
           />

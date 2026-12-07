@@ -49,6 +49,9 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
     openDirectMessage,
     startDirectCall,
     onlineUsers,
+    missedCalls,
+    unreadMissedCallCount,
+    ackMissedCalls,
   } = useSocket();
 
   const [activeTab, setActiveTab] = useState<TabType>('online');
@@ -623,6 +626,77 @@ export const FriendsDashboard: React.FC<FriendsDashboardProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {missedCalls.length > 0 && (
+            <div className="mb-4 p-3 rounded-2xl bg-rose-500/[0.08] border border-rose-400/25 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Clock className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                  <span className="text-xs font-bold text-white truncate">Cevapsız Aramalar</span>
+                  {unreadMissedCallCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/35 text-[10px] font-bold text-rose-200">
+                      {unreadMissedCallCount}
+                    </span>
+                  )}
+                </div>
+                {unreadMissedCallCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void ackMissedCalls()}
+                    className="text-[10px] font-semibold text-rose-200/80 hover:text-white px-2 py-0.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] transition shrink-0"
+                  >
+                    Okundu
+                  </button>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                {missedCalls.slice(0, 5).map((item) => (
+                  <div
+                    key={item.id}
+                    className={`flex items-center justify-between gap-2 p-2 rounded-xl border ${
+                      item.acked
+                        ? 'bg-white/[0.02] border-white/[0.06]'
+                        : 'bg-rose-500/10 border-rose-400/25'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white truncate">
+                        {item.callerUsername}
+                      </div>
+                      <div className="text-[10px] text-white/50 truncate">
+                        {item.reason === 'timeout' ? 'Yanıtsız arama' : 'Kaçırılan arama'} •{' '}
+                        {new Date(item.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void ackMissedCalls([item.id]);
+                        startDirectCall({
+                          id: '',
+                          username: item.callerUsername,
+                          avatar:
+                            item.callerAvatar || item.callerUsername[0]?.toUpperCase() || 'U',
+                          role: 'user',
+                          status: 'online',
+                          isMuted: false,
+                          isDeafened: false,
+                          isSpeaking: false,
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-[11px] font-semibold text-emerald-200 transition shrink-0"
+                    >
+                      <Phone className="w-3 h-3" />
+                      Geri Ara
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

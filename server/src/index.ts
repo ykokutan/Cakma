@@ -209,6 +209,12 @@ import {
   FcmTokenStore,
   registerAndroidPushAndLinksRoutes,
 } from './features/androidPushAndLinksService.js';
+import { registerInviteLandingRoute } from './features/inviteLandingRoute.js';
+import {
+  BookmarksStore,
+  MissedCallsStore,
+  registerUserProductivityRoutes,
+} from './features/userProductivityRoutes.js';
 import { registerRemoteAssistSocketHandlers } from './features/remoteAssistSocketHandlers.js';
 import { registerSystemAdminSocketHandlers } from './features/systemAdminSocketHandlers.js';
 import { RedisRealtimeBus } from './utils/redisRealtimeBus.js';
@@ -2025,6 +2031,16 @@ registerAndroidPushAndLinksRoutes(app, {
   getSystemConfig: () => systemConfig,
   addAuditLog,
 });
+registerInviteLandingRoute(app, {
+  getServers: () => servers,
+});
+const bookmarksStore = new BookmarksStore(path.join(getPersistentDir(), 'user_bookmarks.json'));
+const missedCallsStore = new MissedCallsStore(path.join(getPersistentDir(), 'missed_calls.json'));
+registerUserProductivityRoutes(app, {
+  bookmarksStore,
+  missedCallsStore,
+  requireAuth: apiAuthMiddlewares.requireAuth,
+});
 registerWebhooksAndTemplatesRoutes(app, {
   verifySessionTokenWithMeta,
   getAccount: (usernameLower) => registeredAccounts.get(usernameLower),
@@ -2644,6 +2660,29 @@ function persistAndEmitDirectCallLog(
   }
   for (const sId of recipientSockets) {
     io.to(sId).emit('new_message', logMsg);
+  }
+
+  if (status === 'missed' || status === 'timeout') {
+    const missedRec = missedCallsStore.recordMissedCall({
+      callerUsername: userA.username,
+      callerAvatar: userA.avatar,
+      targetUsername: userB.username,
+      reason: status,
+    });
+    if (missedRec) {
+      const targetSockets = new Set<string>([userB.id]);
+      for (const [sId, u] of activeUsers.entries()) {
+        if (u.username.toLowerCase() === nameB) {
+          targetSockets.add(sId);
+        }
+      }
+      for (const sId of targetSockets) {
+        io.to(sId).emit('missed_call_recorded', {
+          call: missedRec,
+          unreadCount: missedCallsStore.countUnread(userB.username),
+        });
+      }
+    }
   }
 }
 
