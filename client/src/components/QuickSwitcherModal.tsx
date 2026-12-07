@@ -552,7 +552,7 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ara: #kanal, @kişi, >komut, *favori..."
+            placeholder="Nereye gitmek istersin? (#kanal, @kişi, >komut, *favori)"
             className="flex-1 bg-transparent text-sm text-white placeholder-white/40 outline-none"
           />
           <button

@@ -7,7 +7,7 @@ test.describe('Çakma v4.0.3 UI/UX Overhaul & Spatial Design Suite', () => {
 
     // 1. Live v4.0.3 UI & Auth Login
     await page.goto('/');
-    await expect(page.getByText('v4.0.3').first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

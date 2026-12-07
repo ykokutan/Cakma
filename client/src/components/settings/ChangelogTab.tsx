@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v4.0.3 - Latest */}
+        {/* v4.0.4 - Latest */}
         <div className="p-3.5 rounded-xl bg-gradient-to-br from-sky-500/[0.14] via-emerald-500/[0.10] to-indigo-500/[0.06] border border-sky-400/35 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-sky-200">v4.0.3 — Kapsamlı Arayüz &amp; Tasarım Yenilemesi (Spatial Glass UX)</span>
+            <span className="text-xs font-bold text-sky-200">v4.0.4 — Pro UX, Medya &amp; Etkileşim Cilası</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/30 text-sky-100 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
+            <li><span className="text-emerald-300 font-medium">Gelişmiş Komut Paleti &amp; Geçmiş Çubuğu:</span> `Ctrl+K` akıllı `#/@/&gt;/*` ön ek çipleri, son ziyaret edilenler, vurgulanan eşleşmeler, Alt+Sol/Sağ kanal geçmişi düğmeleri ve tıklanabilir breadcrumb eklendi.</li>
+            <li><span className="text-sky-300 font-medium">Bildirim Merkezi &amp; Akıllı Toast&apos;lar:</span> Üzerine gelindiğinde duraklayan sayaçlı bildirimler, geri al (Undo) eylem düğmesi, sağa kaydırarak kapatma ve Çan simgesinden açılan Bildirim Geçmişi çekmecesi eklendi.</li>
+            <li><span className="text-violet-300 font-medium">Pro Lightbox &amp; Canlı Mesaj Önizleme:</span> 4x yakınlaştırma, `R` ile 90° döndürme, yakınlaştırılmış sürükleme, alt küçük resim şeridi, 5 dakikalık mesaj gruplama, canlı Markdown önizleme ve çok satırlı kod sarma önerisi geldi.</li>
+            <li><span className="text-amber-300 font-medium">Kanban, Wiki, Forum &amp; Mobil Profil Cila:</span> Kanban görev arama/ilerleme çubuğu/gecikmiş tarih vurgusu, Wiki okuma süresi &amp; İçindekiler (TOC), Forum Kart/Liste görünüm seçicisi ve mobilde Bottom Sheet profil kartı eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v4.0.3 */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-sky-500/[0.10] via-emerald-500/[0.06] to-indigo-500/[0.04] border border-white/10 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-sky-200">v4.0.3 — Kapsamlı Arayüz &amp; Tasarım Yenilemesi (Spatial Glass UX)</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
             <li><span className="text-emerald-300 font-medium">Esnek Çalışma Alanı:</span> Sürüklenebilir kanal/üye sütunları, 1280px+ yan yana Split-View alt konu/ses sohbeti ve `Ctrl+\` Zen (Odak) Modu eklendi.</li>
