@@ -214,6 +214,10 @@ import {
   WebhookDlqStore,
   registerWebhookDlqRoutes,
 } from './features/webhookDlqService.js';
+import {
+  CreatorEconomyStore,
+  registerCreatorEconomyRoutes,
+} from './features/creatorEconomyService.js';
 import { registerProfileAndSessionSocketHandlers } from './features/accountSecuritySocketHandlers.js';
 import { registerVoiceRoomSocketHandlers } from './features/voiceRoomSocketHandlers.js';
 import { DistributedRateLimiter } from './utils/distributedRateLimiter.js';
@@ -2043,6 +2047,20 @@ registerSubscriptionLifecycleRoutes(app, {
   issuedLicenses,
   saveLicenses,
   requireAuth: apiAuthMiddlewares.requireAuth,
+  addAuditLog,
+});
+const creatorEconomyStore = new CreatorEconomyStore();
+registerCreatorEconomyRoutes(app, {
+  store: creatorEconomyStore,
+  requireAuth: apiAuthMiddlewares.requireAuth,
+  requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
+  verifyStepUpIfRequired: requireStepUpIfEnabled,
+  servers,
+  registeredAccounts,
+  saveAccounts,
+  saveServers,
+  emitToUserSockets,
+  emitServerUpdated: emitServerUpdatedToMembers,
   addAuditLog,
 });
 registerRtcTurnRoutes(app, {
@@ -4164,6 +4182,7 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
       missedCallsStore.attachKvBackend(kvBackend);
       giveawayStore.attachKvBackend(kvBackend);
       webhookDlqStore.attachKvBackend(kvBackend);
+      creatorEconomyStore.attachKvBackend(kvBackend);
       loginRateLimiter.attachKvBackend(kvBackend);
       registerRateLimiter.attachKvBackend(kvBackend);
     }

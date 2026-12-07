@@ -39,10 +39,21 @@ interface CouponRow {
   active: boolean;
 }
 
+interface CreatorPayoutRow {
+  id: string;
+  ownerUsername: string;
+  amountTry: number;
+  ibanOrNote: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+}
+
 export const AdminPaymentHubCard: React.FC = () => {
   const [providers, setProviders] = useState<AdminProviderCfg[]>([]);
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
+  const [platformFeePercent, setPlatformFeePercent] = useState<number>(10);
+  const [creatorPayouts, setCreatorPayouts] = useState<CreatorPayoutRow[]>([]);
   const [newCouponCode, setNewCouponCode] = useState('');
   const [newCouponValue, setNewCouponValue] = useState(20);
   const [loading, setLoading] = useState(true);
@@ -55,9 +66,10 @@ export const AdminPaymentHubCard: React.FC = () => {
   const loadConfig = useCallback(async () => {
     setLoading(true);
     try {
-      const [cfgRes, coupRes] = await Promise.all([
+      const [cfgRes, coupRes, creatorRes] = await Promise.all([
         authFetch(`${apiBase}/api/admin/payments/config`),
         authFetch(`${apiBase}/api/admin/payments/coupons`),
+        authFetch(`${apiBase}/api/admin/creator/payouts`),
       ]);
       const json = (await cfgRes.json()) as {
         ok?: boolean;
@@ -72,6 +84,17 @@ export const AdminPaymentHubCard: React.FC = () => {
         const coupJson = (await coupRes.json()) as { ok?: boolean; coupons?: CouponRow[] };
         if (coupJson.ok && Array.isArray(coupJson.coupons)) {
           setCoupons(coupJson.coupons);
+        }
+      }
+      if (creatorRes.ok) {
+        const crJson = (await creatorRes.json()) as {
+          ok?: boolean;
+          platformFeePercent?: number;
+          payoutRequests?: CreatorPayoutRow[];
+        };
+        if (crJson.ok) {
+          if (typeof crJson.platformFeePercent === 'number') setPlatformFeePercent(crJson.platformFeePercent);
+          if (Array.isArray(crJson.payoutRequests)) setCreatorPayouts(crJson.payoutRequests);
         }
       }
     } catch {
@@ -310,6 +333,84 @@ export const AdminPaymentHubCard: React.FC = () => {
               >
                 {c.code} (-%{c.value} · {c.uses} kullanım)
               </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="p-3 rounded-2xl bg-black/25 border border-white/10 space-y-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-bold text-white/85">Creator VIP Ekonomisi &amp; Çekim Talepleri ({creatorPayouts.length})</span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-white/55">Komisyon %</span>
+            <input
+              type="number"
+              min={0}
+              max={50}
+              value={platformFeePercent}
+              onChange={(e) => setPlatformFeePercent(Math.max(0, Math.min(50, Number(e.target.value) || 0)))}
+              className="w-16 px-2 py-1 rounded-lg bg-black/45 border border-white/10 text-white font-mono text-[11px] text-center outline-none"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                setErrorMsg(null);
+                setSavedMsg(null);
+                const r = await authFetch(`${apiBase}/api/admin/creator/config`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ platformFeePercent }),
+                });
+                const j = await r.json();
+                if (r.ok && j?.ok) setSavedMsg(`Creator platform komisyonu %${j.platformFeePercent} kaydedildi.`);
+                else setErrorMsg(j?.error || 'Komisyon güncellenemedi.');
+              }}
+              className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/35 text-amber-200 font-bold text-[11px]"
+            >
+              Oranı Kaydet
+            </button>
+          </div>
+        </div>
+        {creatorPayouts.length > 0 && (
+          <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+            {creatorPayouts.slice(0, 8).map((pr) => (
+              <div key={pr.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+                <span className="truncate text-[11px] text-white/85">
+                  @{pr.ownerUsername} · ₺{pr.amountTry} · {pr.ibanOrNote} ({pr.status})
+                </span>
+                {pr.status === 'pending' && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const r = await authFetch(`${apiBase}/api/admin/creator/payouts/${encodeURIComponent(pr.id)}/review`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ decision: 'approve' }),
+                        });
+                        if (r.ok) void loadConfig();
+                      }}
+                      className="px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/35 text-emerald-200 font-bold text-[10px]"
+                    >
+                      Onayla
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const r = await authFetch(`${apiBase}/api/admin/creator/payouts/${encodeURIComponent(pr.id)}/review`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ decision: 'reject' }),
+                        });
+                        if (r.ok) void loadConfig();
+                      }}
+                      className="px-2 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/35 text-rose-200 font-bold text-[10px]"
+                    >
+                      Reddet
+                    </button>
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         )}

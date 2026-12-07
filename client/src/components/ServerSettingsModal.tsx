@@ -71,6 +71,9 @@ const ServerAutomationAndSnapshotTab = lazy(() =>
     default: m.ServerAutomationAndSnapshotTab,
   }))
 );
+const ServerVipStorePanel = lazy(() =>
+  import('./ServerVipStorePanel').then((m) => ({ default: m.ServerVipStorePanel }))
+);
 
 interface ServerSettingsModalProps {
   server: Server;
@@ -143,6 +146,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
     | 'voice'
     | 'security'
     | 'roles'
+    | 'vip_store'
     | 'members'
     | 'welcome'
     | 'webhooks'
@@ -545,6 +549,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
     overview: 'Genel Bakış & Tema',
     voice: 'Ses Kalitesi & WebRTC',
     roles: 'Roller & Yetkiler',
+    vip_store: 'VIP Roller & Gelir',
     members: 'Üye Yönetimi',
     welcome: 'Karşılama & Auto-Rol',
     onboarding: t(language, 'serverOnboarding'),
@@ -589,6 +594,12 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
           icon: Shield,
           badge: { text: String(server.roles?.length || 0), tone: 'neutral' },
           keywords: 'rol yetki izin hiyerarşi renk',
+        },
+        {
+          id: 'vip_store',
+          label: 'VIP Roller & Gelir',
+          icon: Crown,
+          keywords: 'vip ücretli rol creator payout gelir komisyon cüzdan',
         },
         {
           id: 'members',
@@ -2008,6 +2019,13 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
           {activeTab === 'snapshot_feeds' && (
             <Suspense fallback={<div className="text-xs text-white/40 py-8">Yükleniyor...</div>}>
               <ServerAutomationAndSnapshotTab server={server} canManage={canManageServer} />
+            </Suspense>
+          )}
+
+          {/* 6h. VIP ROLES & CREATOR PAYOUTS TAB */}
+          {activeTab === 'vip_store' && (
+            <Suspense fallback={<div className="text-xs text-white/40 py-8">Yükleniyor...</div>}>
+              <ServerVipStorePanel server={server} canManage={canManageServer || isOwner} />
             </Suspense>
           )}
 

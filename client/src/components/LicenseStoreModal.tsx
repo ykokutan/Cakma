@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
 import type { IssuedLicense } from '../types';
+import { getStoredServerHost } from '../utils/authFetch';
 import {
   LICENSE_TIER_FEATURES,
   type LicenseTierName,
@@ -55,6 +56,7 @@ const TAB_LABELS: Record<StoreTabId, string> = {
 export const LicenseStoreModal: React.FC<LicenseStoreModalProps> = ({ onClose }) => {
   const {
     currentUser,
+    activeServer,
     currentServerHost,
     myLicenses,
     fetchMyLicenses,
@@ -62,6 +64,24 @@ export const LicenseStoreModal: React.FC<LicenseStoreModalProps> = ({ onClose })
     storeExtendLicense,
     storeSettings,
   } = useSocket();
+  const [serverVipOffers, setServerVipOffers] = useState<
+    Array<{ id: string; roleName: string; priceTry: number; durationDays: number; description: string }>
+  >([]);
+  const [vipBusyId, setVipBusyId] = useState<string | null>(null);
+  const [vipNotice, setVipNotice] = useState<string>('');
+
+  useEffect(() => {
+    if (!activeServer?.id) {
+      setServerVipOffers([]);
+      return;
+    }
+    void authFetch(getStoredServerHost(), `/api/servers/${encodeURIComponent(activeServer.id)}/vip-offers`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.ok && Array.isArray(j.offers)) setServerVipOffers(j.offers);
+      })
+      .catch(() => {});
+  }, [activeServer?.id]);
 
   const [activeTab, setActiveTab] = useState<StoreTabId>('store');
   const [selectedTier, setSelectedTier] = useState<LicenseTierName>('Pro');
@@ -507,6 +527,59 @@ export const LicenseStoreModal: React.FC<LicenseStoreModalProps> = ({ onClose })
                 </WorkspaceCard>
 
                 {/* Order & Checkout Form */}
+                {activeServer && serverVipOffers.length > 0 && (
+                  <WorkspaceCard title={`${activeServer.name} — Sunucu VIP Rolleri`} tone="emerald">
+                    {vipNotice && (
+                      <div className="mb-3 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-xs text-emerald-200">
+                        {vipNotice}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {serverVipOffers.map((offer) => (
+                        <div
+                          key={offer.id}
+                          className="p-3 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="text-xs font-bold text-white">{offer.roleName}</div>
+                            <div className="text-[11px] text-white/55">
+                              ₺{offer.priceTry} · {offer.durationDays > 0 ? `${offer.durationDays} gün` : 'Kalıcı'}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={vipBusyId === offer.id}
+                            onClick={async () => {
+                              setVipBusyId(offer.id);
+                              setVipNotice('');
+                              try {
+                                const res = await authFetch(
+                                  getStoredServerHost(),
+                                  `/api/servers/${encodeURIComponent(activeServer.id)}/vip-offers/${encodeURIComponent(offer.id)}/purchase`,
+                                  { method: 'POST' }
+                                );
+                                const data = await res.json();
+                                if (res.ok && data?.ok) {
+                                  setVipNotice(`${offer.roleName} rolü tanımlandı! Kalan bakiye: ₺${data.walletBalance}`);
+                                } else {
+                                  setVipNotice(data?.error || 'Satın alma başarısız.');
+                                }
+                              } catch {
+                                setVipNotice('Bağlantı hatası.');
+                              } finally {
+                                setVipBusyId(null);
+                              }
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold shrink-0"
+                          >
+                            Cüzdanla Al
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </WorkspaceCard>
+                )}
+
                 <WorkspaceCard title="Sipariş Yapılandırma & Ödeme" tone="amber">
                   <form onSubmit={handlePurchase} className="space-y-5">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
