@@ -7,6 +7,7 @@ import type {
   BotEventType,
   BotSlashCommand,
   Message,
+  MessageActionButton,
   RegisteredAccount,
   Server,
   ServerAutomationRule,
@@ -19,6 +20,33 @@ import { canUserAccessChannel, findServerByChannelId } from '../utils/channelAcc
 import { resolveChannelPermissions } from '../utils/channelPermissions.js';
 import { isServerOwner } from '../utils/serverIdentity.js';
 import type { SocketEventRateLimiter } from '../utils/socketGuard.js';
+import { dispatchWebhookWithRetry, type WebhookDlqStore } from './webhookDlqService.js';
+
+export function sanitizeMessageComponents(
+  raw: unknown,
+  botId: string,
+  sanitizeText: (input: string) => string
+): MessageActionButton[] {
+  if (!Array.isArray(raw)) return [];
+  const validStyles = new Set(['primary', 'secondary', 'success', 'danger']);
+  const out: MessageActionButton[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const customId = String(rec.customId || '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_.:-]/g, '')
+      .slice(0, 64);
+    const label = sanitizeText(String(rec.label || '')).trim().slice(0, 48);
+    if (!customId || !label) continue;
+    const style = validStyles.has(String(rec.style || ''))
+      ? (String(rec.style) as MessageActionButton['style'])
+      : 'primary';
+    out.push({ customId, label, style, botId });
+    if (out.length >= 5) break;
+  }
+  return out;
+}
 
 const PRIVILEGED_ROLE_PERMS: ReadonlySet<ServerPermission> = new Set([
   'manage_server',
@@ -315,6 +343,7 @@ export interface BotsAndAutomationDeps {
   emitToChannelAudience: (channelId: string, serverId: string | undefined, event: string, payload: unknown) => void;
   onMessageCreated?: () => void;
   recordServerAudit?: (serverId: string, actorUsername: string, action: string, details: string, target?: string) => void;
+  webhookDlqStore?: WebhookDlqStore;
 }
 
 function redactBot(bot: ServerBot) {
@@ -721,6 +750,8 @@ export function registerBotsAndAutomationRoutes(app: Express, deps: BotsAndAutom
       return res.status(400).json({ success: false, error: 'Mesaj içeriği boş olamaz.' });
     }
 
+    const components = sanitizeMessageComponents(req.body?.components, bot.id, deps.sanitizeText);
+
     const msg: Message = {
       id: `msg-bot-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
       serverId: srv.id,
@@ -734,6 +765,7 @@ export function registerBotsAndAutomationRoutes(app: Express, deps: BotsAndAutom
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       reactions: {},
       isPinned: false,
+      ...(components.length > 0 ? { components } : {}),
     };
 
     if (!deps.messages[ch.id]) deps.messages[ch.id] = [];
@@ -745,6 +777,55 @@ export function registerBotsAndAutomationRoutes(app: Express, deps: BotsAndAutom
     deps.emitToChannelAudience(ch.id, srv.id, 'new_message', msg);
 
     res.json({ success: true, message: msg });
+  });
+
+  app.post('/api/bots/interactions/click', requireAuth, async (req: Request, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const actor = toUser(authReq);
+    const channelId = String(req.body?.channelId || '').trim();
+    const messageId = String(req.body?.messageId || '').trim();
+    const customId = String(req.body?.customId || '').trim();
+    if (!channelId || !messageId || !customId) {
+      return res.status(400).json({ ok: false, error: 'channelId, messageId ve customId zorunludur.' });
+    }
+    const list = deps.messages[channelId] || [];
+    const targetMsg = list.find((m) => m.id === messageId);
+    if (!targetMsg) {
+      return res.status(404).json({ ok: false, error: 'Mesaj bulunamadı.' });
+    }
+    if (!canUserAccessChannel(actor, channelId, deps.servers, targetMsg.serverId, list)) {
+      return res.status(403).json({ ok: false, error: 'Bu kanala erişim yetkiniz yok.' });
+    }
+    const btn = (targetMsg.components || []).find((c) => c.customId === customId);
+    if (!btn) {
+      return res.status(404).json({ ok: false, error: 'Etkileşim butonu bulunamadı.' });
+    }
+    const bot = deps.bots.find((b) => b.id === (btn.botId || targetMsg.author.id) && b.enabled);
+    if (bot?.webhookUrl) {
+      void dispatchWebhookWithRetry({
+        source: `bot-interaction:${bot.id}`,
+        url: bot.webhookUrl,
+        payload: {
+          event: 'interaction_click',
+          serverId: targetMsg.serverId,
+          channelId,
+          messageId,
+          customId: btn.customId,
+          label: btn.label,
+          user: { id: actor.id, username: actor.username },
+          clickedAt: new Date().toISOString(),
+        },
+        maxAttempts: 3,
+        dlqStore: deps.webhookDlqStore,
+      });
+    }
+    return res.json({
+      ok: true,
+      acknowledged: true,
+      customId: btn.customId,
+      label: btn.label,
+      botName: bot?.name || targetMsg.author.username,
+    });
   });
 }
 

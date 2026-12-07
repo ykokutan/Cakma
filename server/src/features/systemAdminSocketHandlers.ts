@@ -482,6 +482,9 @@ export function registerSystemAdminSocketHandlers(
     if (typeof nextCfg.alertTelegramChatId === 'string') {
       systemConfig.alertTelegramChatId = nextCfg.alertTelegramChatId.trim().slice(0, 64);
     }
+    if (typeof nextCfg.siemWebhookUrl === 'string') {
+      systemConfig.siemWebhookUrl = nextCfg.siemWebhookUrl.trim().slice(0, 300);
+    }
     resetLiveKitHealthyCache();
     io.emit('ice_servers', getEffectiveIceServers());
     if (nextCfg.webhookEvents && typeof nextCfg.webhookEvents === 'object') {

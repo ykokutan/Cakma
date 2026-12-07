@@ -453,6 +453,37 @@ export const SystemSecuritySection: React.FC<SystemSecuritySectionProps> = ({
               className="px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-white font-mono outline-none focus:border-amber-400"
             />
           </div>
+          <div className="pt-2 border-t border-white/[0.06] flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+            <input
+              type="url"
+              value={fields.sysSiemWebhookUrl}
+              onChange={(e) => {
+                fields.setSysSiemWebhookUrl(e.target.value);
+                setIsSystemDirty(true);
+              }}
+              placeholder="SIEM Audit Stream Webhook URL (https://...)"
+              className="flex-1 px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-white font-mono outline-none focus:border-amber-400"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await authFetch(getStoredServerHost(), '/api/admin/audit/siem?format=jsonl&limit=500');
+                  if (!res.ok) return;
+                  const blob = await res.blob();
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `cakma-siem-audit-${new Date().toISOString().slice(0, 10)}.jsonl`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                } catch {}
+              }}
+              className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white/85 font-semibold text-[11px] shrink-0 transition"
+            >
+              SIEM JSONL İndir
+            </button>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-white/50">
               {alertTestStatus || 'Kaydettikten sonra "Test Uyarısı Gönder" ile bağlantıyı doğrulayın.'}

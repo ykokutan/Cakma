@@ -670,6 +670,7 @@ export interface SystemConfig {
   alertWebhookUrl?: string;
   alertTelegramBotToken?: string;
   alertTelegramChatId?: string;
+  siemWebhookUrl?: string;
   webhookEvents?: {
     security?: boolean;
     bans?: boolean;

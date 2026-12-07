@@ -212,8 +212,10 @@ import {
 } from './features/alertNotifierService.js';
 import {
   WebhookDlqStore,
+  dispatchWebhookWithRetry,
   registerWebhookDlqRoutes,
 } from './features/webhookDlqService.js';
+import { registerOpenApiDocsRoutes } from './features/openApiDocsRoutes.js';
 import {
   CreatorEconomyStore,
   registerCreatorEconomyRoutes,
@@ -1216,6 +1218,17 @@ function addAuditLog(action: string, details: string, type: 'info' | 'warn' | 'v
   // Notify any active admin panels listening
   io.to('admins').emit('admin_new_log', newLog);
   emitToAdmins('admin_live_log', newLog);
+
+  const siemUrl = (systemConfig?.siemWebhookUrl || '').trim();
+  if (siemUrl && process.env.NODE_ENV !== 'test') {
+    void dispatchWebhookWithRetry({
+      source: 'siem-audit',
+      url: siemUrl,
+      payload: { service: 'cakma', ...newLog, isoTimestamp: new Date().toISOString() },
+      maxAttempts: 2,
+      dlqStore: webhookDlqStore,
+    });
+  }
 }
 
 // User Connection & IP Logs
@@ -2031,6 +2044,31 @@ registerWebhookDlqRoutes(app, {
   requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
   addAuditLog,
 });
+registerOpenApiDocsRoutes(app, {
+  getVersion: () => '4.0.2',
+});
+app.get(
+  '/api/admin/audit/siem',
+  apiAuthMiddlewares.requireAdminPermission('manage_system_config'),
+  (req, res) => {
+    const format = req.query.format === 'json' ? 'json' : 'jsonl';
+    const limit = Math.min(1000, Math.max(1, Number(req.query.limit) || 500));
+    const records = auditLogs.slice(0, limit).map((l) => ({
+      service: 'cakma',
+      id: l.id,
+      timestamp: l.timestamp,
+      action: l.action,
+      details: l.details,
+      type: l.type,
+    }));
+    if (format === 'json') {
+      return res.json({ ok: true, count: records.length, events: records });
+    }
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="cakma-siem-audit.jsonl"');
+    return res.send(records.map((r) => JSON.stringify(r)).join('\n') + (records.length ? '\n' : ''));
+  }
+);
 const paymentHubStore = new PaymentHubStore(path.join(getPersistentDir(), 'payment_hub.json'));
 registerPaymentHubRoutes(app, {
   store: paymentHubStore,
@@ -2467,6 +2505,7 @@ registerBotsAndAutomationRoutes(app, {
   emitToChannelAudience,
   onMessageCreated: () => maintenanceService.incrementMessageCount(),
   recordServerAudit: governanceHelpers.recordServerAudit,
+  webhookDlqStore,
 });
 
 // Intelligent AI Assistant Response Generator

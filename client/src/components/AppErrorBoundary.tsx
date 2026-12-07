@@ -1,11 +1,12 @@
 import React from 'react';
 import { AlertTriangle, Copy, RefreshCw, RotateCcw } from 'lucide-react';
-import { authFetch, getStoredServerHost, isCapacitorRuntime, isTauriRuntime } from '../utils/authFetch';
+import { authFetch, getLastRequestId, getStoredServerHost, isCapacitorRuntime, isTauriRuntime } from '../utils/authFetch';
 
 interface AppErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
   errorSummary: string;
+  supportCode: string;
   copied: boolean;
 }
 
@@ -31,16 +32,19 @@ export class AppErrorBoundary extends React.Component<
       hasError: false,
       errorMessage: '',
       errorSummary: '',
+      supportCode: '',
       copied: false,
     };
   }
 
   static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
     const cleanMsg = sanitizeTelemetryText(error?.message || 'Beklenmeyen arayüz hatası', 180);
+    const supportCode = getLastRequestId() || `REQ-${Date.now().toString(36).toUpperCase()}`;
     return {
       hasError: true,
       errorMessage: cleanMsg,
       errorSummary: cleanMsg,
+      supportCode,
       copied: false,
     };
   }
@@ -48,8 +52,9 @@ export class AppErrorBoundary extends React.Component<
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     const cleanMsg = sanitizeTelemetryText(error?.message || 'Bilinmeyen hata', 180);
     const cleanStack = sanitizeTelemetryText(info?.componentStack || '', 120);
-    const summary = `${cleanMsg}${cleanStack ? `\n${cleanStack}` : ''}`;
-    this.setState({ errorMessage: cleanMsg, errorSummary: summary });
+    const supportCode = this.state.supportCode || getLastRequestId() || `REQ-${Date.now().toString(36).toUpperCase()}`;
+    const summary = `[${supportCode}] ${cleanMsg}${cleanStack ? `\n${cleanStack}` : ''}`;
+    this.setState({ errorMessage: cleanMsg, errorSummary: summary, supportCode });
 
     const now = Date.now();
     if (now - this.lastReportedAt < 10_000) return;
@@ -74,7 +79,7 @@ export class AppErrorBoundary extends React.Component<
   }
 
   private handleRecover = () => {
-    this.setState({ hasError: false, errorMessage: '', errorSummary: '', copied: false });
+    this.setState({ hasError: false, errorMessage: '', errorSummary: '', supportCode: '', copied: false });
   };
 
   private handleReload = () => {
@@ -109,8 +114,11 @@ export class AppErrorBoundary extends React.Component<
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-black/45 border border-white/10 font-mono text-[11px] text-rose-200 break-words max-h-28 overflow-y-auto">
-            {this.state.errorMessage || 'Bilinmeyen bileşen hatası'}
+          <div className="p-3 rounded-xl bg-black/45 border border-white/10 font-mono text-[11px] text-rose-200 break-words max-h-28 overflow-y-auto space-y-1">
+            <div>{this.state.errorMessage || 'Bilinmeyen bileşen hatası'}</div>
+            {this.state.supportCode && (
+              <div className="text-[10px] text-amber-300/90">Destek Kodu: {this.state.supportCode}</div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -136,7 +144,7 @@ export class AppErrorBoundary extends React.Component<
               className="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white/80 text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
               <Copy className="w-3.5 h-3.5" />
-              <span>{this.state.copied ? 'Kopyalandı' : 'Kopyala'}</span>
+              <span>{this.state.copied ? 'Destek Kodu Kopyalandı' : 'Destek Kodu Kopyala'}</span>
             </button>
           </div>
         </div>

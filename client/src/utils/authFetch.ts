@@ -137,6 +137,12 @@ export function getAuthHeaders(extra?: HeadersInit): Headers {
   return headers;
 }
 
+let lastRequestId: string | null = null;
+
+export function getLastRequestId(): string | null {
+  return lastRequestId;
+}
+
 export async function authFetch(
   hostOrFullUrl: string,
   pathOrInit?: string | RequestInit,
@@ -152,9 +158,14 @@ export async function authFetch(
   } else {
     init = pathOrInit;
   }
-  return fetch(url, {
+  const res = await fetch(url, {
     ...init,
     credentials: 'include',
     headers: getAuthHeaders(init?.headers),
   });
+  const rid = res.headers?.get?.('X-Request-Id');
+  if (rid) {
+    lastRequestId = rid.trim();
+  }
+  return res;
 }

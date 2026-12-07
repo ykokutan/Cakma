@@ -913,6 +913,13 @@ export interface MiniGameState {
   playerNames?: { X: string; O: string };
 }
 
+export interface MessageActionButton {
+  customId: string;
+  label: string;
+  style?: 'primary' | 'secondary' | 'success' | 'danger';
+  botId?: string;
+}
+
 export interface Message {
   id: string;
   serverId: string;
@@ -937,6 +944,7 @@ export interface Message {
   forumPost?: ForumPostMeta;
   lfg?: LfgPostData;
   giveaway?: GiveawayData;
+  components?: MessageActionButton[];
   threadMessages?: ThreadMessage[];
 }
 

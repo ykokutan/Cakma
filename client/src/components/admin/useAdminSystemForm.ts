@@ -75,6 +75,7 @@ const SYSTEM_DIFF_LABELS: Record<string, string> = {
   alertWebhookUrl: 'Proaktif Alarm Webhook URL',
   alertTelegramBotToken: 'Telegram Alarm Bot Token',
   alertTelegramChatId: 'Telegram Alarm Chat ID',
+  siemWebhookUrl: 'SIEM Denetim Akış Webhook URL',
   webhookEvents: 'Webhook Olay Filtreleri',
 };
 
@@ -267,6 +268,7 @@ export interface SystemConfigUpdatePayload {
   alertWebhookUrl?: string;
   alertTelegramBotToken?: string;
   alertTelegramChatId?: string;
+  siemWebhookUrl?: string;
   webhookEvents?: {
     security?: boolean;
     bans?: boolean;
@@ -350,6 +352,7 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
   const [sysAlertWebhookUrl, setSysAlertWebhookUrl] = useState<string>('');
   const [sysAlertTelegramBotToken, setSysAlertTelegramBotToken] = useState<string>('');
   const [sysAlertTelegramChatId, setSysAlertTelegramChatId] = useState<string>('');
+  const [sysSiemWebhookUrl, setSysSiemWebhookUrl] = useState<string>('');
   const [sysWebhookEvents, setSysWebhookEvents] = useState<{
     security: boolean;
     bans: boolean;
@@ -448,6 +451,7 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
     setSysAlertWebhookUrl(cfg.alertWebhookUrl || '');
     setSysAlertTelegramBotToken(cfg.alertTelegramBotToken || '');
     setSysAlertTelegramChatId(cfg.alertTelegramChatId || '');
+    setSysSiemWebhookUrl(cfg.siemWebhookUrl || '');
     setSysWebhookEvents({
       security: cfg.webhookEvents?.security ?? true,
       bans: cfg.webhookEvents?.bans ?? true,
@@ -550,6 +554,7 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
       alertWebhookUrl: sysAlertWebhookUrl,
       alertTelegramBotToken: sysAlertTelegramBotToken,
       alertTelegramChatId: sysAlertTelegramChatId,
+      siemWebhookUrl: sysSiemWebhookUrl,
       webhookEvents: sysWebhookEvents,
     };
   }, [
@@ -625,6 +630,7 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
     sysAlertWebhookUrl,
     sysAlertTelegramBotToken,
     sysAlertTelegramChatId,
+    sysSiemWebhookUrl,
     sysWebhookEvents,
   ]);
 
@@ -784,6 +790,8 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
       setSysAlertTelegramBotToken,
       sysAlertTelegramChatId,
       setSysAlertTelegramChatId,
+      sysSiemWebhookUrl,
+      setSysSiemWebhookUrl,
       sysWebhookEvents,
       setSysWebhookEvents,
     },

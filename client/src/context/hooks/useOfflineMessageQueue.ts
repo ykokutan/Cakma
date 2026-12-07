@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ContractReplyRef, OfflineQueuedMessage } from '../../sharedContracts';
+import {
+  clearOfflineOutboxDb,
+  loadOfflineOutboxFromDb,
+  saveOfflineOutboxToDb,
+} from '../../utils/offlineCacheDb';
 
 const STORAGE_KEY = 'cakma_offline_msg_queue_v1';
 const MAX_QUEUED_MESSAGES = 50;
@@ -86,7 +91,29 @@ export function useOfflineMessageQueue({ isConnectedAndAuthed, emitMessage }: Us
   queueRef.current = offlineQueue;
 
   useEffect(() => {
+    let active = true;
+    void loadOfflineOutboxFromDb().then((idbItems) => {
+      if (!active || idbItems.length === 0) return;
+      setOfflineQueue((prev) => {
+        if (prev.length > 0) return prev;
+        return idbItems.map((item) => ({
+          ...item,
+          status: item.status === 'sending' ? 'queued' : item.status,
+        }));
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     saveOfflineQueueToStorage(offlineQueue);
+    if (offlineQueue.length === 0) {
+      void clearOfflineOutboxDb();
+    } else {
+      void saveOfflineOutboxToDb(offlineQueue);
+    }
   }, [offlineQueue]);
 
   const enqueueMessage = useCallback(

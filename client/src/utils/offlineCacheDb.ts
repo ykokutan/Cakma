@@ -1,8 +1,10 @@
+import type { OfflineQueuedMessage } from '../sharedContracts';
 import type { Message } from '../types';
 
 const DB_NAME = 'cakma_offline_cache_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'channel_messages';
+const OUTBOX_STORE_NAME = 'offline_outbox';
 export const MAX_CACHED_MESSAGES_PER_CHANNEL = 100;
 export const MAX_CACHED_CHANNELS = 30;
 
@@ -35,6 +37,9 @@ function openCacheDb(): Promise<IDBDatabase | null> {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE_NAME)) {
           db.createObjectStore(STORE_NAME, { keyPath: 'channelId' });
+        }
+        if (!db.objectStoreNames.contains(OUTBOX_STORE_NAME)) {
+          db.createObjectStore(OUTBOX_STORE_NAME, { keyPath: 'localId' });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -125,4 +130,50 @@ export async function loadAllCachedChannels(): Promise<Record<string, Message[]>
       resolve({});
     }
   });
+}
+
+export async function saveOfflineOutboxToDb(queue: OfflineQueuedMessage[]): Promise<void> {
+  const db = await openCacheDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(OUTBOX_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(OUTBOX_STORE_NAME);
+      store.clear();
+      for (const item of queue) {
+        if (item?.localId) store.put(item);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+export async function loadOfflineOutboxFromDb(): Promise<OfflineQueuedMessage[]> {
+  const db = await openCacheDb();
+  if (!db) return [];
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(OUTBOX_STORE_NAME, 'readonly');
+      const req = tx.objectStore(OUTBOX_STORE_NAME).getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as OfflineQueuedMessage[]) : [];
+        resolve(rows);
+      };
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+export async function clearOfflineOutboxDb(): Promise<void> {
+  const db = await openCacheDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(OUTBOX_STORE_NAME, 'readwrite');
+    tx.objectStore(OUTBOX_STORE_NAME).clear();
+  } catch {}
 }

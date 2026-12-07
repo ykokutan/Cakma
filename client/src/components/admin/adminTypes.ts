@@ -151,6 +151,7 @@ export interface AdminSystemConfig {
   alertWebhookUrl?: string;
   alertTelegramBotToken?: string;
   alertTelegramChatId?: string;
+  siemWebhookUrl?: string;
 }
 
 export interface AdminDashboardData {
