@@ -1,11 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import {
   extractMessageEpochMs,
   formatDateDividerLabel,
   getLocalDayKey,
 } from '../chatDateHelpers';
+import { loadAllLanguages } from '../i18n';
 
 describe('chatDateHelpers', () => {
+  beforeAll(async () => {
+    await loadAllLanguages();
+  });
   it('extracts epoch ms from msg- prefixed IDs and ISO timestamps', () => {
     const epoch = new Date(2026, 10, 21, 14, 30, 0).getTime();
     expect(extractMessageEpochMs({ id: `msg-${epoch}-ab12`, timestamp: '14:30' })).toBe(epoch);

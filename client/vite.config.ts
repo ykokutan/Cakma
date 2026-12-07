@@ -21,8 +21,8 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           const norm = id.replace(/\\/g, '/');
-          if (norm.includes('/src/utils/i18n.ts')) {
-            return 'i18n-dict';
+          if (norm.endsWith('/src/utils/i18n.ts') || norm.endsWith('/src/utils/i18n/tr.ts')) {
+            return 'i18n-tr';
           }
           if (norm.includes('/src/data/legalDocuments.ts')) {
             return 'legal-docs';

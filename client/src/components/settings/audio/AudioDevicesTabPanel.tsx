@@ -97,11 +97,12 @@ export const AudioDevicesTabPanel: React.FC<AudioDevicesTabPanelProps> = ({
 
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold text-white/50 uppercase flex items-center gap-1.5">
+        <label htmlFor="audio-input-device" className="text-[11px] font-semibold text-white/50 uppercase flex items-center gap-1.5">
           <Mic className="w-3.5 h-3.5 text-emerald-400" />
           Giriş Aygıtı (Mikrofon)
         </label>
         <select
+          id="audio-input-device"
           value={selectedInputDeviceId}
           onChange={(e) => setSelectedInputDeviceId(e.target.value)}
           className="w-full bg-white/5 border border-white/10 text-white text-xs rounded-2xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
@@ -125,6 +126,7 @@ export const AudioDevicesTabPanel: React.FC<AudioDevicesTabPanelProps> = ({
             type="range"
             min="0"
             max="150"
+            aria-label="Mikrofon Düzeyi"
             value={inputVolume}
             onChange={(e) => setInputVolume(Number(e.target.value))}
             className="w-full"
@@ -133,11 +135,12 @@ export const AudioDevicesTabPanel: React.FC<AudioDevicesTabPanelProps> = ({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold text-white/50 uppercase flex items-center gap-1.5">
+        <label htmlFor="audio-output-device" className="text-[11px] font-semibold text-white/50 uppercase flex items-center gap-1.5">
           <Headphones className="w-3.5 h-3.5 text-blue-400" />
           Çıkış Aygıtı (Kulaklık / Hoparlör)
         </label>
         <select
+          id="audio-output-device"
           value={selectedOutputDeviceId}
           onChange={(e) => setSelectedOutputDeviceId(e.target.value)}
           className="w-full bg-white/5 border border-white/10 text-white text-xs rounded-2xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
@@ -161,6 +164,7 @@ export const AudioDevicesTabPanel: React.FC<AudioDevicesTabPanelProps> = ({
             type="range"
             min="0"
             max="150"
+            aria-label="Çıkış Ses Düzeyi"
             value={outputVolume}
             onChange={(e) => setOutputVolume(Number(e.target.value))}
             className="w-full"
@@ -245,7 +249,7 @@ export const AudioDevicesTabPanel: React.FC<AudioDevicesTabPanelProps> = ({
                 onClick={() => setPttKey(preset)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border transition ${
                   pttKey === preset
-                    ? 'bg-blue-500 text-white border-blue-400 shadow'
+                    ? 'bg-blue-600 text-white border-blue-400 shadow'
                     : 'bg-black/30 text-white/65 border-white/10 hover:text-white hover:bg-white/10'
                 }`}
               >
@@ -264,6 +268,7 @@ export const AudioDevicesTabPanel: React.FC<AudioDevicesTabPanelProps> = ({
             min={0}
             max={1500}
             step={50}
+            aria-label={t(language, 'pttReleaseDelay')}
             value={pttReleaseDelayMs}
             onChange={(e) => setPttReleaseDelayMs(Number(e.target.value))}
             className="w-full accent-blue-500 cursor-pointer h-1.5 bg-white/10 rounded-lg"
@@ -283,8 +288,8 @@ export const AudioDevicesTabPanel: React.FC<AudioDevicesTabPanelProps> = ({
           onClick={handleEchoMicTestToggle}
           className={`px-4 py-1.5 rounded-full text-xs font-semibold transition shadow-md ${
             isMicTesting || isEchoLoopbackActive
-              ? 'bg-red-500 text-white shadow-red-500/30'
-              : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-emerald-500/30'
+              ? 'bg-red-600 text-white shadow-red-500/30'
+              : 'bg-emerald-700 hover:bg-emerald-600 text-white shadow-emerald-500/30'
           }`}
         >
           {isMicTesting || isEchoLoopbackActive ? 'Testi Durdur' : 'Sesimi Dinle'}
@@ -304,7 +309,7 @@ export const AudioDevicesTabPanel: React.FC<AudioDevicesTabPanelProps> = ({
                 setMicEchoDelayMs(ms);
               }}
               className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition ${
-                micEchoDelayMs === ms ? 'bg-blue-500 text-white shadow' : 'text-white/65 hover:text-white'
+                micEchoDelayMs === ms ? 'bg-blue-600 text-white shadow' : 'text-white/65 hover:text-white'
               }`}
             >
               {ms === 0 ? 'Anlık (0ms)' : ms < 1000 ? `${ms}ms Yankı` : `${(ms / 1000).toFixed(1)}sn Yankı`}

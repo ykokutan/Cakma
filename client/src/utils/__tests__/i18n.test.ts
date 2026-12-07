@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { t, LANGUAGE_OPTIONS, getDictionaryKeys } from '../i18n';
+import { t, LANGUAGE_OPTIONS, getDictionaryKeys, loadAllLanguages } from '../i18n';
 
 describe('i18n translations', () => {
-  it('supports all 5 configured languages (tr, en, de, ru, fr) with 100% key parity and core UI keys', () => {
+  it('supports all 5 configured languages (tr, en, de, ru, fr) with 100% key parity and core UI keys', async () => {
+    await loadAllLanguages();
     expect(LANGUAGE_OPTIONS.map((l) => l.id)).toEqual(['tr', 'en', 'de', 'ru', 'fr']);
     const trKeys = getDictionaryKeys('tr').sort();
     for (const lang of LANGUAGE_OPTIONS) {

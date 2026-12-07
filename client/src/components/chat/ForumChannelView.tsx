@@ -139,8 +139,8 @@ export const ForumChannelView: React.FC<ForumChannelViewProps> = ({
               value={viewMode}
               onChange={setViewMode}
               options={[
-                { id: 'card', label: 'Kart', icon: <LayoutGrid className="w-3 h-3" /> },
-                { id: 'list', label: 'Liste', icon: <List className="w-3 h-3" /> },
+                { id: 'card', label: t(language, 'forumViewCard'), icon: <LayoutGrid className="w-3 h-3" /> },
+                { id: 'list', label: t(language, 'forumViewList'), icon: <List className="w-3 h-3" /> },
               ]}
             />
             <button
@@ -149,7 +149,7 @@ export const ForumChannelView: React.FC<ForumChannelViewProps> = ({
               className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/20"
             >
               {isComposing ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>{isComposing ? 'Kapat' : t(language, 'newForumPost')}</span>
+              <span>{isComposing ? t(language, 'close') : t(language, 'newForumPost')}</span>
             </button>
           </div>
         </div>

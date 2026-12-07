@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../context/AuthContext';
+import { t } from '../utils/i18n';
 import { useChat } from '../context/ChatContext';
 import { useVoice } from '../context/VoiceContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -68,7 +69,7 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
   onOpenSettings,
   onOpenShortcuts,
 }) => {
-  const { currentUser, setUiTheme } = useAuth();
+  const { currentUser, setUiTheme, language } = useAuth();
   const { servers, activeServer, activeChannel, onlineUsers, selectServer, selectChannel, openDirectMessage, groupDms, openGroupDm } = useChat();
   const { connectedVoiceChannelId, isMuted, isDeafened, joinVoiceChannel, leaveVoiceChannel, toggleMute, toggleDeafen } = useVoice();
   const { setIsDiagnosticsOpen, updateProfileDetails } = useWorkspace();
@@ -552,12 +553,13 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Nereye gitmek istersin? (#kanal, @kişi, >komut, *favori)"
+            placeholder={t(language, 'quickSwitcherPlaceholder')}
             className="flex-1 bg-transparent text-sm text-white placeholder-white/40 outline-none"
           />
           <button
             type="button"
             onClick={onClose}
+            aria-label={t(language, 'close')}
             className="p-1 rounded-lg hover:bg-white/10 text-white/40 hover:text-white transition"
           >
             <X className="w-4 h-4" />

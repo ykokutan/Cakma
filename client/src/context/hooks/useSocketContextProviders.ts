@@ -542,7 +542,7 @@ export function useSocketContextProviders({
   };
 
   const workspaceValue = useMemo(() => workspaceDraft, Object.values(workspaceDraft));
-  const authValue = useMemo(() => authDraft, Object.values(authDraft));
+  const authValue = useMemo(() => authDraft, [...Object.values(authDraft), appearance.languageRevision]);
   const chatValue = useMemo(() => chatDraft, Object.values(chatDraft));
   const voiceValue = useMemo(() => voiceDraft, Object.values(voiceDraft));
   const socialValue = useMemo(() => socialDraft, Object.values(socialDraft));

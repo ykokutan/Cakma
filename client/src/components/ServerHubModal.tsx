@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Compass, Globe, Plus, Sparkles, Ticket } from 'lucide-react';
+import { t } from '../utils/i18n';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -36,14 +37,6 @@ interface ServerHubModalProps {
   onClose: () => void;
   onOpenSettings?: () => void;
 }
-
-const TAB_LABELS: Record<ServerHubTabId, string> = {
-  discover: 'Toplulukları Keşfet',
-  create: 'Sunucu Oluştur',
-  invite: 'Davet Kodu ile Katıl',
-  dedicated: 'Dedicated & Özel IP',
-  guide: 'Platform Rehberi & Kısayollar',
-};
 
 export const ServerHubModal: React.FC<ServerHubModalProps> = ({
   isOpen,
@@ -129,19 +122,27 @@ export const ServerHubModal: React.FC<ServerHubModalProps> = ({
 
   const totalOnlineInPublic = publicServers.reduce((acc, s) => acc + (s.onlineCount || 0), 0);
 
+  const tabLabels: Record<ServerHubTabId, string> = {
+    discover: t(language, 'hubDiscoverTab'),
+    create: t(language, 'hubCreateTab'),
+    invite: t(language, 'hubInviteTab'),
+    dedicated: t(language, 'hubDedicatedTab'),
+    guide: t(language, 'hubGuideTab'),
+  };
+
   const navGroups: WorkspaceNavGroup[] = [
     {
       title: 'Keşfet & Topluluk',
       items: [
         {
           id: 'discover',
-          label: 'Toplulukları Keşfet',
+          label: t(language, 'hubDiscoverTab'),
           icon: Compass,
           badge: { text: String(publicServers.length), tone: 'emerald' },
         },
         {
           id: 'create',
-          label: 'Sunucu Oluştur',
+          label: t(language, 'hubCreateTab'),
           icon: Plus,
         },
       ],
@@ -151,12 +152,12 @@ export const ServerHubModal: React.FC<ServerHubModalProps> = ({
       items: [
         {
           id: 'invite',
-          label: 'Davet Kodu ile Katıl',
+          label: t(language, 'hubInviteTab'),
           icon: Ticket,
         },
         {
           id: 'dedicated',
-          label: 'Dedicated & Özel IP',
+          label: t(language, 'hubDedicatedTab'),
           icon: Globe,
           badge: { text: String(dedicatedServers.length), tone: 'sky' },
         },
@@ -167,7 +168,7 @@ export const ServerHubModal: React.FC<ServerHubModalProps> = ({
       items: [
         {
           id: 'guide',
-          label: 'Platform Rehberi & Kısayollar',
+          label: t(language, 'hubGuideTab'),
           icon: Sparkles,
         },
       ],
@@ -189,7 +190,7 @@ export const ServerHubModal: React.FC<ServerHubModalProps> = ({
       navGroups={navGroups}
       activeNavId={activeTab}
       onSelectNav={(id) => setActiveTab(id as ServerHubTabId)}
-      breadcrumbs={['Keşfet & Sunucu Merkezi', TAB_LABELS[activeTab]]}
+      breadcrumbs={['Keşfet & Sunucu Merkezi', tabLabels[activeTab]]}
       headerActionsSlot={
         <div className="flex items-center gap-2">
           <WorkspaceStatusBadge

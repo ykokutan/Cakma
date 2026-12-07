@@ -481,8 +481,8 @@ export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile, widthPx }
             type="text"
             value={memberSearch}
             onChange={(e) => setMemberSearch(e.target.value)}
-            placeholder="Üye ara..."
-            aria-label="Üye ara"
+            placeholder={t(language, 'memberSearchPlaceholder')}
+            aria-label={t(language, 'memberSearchPlaceholder')}
             className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] focus:bg-white/[0.08] border border-white/[0.08] focus:border-white/20 text-xs text-white placeholder-white/40 outline-none transition"
           />
           {memberSearch && (

@@ -81,11 +81,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
       ],
     },
     {
-      title: 'Medya & Oyun',
+      title: t(language, 'settingsMediaGamingGroup'),
       items: [
         {
           id: 'audio_studio',
-          label: 'Ses & DSP',
+          label: t(language, 'settingsAudioDspTab'),
           icon: Mic,
           children: [
             {
@@ -99,7 +99,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
         { id: 'video', label: t(language, 'tabVideo'), icon: Video },
         {
           id: 'gaming',
-          label: 'Oyun & Kısayollar',
+          label: t(language, 'settingsGamingShortcutsTab'),
           icon: Radio,
           children: [
             {
@@ -123,7 +123,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
       items: [
         {
           id: 'comms',
-          label: 'Sohbet & Bildirim',
+          label: t(language, 'settingsChatNotifTab'),
           icon: MessageSquare,
           badge: keywordAlerts.length > 0 ? { text: String(keywordAlerts.length), tone: 'amber' } : undefined,
         },
@@ -136,10 +136,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
     profile: t(language, 'tabProfile'),
     security: t(language, 'tabSecurity'),
     appearance: t(language, 'tabAppearance'),
-    audio_studio: st.audioSubTab === 'voice_processing' ? t(language, 'tabVoiceProcessing') : 'Ses & DSP',
+    audio_studio: st.audioSubTab === 'voice_processing' ? t(language, 'tabVoiceProcessing') : t(language, 'settingsAudioDspTab'),
     video: t(language, 'tabVideo'),
     gaming: st.gamingSubTab === 'keybindings' ? t(language, 'tabKeybindings') : t(language, 'tabOverlay'),
-    comms: 'Sohbet & Bildirim',
+    comms: t(language, 'settingsChatNotifTab'),
     about: t(language, 'tabAbout'),
   };
 

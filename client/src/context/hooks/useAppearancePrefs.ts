@@ -6,6 +6,7 @@ import {
 } from '../../utils/themeBuilder';
 import { appToast } from '../../utils/appDialogs';
 import { readLiteralFromStorage } from '../../utils/voiceSoundAndBitrate';
+import { ensureLanguageLoaded, subscribeLanguageLoaded, type AppLanguage } from '../../utils/i18n';
 import { resolveEffectiveThemeMode } from '../../utils/uiLayoutPrefs';
 import type { ChatLayoutMode } from '../ChatContext';
 import { LIGHT_THEMES, type UiThemeId } from '../socketContextTypes';
@@ -47,16 +48,29 @@ export function useAppearancePrefs() {
   const [reduceMotion, setReduceMotionState] = useState<boolean>(() => {
     return localStorage.getItem('dc_reduce_motion') === 'true';
   });
-  const [language, setLanguageState] = useState<'tr' | 'en' | 'de' | 'ru' | 'fr'>(() =>
+  const [language, setLanguageState] = useState<AppLanguage>(() =>
     readLiteralFromStorage('dc_app_language', ['tr', 'en', 'de', 'ru', 'fr'] as const, 'tr')
   );
+  const [languageRevision, setLanguageRevision] = useState(0);
 
-  const setLanguage = useCallback((lang: 'tr' | 'en' | 'de' | 'ru' | 'fr') => {
+  useEffect(() => {
+    if (language !== 'tr') {
+      void ensureLanguageLoaded(language);
+    }
+    return subscribeLanguageLoaded((loadedLang) => {
+      if (loadedLang === language) {
+        setLanguageRevision((r) => r + 1);
+      }
+    });
+  }, [language]);
+
+  const setLanguage = useCallback((lang: AppLanguage) => {
     setLanguageState(lang);
     try {
       localStorage.setItem('dc_app_language', lang);
     } catch {}
     document.documentElement.lang = lang;
+    void ensureLanguageLoaded(lang);
   }, []);
 
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
@@ -193,6 +207,7 @@ export function useAppearancePrefs() {
     reduceMotion,
     setReduceMotion,
     language,
+    languageRevision,
     setLanguage,
   };
 }

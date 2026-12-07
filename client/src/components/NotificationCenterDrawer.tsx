@@ -18,6 +18,8 @@ import {
 } from '../utils/appDialogs';
 import { EmptyState } from './ui/EmptyState';
 import { SegmentedControl } from './ui/SegmentedControl';
+import { useAuth } from '../context/AuthContext';
+import { t } from '../utils/i18n';
 
 interface NotificationCenterDrawerProps {
   isOpen: boolean;
@@ -28,6 +30,7 @@ export const NotificationCenterDrawer: React.FC<NotificationCenterDrawerProps> =
   isOpen,
   onClose,
 }) => {
+  const { language } = useAuth();
   const [items, setItems] = useState<ToastHistoryItem[]>(() => getToastHistory());
   const [filter, setFilter] = useState<'all' | 'success' | 'alerts'>('all');
 
@@ -65,7 +68,7 @@ export const NotificationCenterDrawer: React.FC<NotificationCenterDrawerProps> =
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label="Bildirim Geçmişi"
+        aria-label={t(language, 'notifHistoryTitle')}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-sm h-full spatial-modal-shell border-l border-white/15 flex flex-col shadow-2xl animate-spring-in"
       >
@@ -75,8 +78,8 @@ export const NotificationCenterDrawer: React.FC<NotificationCenterDrawerProps> =
               <Bell className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white">Bildirim Geçmişi</h3>
-              <p className="text-[11px] text-white/45">Bu oturumdaki uygulama bildirimleri</p>
+              <h3 className="text-sm font-bold text-white">{t(language, 'notifHistoryTitle')}</h3>
+              <p className="text-[11px] text-white/45">{t(language, 'notifHistorySubtitle')}</p>
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -85,16 +88,16 @@ export const NotificationCenterDrawer: React.FC<NotificationCenterDrawerProps> =
                 type="button"
                 onClick={clearToastHistory}
                 className="px-2 py-1 rounded-lg hover:bg-rose-500/15 text-[11px] font-semibold text-white/60 hover:text-rose-300 flex items-center gap-1 transition"
-                title="Bildirim geçmişini temizle"
+                title={t(language, 'notifHistoryTitle')}
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Temizle</span>
+                <span>{t(language, 'clearBtn')}</span>
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              aria-label="Bildirim geçmişini kapat"
+              aria-label={t(language, 'close')}
               className="w-8 h-8 rounded-full hover:bg-white/10 text-white/60 hover:text-white flex items-center justify-center transition"
             >
               <X className="w-4 h-4" />
@@ -104,13 +107,13 @@ export const NotificationCenterDrawer: React.FC<NotificationCenterDrawerProps> =
 
         <div className="px-4 py-2.5 border-b border-white/[0.06] shrink-0">
           <SegmentedControl<'all' | 'success' | 'alerts'>
-            ariaLabel="Bildirim filtresi"
+            ariaLabel={t(language, 'notifHistoryTitle')}
             value={filter}
             onChange={setFilter}
             options={[
-              { id: 'all', label: `Tümü (${items.length})` },
-              { id: 'success', label: 'Başarılı' },
-              { id: 'alerts', label: 'Uyarı/Hata' },
+              { id: 'all', label: `${t(language, 'notifFilterAll')} (${items.length})` },
+              { id: 'success', label: t(language, 'notifFilterSuccess') },
+              { id: 'alerts', label: t(language, 'notifFilterAlerts') },
             ]}
           />
         </div>

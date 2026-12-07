@@ -20,7 +20,7 @@ import {
   parseSmartSearchQuery,
 } from '../chatExportAndFilters';
 import { arrayBufferToBase64Url, base64UrlToUint8Array } from '../webauthn';
-import { t, type AppLanguage } from '../i18n';
+import { loadAllLanguages, t, type AppLanguage } from '../i18n';
 
 describe('v1.0.0 groupE2ee', () => {
   beforeEach(async () => {
@@ -142,7 +142,8 @@ describe('v1.0.0 WebAuthn base64url & 4-language i18n keys', () => {
     expect(Array.from(decoded)).toEqual(Array.from(orig));
   });
 
-  it('provides non-fallback v1.0.0 translations across all 4 languages (tr, en, de, ru)', () => {
+  it('provides non-fallback v1.0.0 translations across all 4 languages (tr, en, de, ru)', async () => {
+    await loadAllLanguages();
     const keys = [
       'channelTypeStage',
       'stageSpeakers',

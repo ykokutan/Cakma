@@ -344,15 +344,15 @@ export const ChatComposerBar: React.FC<ChatComposerBarProps> = ({
                       <div className="absolute bottom-12 left-0 z-40 w-[268px] sm:w-[296px] p-2 rounded-2xl spatial-popover shadow-2xl grid grid-cols-2 gap-1.5 animate-capsule-pop">
                         <button type="button" onClick={() => { setIsComposerPlusOpen(false); fileInputRef.current?.click(); }} className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left">
                           <ImageIcon className="w-4 h-4 text-white/75 shrink-0" />
-                          <span className="truncate">Dosya / Medya</span>
+                          <span className="truncate">{t(language, 'composerFileMedia')}</span>
                         </button>
                         <button type="button" onClick={() => { setIsComposerPlusOpen(false); handleQuickScreenshot(); }} disabled={isCapturingScreenshot} className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left disabled:opacity-50">
                           <Camera className="w-4 h-4 text-white/75 shrink-0" />
-                          <span className="truncate">Ekran Görüntüsü</span>
+                          <span className="truncate">{t(language, 'composerScreenshot')}</span>
                         </button>
                         <button type="button" onClick={() => { setIsComposerPlusOpen(false); onOpenGifModal(); }} className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left">
                           <span className="w-4 h-4 rounded bg-white/10 text-[8px] font-bold flex items-center justify-center shrink-0">GIF</span>
-                          <span className="truncate">GIF Ara</span>
+                          <span className="truncate">{t(language, 'composerGifSearch')}</span>
                         </button>
                         <button type="button" onClick={() => { setIsComposerPlusOpen(false); onOpenVideoNoteModal(); }} className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left">
                           <Video className="w-4 h-4 text-white/75 shrink-0" />
@@ -362,11 +362,11 @@ export const ChatComposerBar: React.FC<ChatComposerBarProps> = ({
                           <>
                             <button type="button" onClick={() => { setIsComposerPlusOpen(false); onOpenPollModal(); }} className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left">
                               <BarChart2 className="w-4 h-4 text-white/75 shrink-0" />
-                              <span className="truncate">Anket Başlat</span>
+                              <span className="truncate">{t(language, 'composerStartPoll')}</span>
                             </button>
                             <button type="button" onClick={() => { setIsComposerPlusOpen(false); onOpenLfgModal(); }} className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white/90 text-xs font-medium transition text-left">
                               <Gamepad2 className="w-4 h-4 text-white/75 shrink-0" />
-                              <span className="truncate">Takım Ara (LFG)</span>
+                              <span className="truncate">{t(language, 'composerFindTeam')}</span>
                             </button>
                           </>
                         )}
@@ -376,8 +376,8 @@ export const ChatComposerBar: React.FC<ChatComposerBarProps> = ({
                       type="button"
                       onClick={() => setIsComposerPlusOpen((prev) => !prev)}
                       className={`w-8 h-8 rounded-full flex items-center justify-center transition-all shrink-0 border ${isComposerPlusOpen ? 'ui-accent-soft rotate-45' : 'bg-white/[0.08] hover:bg-white/[0.15] border-white/10 text-white/75 hover:text-white'}`}
-                      title="Ekle ve Araçlar"
-                      aria-label="Ekle ve Araçlar"
+                      title={t(language, 'composerPlusLabel')}
+                      aria-label={t(language, 'composerPlusLabel')}
                     >
                       <Plus className="w-4 h-4" />
                     </button>
