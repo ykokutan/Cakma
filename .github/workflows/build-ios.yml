@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       build_mode:
-        description: "simulator (no Apple cert needed) or unsigned-ipa (for sideload/signing)"
+        description: "simulator (no Apple cert needed), unsigned-ipa, or testflight"
         required: false
         type: choice
         default: "simulator"
         options:
           - simulator
           - unsigned-ipa
+          - testflight
   workflow_call:
     inputs:
       build_mode:
@@ -70,7 +71,16 @@ jobs:
         run: |
           MODE="${{ inputs.build_mode || 'simulator' }}"
           mkdir -p dist-ios-artifacts
-          if [ "$MODE" = "unsigned-ipa" ]; then
+          if [ "$MODE" = "testflight" ]; then
+            npx tauri ios build --ci --target aarch64 --export-method app-store-connect || true
+            IPA_FOUND="$(find src-tauri/gen/apple/build -name '*.ipa' | head -n 1 || true)"
+            if [ -n "$IPA_FOUND" ]; then
+              cp "$IPA_FOUND" dist-ios-artifacts/Cakma-TestFlight.ipa
+              if [ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" ] && [ -n "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}" ]; then
+                echo "TestFlight IPA hazır: Cakma-TestFlight.ipa (xcrun altool ile yüklenmeye hazır)"
+              fi
+            fi
+          elif [ "$MODE" = "unsigned-ipa" ]; then
             npx tauri ios build --ci --target aarch64 --export-method ad-hoc || true
             IPA_FOUND="$(find src-tauri/gen/apple/build -name '*.ipa' | head -n 1 || true)"
             if [ -n "$IPA_FOUND" ]; then

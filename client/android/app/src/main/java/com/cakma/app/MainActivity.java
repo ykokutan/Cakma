@@ -1,13 +1,16 @@
 package com.cakma.app;
 
 import android.Manifest;
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Person;
 import android.app.PictureInPictureParams;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -79,6 +82,19 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
                 && !isInPictureInPictureMode()) {
             enterPipModeInternal();
         }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        try {
+            if (bridge != null && bridge.getWebView() != null) {
+                final String js = "window.dispatchEvent(new CustomEvent('cakma-pip-changed',{detail:{inPip:"
+                        + (isInPictureInPictureMode ? "true" : "false")
+                        + "}}));";
+                bridge.getWebView().post(() -> bridge.getWebView().evaluateJavascript(js, null));
+            }
+        } catch (Throwable ignored) {}
     }
 
     @Override
@@ -540,6 +556,29 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                 );
 
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Person callerPerson = new Person.Builder()
+                            .setName(cleanCaller)
+                            .setImportant(true)
+                            .build();
+                    Notification callNotification = new Notification.Builder(
+                            MainActivity.this,
+                            INCOMING_CALL_CHANNEL_ID
+                    )
+                            .setSmallIcon(android.R.drawable.sym_call_incoming)
+                            .setContentTitle("Gelen Sesli Arama")
+                            .setContentText(cleanCaller + " seni arıyor...")
+                            .setCategory(Notification.CATEGORY_CALL)
+                            .setOngoing(true)
+                            .setAutoCancel(true)
+                            .setFullScreenIntent(fullScreenPi, true)
+                            .setContentIntent(fullScreenPi)
+                            .setStyle(Notification.CallStyle.forIncomingCall(callerPerson, declinePi, acceptPi))
+                            .build();
+                    nm.notify(INCOMING_CALL_NOTIFICATION_ID, callNotification);
+                    return;
+                }
+
                 NotificationCompat.Builder builder = new NotificationCompat.Builder(
                         MainActivity.this,
                         INCOMING_CALL_CHANNEL_ID
@@ -559,6 +598,16 @@ public class MainActivity extends BridgeActivity implements VoiceForegroundServi
                 nm.notify(INCOMING_CALL_NOTIFICATION_ID, builder.build());
             } catch (Throwable ignored) {
             }
+        }
+
+        @JavascriptInterface
+        public boolean isInPipMode() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try {
+                    return isInPictureInPictureMode();
+                } catch (Throwable ignored) {}
+            }
+            return false;
         }
 
         @JavascriptInterface

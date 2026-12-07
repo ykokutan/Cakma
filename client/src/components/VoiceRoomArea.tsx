@@ -32,6 +32,7 @@ import { VOICE_FX_PRESETS } from '../utils/voiceFxChain';
 import { requestAndroidPip, syncAndroidStreamWatchState } from '../utils/mobileVoiceBridge';
 import { InlineMarkdown } from './chat/MessageTextRenderer';
 import { shouldDimStageControls } from '../utils/spatialGlass';
+import { isAllowedVoiceReactionEmoji, VOICE_ROOM_REACTION_EMOJIS } from '../utils/swipeToReply';
 import { uploadAttachmentFile } from '../utils/uploadAttachment';
 import { resolveMediaUrl } from '../utils/authFetch';
 import { appToast } from '../utils/appDialogs';
@@ -650,6 +651,42 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
   const [selectedScreenPresenterId, setSelectedScreenPresenterId] = useState<string | null>(null);
   const [isStagePointerIdle, setIsStagePointerIdle] = useState(false);
   const stageIdleTimerRef = useRef<number | null>(null);
+  const [floatingReactions, setFloatingReactions] = useState<
+    Array<{ id: string; emoji: string; username: string; leftPct: number }>
+  >([]);
+
+  useEffect(() => {
+    if (!socket || !activeChannel?.id) return;
+    const onBurst = (payload: {
+      id?: string;
+      channelId?: string;
+      username?: string;
+      emoji?: string;
+    }) => {
+      if (payload?.channelId !== activeChannel.id || !isAllowedVoiceReactionEmoji(payload.emoji)) {
+        return;
+      }
+      const item = {
+        id: payload.id || `vr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        emoji: payload.emoji,
+        username: payload.username || '',
+        leftPct: 18 + Math.floor(Math.random() * 64),
+      };
+      setFloatingReactions((prev) => [...prev.slice(-14), item]);
+      window.setTimeout(() => {
+        setFloatingReactions((prev) => prev.filter((r) => r.id !== item.id));
+      }, 2400);
+    };
+    socket.on('voice_room_reaction_burst', onBurst);
+    return () => {
+      socket.off('voice_room_reaction_burst', onBurst);
+    };
+  }, [socket, activeChannel?.id]);
+
+  const sendVoiceReaction = (emoji: string) => {
+    if (!socket || !connectedVoiceChannelId) return;
+    socket.emit('voice_room_reaction', { channelId: connectedVoiceChannelId, emoji });
+  };
 
   useEffect(() => {
     return () => {
@@ -2051,6 +2088,46 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
           {isPttActive && (
             <span className="text-emerald-400 font-bold animate-pulse ml-2">● MİKROFON AÇIK</span>
           )}
+        </div>
+      )}
+
+      {/* Floating Live Emoji Reactions Overlay */}
+      {floatingReactions.length > 0 && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-28 top-24 z-40 overflow-hidden" aria-hidden="true">
+          {floatingReactions.map((rx) => (
+            <div
+              key={rx.id}
+              style={{ left: `${rx.leftPct}%` }}
+              className="absolute bottom-2 flex flex-col items-center animate-bounce select-none"
+            >
+              <span className="text-3xl drop-shadow-[0_4px_12px_rgba(0,0,0,0.65)]">{rx.emoji}</span>
+              {rx.username && (
+                <span className="px-1.5 py-0.5 rounded-full bg-black/70 text-[10px] font-bold text-white/90">
+                  {rx.username}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Quick Voice Room Reaction Bar */}
+      {isConnected && (
+        <div className="flex items-center justify-center gap-1.5 pb-1 z-30">
+          <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/10 backdrop-blur-md">
+            {VOICE_ROOM_REACTION_EMOJIS.map((em) => (
+              <button
+                key={em}
+                type="button"
+                onClick={() => sendVoiceReaction(em)}
+                className="w-7 h-7 rounded-full hover:bg-white/15 flex items-center justify-center text-sm transition hover:scale-125"
+                title={`Ses odasına ${em} tepkisi gönder`}
+                aria-label={`Ses odasına ${em} tepkisi gönder`}
+              >
+                {em}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 

@@ -1,0 +1,12 @@
+<!-- Merge these keys into ios/App/App/Info.plist (generated after `npx tauri ios init`) -->
+<key>UIBackgroundModes</key>
+<array>
+  <string>audio</string>
+  <string>voip</string>
+  <string>fetch</string>
+  <string>remote-notification</string>
+</array>
+<key>NSMicrophoneUsageDescription</key>
+<string>Çakma sesli sohbet kanalları ve 1-e-1 aramalar için mikrofon erişimi gerektirir.</string>
+<key>NSCameraUsageDescription</key>
+<string>Çakma görüntülü sohbet ve QR kod okuma için kamera erişimi gerektirir.</string>

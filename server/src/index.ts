@@ -3415,6 +3415,31 @@ io.on('connection', (socket: Socket) => {
     });
   });
 
+  socket.on('voice_room_reaction', ({ channelId, emoji }: { channelId: string; emoji: string }) => {
+    const user = activeUsers.get(socket.id);
+    if (!user || !channelId || user.currentVoiceChannelId !== channelId) return;
+    const allowed = ['🔥', '👏', '😂', '❤️', '🎉', '👀'];
+    const cleanEmoji = String(emoji || '').trim();
+    if (!allowed.includes(cleanEmoji)) return;
+    const now = Date.now();
+    const lastReacted = soundboardCooldowns.get(`rx:${user.id}`) || 0;
+    if (now - lastReacted < 750) return;
+    soundboardCooldowns.set(`rx:${user.id}`, now);
+
+    const payload = {
+      id: `vr-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      channelId,
+      userId: user.id,
+      username: user.username,
+      emoji: cleanEmoji,
+      ts: now,
+    };
+    io.to(channelId).emit('voice_room_reaction_burst', payload);
+    if (redisBus?.isConnected()) {
+      void redisBus.publish('cluster:voice_reaction', payload);
+    }
+  });
+
   // Synchronized Radio & YouTube Music Bot in Voice Channel (Scoped to active room)
   socket.on('voice_radio_state', (payload: any) => {
     const user = activeUsers.get(socket.id);
