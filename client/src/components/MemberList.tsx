@@ -175,9 +175,10 @@ const MemberRow = memo<MemberRowProps>(function MemberRow({
 
 interface MemberListProps {
   onOpenProfile: (user: User) => void;
+  widthPx?: number;
 }
 
-export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile }) => {
+export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile, widthPx }) => {
   const { currentUser, language } = useAuth();
   const { onlineUsers, activeServer, openDirectMessage } = useChat();
   const { connectedVoiceChannelId } = useVoice();
@@ -460,7 +461,10 @@ export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile }) => {
   }, []);
 
   return (
-    <aside className="w-60 spatial-island md:rounded-[26px] flex flex-col shrink-0 select-none overflow-y-auto p-4">
+    <aside
+      style={widthPx ? ({ '--member-list-w': `${widthPx}px` } as React.CSSProperties) : undefined}
+      className="w-60 xl-resizable-member-col spatial-island md:rounded-[26px] flex flex-col shrink-0 select-none overflow-y-auto p-4"
+    >
       <div className="mb-3 pb-2.5 border-b border-white/[0.06] space-y-2 shrink-0">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/75">

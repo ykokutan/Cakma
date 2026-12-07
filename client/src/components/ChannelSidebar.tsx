@@ -87,6 +87,7 @@ interface ChannelSidebarProps {
   onOpenAdminDashboard: () => void;
   onOpenStore: () => void;
   onOpenProfile: (user: User) => void;
+  widthPx?: number;
 }
 
 export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
@@ -97,6 +98,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   onOpenAdminDashboard,
   onOpenStore,
   onOpenProfile,
+  widthPx,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [confirmLeaveServer, setConfirmLeaveServer] = useState(false);
@@ -840,7 +842,8 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
 
   return (
     <aside
-      className={`w-72 ios-glass-sidebar md:spatial-island md:rounded-[26px] ${
+      style={widthPx ? ({ '--channel-sidebar-w': `${widthPx}px` } as React.CSSProperties) : undefined}
+      className={`w-72 md-resizable-channel-col ios-glass-sidebar md:spatial-island md:rounded-[26px] ${
         connectedVoiceChannelId ? 'md:pb-[124px]' : 'md:pb-[84px]'
       } flex flex-col shrink-0 select-none overflow-hidden`}
     >

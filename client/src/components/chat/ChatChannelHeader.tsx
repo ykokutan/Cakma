@@ -84,6 +84,8 @@ export interface ChatChannelHeaderProps {
   isSummarizing: boolean;
   searchQuery: string;
   showSmartFilters: boolean;
+  isZenMode?: boolean;
+  onToggleZenMode?: () => void;
   onOpenMobileNav?: () => void;
   onToggleChannelsCollapsed?: () => void;
   onOpenProfile: (user: User) => void;

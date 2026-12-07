@@ -44,7 +44,22 @@ import { LEGAL_DOCUMENTS_VERSION, resolveLegalDocFromLocation, type LegalDocumen
 import { evaluateHorizontalSwipe, shouldOpenDrawerFromEdge, shouldCloseDrawerSwipe } from './utils/touchGestures';
 import { loadAccessibilityPrefs, applyAccessibilityPrefs } from './utils/accessibilityPrefs';
 import { User } from './types';
-import { X, Volume2, Check, ShieldAlert } from 'lucide-react';
+import { ResizeHandle } from './components/ui/ResizeHandle';
+import {
+  DEFAULT_CHANNEL_SIDEBAR_WIDTH,
+  DEFAULT_MEMBER_LIST_WIDTH,
+  MAX_CHANNEL_SIDEBAR_WIDTH,
+  MAX_MEMBER_LIST_WIDTH,
+  MIN_CHANNEL_SIDEBAR_WIDTH,
+  MIN_MEMBER_LIST_WIDTH,
+  loadMemberListWidth,
+  loadSidebarWidth,
+  loadZenMode,
+  saveMemberListWidth,
+  saveSidebarWidth,
+  saveZenMode,
+} from './utils/uiLayoutPrefs';
+import { X, Volume2, Check, ShieldAlert, Minimize2 } from 'lucide-react';
 
 const MainLayout: React.FC = () => {
   const { maintenanceStatus, currentUser, isAuthenticated, currentServerHost, isDedicatedServer, resetToMainServer, connectionState, acceptLatestTerms } = useAuth();
@@ -54,6 +69,16 @@ const MainLayout: React.FC = () => {
   const [isQuickSwitcherOpen, setIsQuickSwitcherOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isReconsentOpen, setIsReconsentOpen] = useState(false);
+  const [channelSidebarWidth, setChannelSidebarWidth] = useState<number>(() => loadSidebarWidth());
+  const [memberListWidth, setMemberListWidth] = useState<number>(() => loadMemberListWidth());
+  const [isZenMode, setIsZenMode] = useState<boolean>(() => loadZenMode());
+  const toggleZenMode = () => {
+    setIsZenMode((prev) => {
+      const next = !prev;
+      saveZenMode(next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     applyAccessibilityPrefs(loadAccessibilityPrefs());
@@ -113,6 +138,12 @@ const MainLayout: React.FC = () => {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
+
+      if (e.key === '\\' || e.code === 'Backslash') {
+        e.preventDefault();
+        toggleZenMode();
+        return;
+      }
 
       if (key === 'k') {
         e.preventDefault();
@@ -408,8 +439,22 @@ const MainLayout: React.FC = () => {
         </div>
       )}
 
+      {/* Zen Mode Floating Exit Pill */}
+      {isZenMode && (
+        <button
+          type="button"
+          onClick={toggleZenMode}
+          aria-label="Zen Modundan Çık"
+          title="Zen Modundan Çık (Ctrl+\)"
+          className="fixed top-12 right-4 z-[90] px-3 py-1.5 rounded-full spatial-capsule border border-white/20 text-xs font-semibold text-white/90 hover:text-white flex items-center gap-1.5 shadow-2xl transition animate-capsule-pop"
+        >
+          <Minimize2 className="w-3.5 h-3.5 text-cyan-300" />
+          <span>Zen Modundan Çık</span>
+        </button>
+      )}
+
       {/* Mobile Navigation Backdrop */}
-      {isMobileNavOpen && (
+      {isMobileNavOpen && !isZenMode && (
         <div
           onClick={() => setIsMobileNavOpen(false)}
           className="fixed inset-0 z-30 bg-black/60 backdrop-blur-sm md:hidden animate-fade-in"
@@ -417,6 +462,7 @@ const MainLayout: React.FC = () => {
       )}
 
       {/* 1 & 2. Sol Sunucular & Kanallar Sütunu (Floating Spatial Islands + FloatingUserPod) */}
+      {!isZenMode && (
       <div
         className={`app-nav-shell ${
           isMobileNavOpen ? 'fixed inset-y-0 left-0 z-40 flex max-w-[92vw] animate-spring-in' : 'hidden'
@@ -430,6 +476,7 @@ const MainLayout: React.FC = () => {
 
         {(!isChannelsCollapsed || isMobileNavOpen) && (
           <ChannelSidebar
+            widthPx={channelSidebarWidth}
             onOpenCreateChannel={(type, categoryId) => {
               setCreateChannelModal({ isOpen: true, type, categoryId: categoryId ?? null });
               setIsMobileNavOpen(false);
@@ -457,6 +504,21 @@ const MainLayout: React.FC = () => {
           />
         </div>
       </div>
+      )}
+
+      {!isZenMode && !isChannelsCollapsed && (
+        <ResizeHandle
+          ariaLabel="Kanal paneli genişliğini ayarla"
+          direction="left-to-right"
+          currentWidth={channelSidebarWidth}
+          defaultWidth={DEFAULT_CHANNEL_SIDEBAR_WIDTH}
+          minWidth={MIN_CHANNEL_SIDEBAR_WIDTH}
+          maxWidth={MAX_CHANNEL_SIDEBAR_WIDTH}
+          onResize={(next) => setChannelSidebarWidth(saveSidebarWidth(next))}
+          onReset={() => setChannelSidebarWidth(saveSidebarWidth(DEFAULT_CHANNEL_SIDEBAR_WIDTH))}
+          className="hidden md:flex"
+        />
+      )}
 
       {/* 3. Ana Mesajlaşma / Ses Odası Alanı */}
       <div className="flex-1 min-w-0 h-full flex overflow-hidden pb-[68px] md:pb-0 md:rounded-[26px] md:spatial-island">
@@ -472,6 +534,8 @@ const MainLayout: React.FC = () => {
             onToggleMembers={() => setShowMembers((prev) => !prev)}
             isChannelsCollapsed={isChannelsCollapsed}
             onToggleChannelsCollapsed={toggleChannelsCollapsed}
+            isZenMode={isZenMode}
+            onToggleZenMode={toggleZenMode}
             onOpenProfile={(user) => setSelectedProfileUser(user)}
             onOpenMobileNav={() => setIsMobileNavOpen(true)}
             onOpenExplore={() => setServerHubTab('discover')}
@@ -480,8 +544,22 @@ const MainLayout: React.FC = () => {
         </Suspense>
       </div>
 
+      {!isZenMode && showMembers && (
+        <ResizeHandle
+          ariaLabel="Üye listesi genişliğini ayarla"
+          direction="right-to-left"
+          currentWidth={memberListWidth}
+          defaultWidth={DEFAULT_MEMBER_LIST_WIDTH}
+          minWidth={MIN_MEMBER_LIST_WIDTH}
+          maxWidth={MAX_MEMBER_LIST_WIDTH}
+          onResize={(next) => setMemberListWidth(saveMemberListWidth(next))}
+          onReset={() => setMemberListWidth(saveMemberListWidth(DEFAULT_MEMBER_LIST_WIDTH))}
+          className="hidden xl:flex"
+        />
+      )}
+
       {/* 4. Sağ Üye Listesi Sütunu (Dar pencerede çekmece, geniş ekranda sabit) */}
-      {showMembers && (
+      {!isZenMode && showMembers && (
         <>
           <div
             onClick={() => setShowMembers(false)}
@@ -489,6 +567,7 @@ const MainLayout: React.FC = () => {
           />
           <div className="fixed inset-y-0 right-0 z-40 xl:relative xl:z-auto flex h-full shrink-0 animate-fade-in">
             <MemberList
+              widthPx={memberListWidth}
               onOpenProfile={(user) => {
                 setSelectedProfileUser(user);
                 if (typeof window !== 'undefined' && window.innerWidth < 1280) {

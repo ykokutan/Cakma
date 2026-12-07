@@ -169,6 +169,8 @@ interface ChatAreaProps {
   showMembers: boolean;
   isChannelsCollapsed?: boolean;
   onToggleChannelsCollapsed?: () => void;
+  isZenMode?: boolean;
+  onToggleZenMode?: () => void;
   onOpenProfile: (user: User) => void;
   onOpenMobileNav?: () => void;
   onOpenExplore?: () => void;
@@ -180,6 +182,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   showMembers,
   isChannelsCollapsed = false,
   onToggleChannelsCollapsed,
+  isZenMode = false,
+  onToggleZenMode,
   onOpenProfile,
   onOpenMobileNav,
   onOpenExplore,
@@ -1474,6 +1478,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         isSummarizing={isSummarizing}
         searchQuery={searchQuery}
         showSmartFilters={showSmartFilters}
+        isZenMode={isZenMode}
+        onToggleZenMode={onToggleZenMode}
         onOpenMobileNav={onOpenMobileNav}
         onToggleChannelsCollapsed={onToggleChannelsCollapsed}
         onOpenProfile={onOpenProfile}
@@ -1569,6 +1575,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
           onCloseFilters={() => setShowSmartFilters(false)}
         />
       )}
+
+      {/* Split-View Container: Primary Chat Column + Side-by-Side Desktop Thread Panel */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="relative flex-1 min-w-0 flex flex-col overflow-hidden">
 
       {/* Active 1-on-1 Call Stage inside DM Chat */}
       {isDM &&
@@ -4057,6 +4067,16 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       </div>
         </>
       )}
+        </div>
+        {activeThreadMessage && (
+          <Suspense fallback={null}>
+            <ThreadPanel
+              message={activeThreadMessage}
+              onClose={() => setActiveThreadMsgId(null)}
+            />
+          </Suspense>
+        )}
+      </div>
 
       {/* GIF Picker Modal */}
       <Suspense fallback={null}>
@@ -4308,15 +4328,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
             </div>
           </div>
         </div>
-      )}
-
-      {activeThreadMessage && (
-        <Suspense fallback={null}>
-          <ThreadPanel
-            message={activeThreadMessage}
-            onClose={() => setActiveThreadMsgId(null)}
-          />
-        </Suspense>
       )}
 
       <Suspense fallback={null}>

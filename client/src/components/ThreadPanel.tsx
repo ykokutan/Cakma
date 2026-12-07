@@ -23,7 +23,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({ message, onClose }) =>
   const replies = message.threadMessages || [];
 
   return (
-    <aside className="fixed inset-y-0 right-0 z-40 w-full sm:w-80 md:static md:w-80 ios-glass-panel md:rounded-2xl md:border md:border-white/[0.08] flex flex-col shrink-0 shadow-2xl">
+    <aside className="fixed inset-x-0 bottom-0 top-14 sm:inset-x-auto sm:inset-y-0 sm:right-0 z-40 w-full sm:w-80 xl:static xl:w-[370px] rounded-t-3xl sm:rounded-none xl:rounded-none ios-glass-panel xl:border-0 xl:border-l xl:border-white/[0.08] flex flex-col shrink-0 shadow-2xl xl:shadow-none animate-sheet-up sm:animate-none">
       <div className="h-14 px-4 border-b border-white/[0.08] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <MessageSquare className="w-4 h-4 text-cyan-400 shrink-0" />
