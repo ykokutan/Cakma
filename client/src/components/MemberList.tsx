@@ -111,7 +111,7 @@ export const MemberList: React.FC<MemberListProps> = ({ onOpenProfile, widthPx }
   }, [activeServer]);
 
   // Group online users by highest role (memoized for large servers)
-  const { activeOnlineUsers, offlineMembers, filteredRoleGroups, totalFilteredCount } = useMemo(() => {
+  const { activeOnlineUsers, offlineMembers, filteredRoleGroups } = useMemo(() => {
     const roles = (activeServer?.roles || []).filter((r) => !r.isDefault).sort((a, b) => a.position - b.position);
     const isRealServer = Boolean(activeServer && activeServer.id !== 'direct-messages');
     const uniqueOnlineMap = new Map<string, User>();

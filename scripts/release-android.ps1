@@ -1,5 +1,7 @@
 ﻿[CmdletBinding()]
-param()
+param(
+  [switch]$BundleAab
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -142,6 +144,40 @@ if ($LASTEXITCODE -ne 0) { throw 'apksigner verify başarısız.' }
 $hash = (Get-FileHash -Path $finalApk -Algorithm SHA256).Hash.ToLower()
 Set-Content -Path "$finalApk.sha256" -Value "$hash  Cakma.apk" -Encoding ASCII
 
+$aabHash = $null
+if ($BundleAab) {
+  Push-Location $androidDir
+  try {
+    Write-Host '📦 Gradle bundleRelease (AAB) çalıştırılıyor...'
+    .\gradlew.bat bundleRelease --no-daemon
+    if ($LASTEXITCODE -ne 0) { throw 'Gradle bundleRelease başarısız.' }
+  } finally {
+    Pop-Location
+  }
+
+  $aabOutDir = Join-Path $androidDir 'app\build\outputs\bundle\release'
+  $sourceAab = Join-Path $aabOutDir 'app-release.aab'
+  if (-not (Test-Path $sourceAab)) {
+    $foundAab = Get-ChildItem -Path $aabOutDir -Filter '*.aab' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $foundAab) { throw "Release AAB çıktısı bulunamadı: $aabOutDir" }
+    $sourceAab = $foundAab.FullName
+  }
+
+  $finalAab = Join-Path $downloadsDir 'Cakma.aab'
+  Copy-Item -Path $sourceAab -Destination $finalAab -Force
+  $jarsigner = Join-Path $javaHome 'bin\jarsigner.exe'
+  Write-Host '✍️ Android App Bundle (.aab) imzalanıyor...'
+  & $jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore $keystorePath -storepass $storePass -keypass $storePass $finalAab $keyAlias | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'jarsigner ile AAB imzalanamadı.' }
+
+  & $jarsigner -verify $finalAab | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'jarsigner verify AAB başarısız.' }
+
+  $aabHash = (Get-FileHash -Path $finalAab -Algorithm SHA256).Hash.ToLower()
+  Set-Content -Path "$finalAab.sha256" -Value "$aabHash  Cakma.aab" -Encoding ASCII
+  Write-Host "✅ İmzalı Android AAB hazır: $finalAab (sha256: $aabHash)"
+}
+
 $clientPkg = Get-Content (Join-Path $clientDir 'package.json') -Raw | ConvertFrom-Json
 $androidVersion = $clientPkg.version
 $latestJsonPath = Join-Path $downloadsDir 'latest.json'
@@ -154,12 +190,20 @@ if (Test-Path $latestJsonPath) {
     }
   } catch {}
 }
-$latestMap['android'] = @{
+$androidEntry = @{
   version = $androidVersion
   url = 'https://ses.yahyakemalokutan.com/downloads/Cakma.apk'
   sha256 = $hash
   pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 }
+if ($aabHash) {
+  $androidEntry['aabUrl'] = 'https://ses.yahyakemalokutan.com/downloads/Cakma.aab'
+  $androidEntry['aabSha256'] = $aabHash
+} elseif ($latestMap.ContainsKey('android') -and $latestMap['android'].PSObject.Properties['aabSha256']) {
+  $androidEntry['aabUrl'] = $latestMap['android'].aabUrl
+  $androidEntry['aabSha256'] = $latestMap['android'].aabSha256
+}
+$latestMap['android'] = $androidEntry
 $latestOut = $latestMap | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText($latestJsonPath, $latestOut, [System.Text.UTF8Encoding]::new($false))
 
