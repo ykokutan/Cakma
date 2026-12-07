@@ -541,20 +541,6 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
               <Pencil className="w-3 h-3" />
             </span>
           )}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleToggleFavorite(channel.id);
-            }}
-            className={`w-5 h-5 rounded-md hover:bg-white/10 items-center justify-center transition ${
-              isFavorite ? 'flex text-amber-300' : 'hidden group-hover:flex text-white/40 hover:text-amber-300'
-            }`}
-            title={isFavorite ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}
-            aria-label={isFavorite ? `${channel.name} favorilerden çıkar` : `${channel.name} favorilere ekle`}
-          >
-            <Star className={`w-3 h-3 ${isFavorite ? 'fill-amber-300' : ''}`} />
-          </button>
           {canManageChannels && (
             <button
               type="button"
@@ -598,6 +584,21 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
               )}
             </div>
           )}
+          <button
+            type="button"
+            data-favorite-toggle={channel.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleToggleFavorite(channel.id);
+            }}
+            className={`w-5 h-5 rounded-md hover:bg-white/10 flex items-center justify-center transition ${
+              isFavorite ? 'opacity-100 text-amber-300' : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-white/40 hover:text-amber-300'
+            }`}
+            title={isFavorite ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}
+            aria-label={isFavorite ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}
+          >
+            <Star className={`w-3 h-3 ${isFavorite ? 'fill-amber-300' : ''}`} />
+          </button>
           {mentions > 0 ? (
             <span className="px-1.5 py-0.2 rounded-full bg-red-500 text-white text-[10px] font-bold shrink-0 shadow">
               @{mentions > 99 ? '99+' : mentions}
@@ -786,24 +787,6 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {!isTempCreator && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleToggleFavorite(channel.id);
-                }}
-                className={`w-5 h-5 rounded-md hover:bg-white/10 items-center justify-center transition ${
-                  favoriteChannelIds.includes(channel.id)
-                    ? 'flex text-amber-300'
-                    : 'hidden group-hover:flex text-white/40 hover:text-amber-300'
-                }`}
-                title={favoriteChannelIds.includes(channel.id) ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}
-                aria-label={favoriteChannelIds.includes(channel.id) ? `${channel.name} favorilerden çıkar` : `${channel.name} favorilere ekle`}
-              >
-                <Star className={`w-3 h-3 ${favoriteChannelIds.includes(channel.id) ? 'fill-amber-300' : ''}`} />
-              </button>
-            )}
             {canManageChannels && (
             <button
               type="button"
@@ -846,6 +829,25 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                   </button>
                 )}
               </div>
+            )}
+            {!isTempCreator && (
+              <button
+                type="button"
+                data-favorite-toggle={channel.id}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleToggleFavorite(channel.id);
+                }}
+                className={`w-5 h-5 rounded-md hover:bg-white/10 flex items-center justify-center transition ${
+                  favoriteChannelIds.includes(channel.id)
+                    ? 'opacity-100 text-amber-300'
+                    : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-white/40 hover:text-amber-300'
+                }`}
+                title={favoriteChannelIds.includes(channel.id) ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}
+                aria-label={favoriteChannelIds.includes(channel.id) ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}
+              >
+                <Star className={`w-3 h-3 ${favoriteChannelIds.includes(channel.id) ? 'fill-amber-300' : ''}`} />
+              </button>
             )}
             {usersInChannel.some((u) => u.isScreenSharing) && (
               <Tv className="w-3.5 h-3.5 text-blue-400 animate-pulse" />

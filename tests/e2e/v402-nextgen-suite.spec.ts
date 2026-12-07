@@ -5,9 +5,9 @@ test.describe('Çakma v4.0.2 Next-Gen Architecture & Enterprise Suite', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    // 1. Live v4.0.2 UI & Authentication (verifies 5-Context Split without useSocket works end-to-end)
+    // 1. Live UI & Authentication (verifies 5-Context Split works end-to-end)
     await page.goto('/');
-    await expect(page.getByText('v4.0.2').first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

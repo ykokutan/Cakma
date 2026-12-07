@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v4.0.2 - Latest */}
+        {/* v4.0.3 - Latest */}
         <div className="p-3.5 rounded-xl bg-gradient-to-br from-sky-500/[0.14] via-emerald-500/[0.10] to-indigo-500/[0.06] border border-sky-400/35 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-sky-200">v4.0.2 — Tam SQLite WAL, SFU E2EE, Üretici Ekonomisi &amp; 5-Bağlam Mimarisi</span>
+            <span className="text-xs font-bold text-sky-200">v4.0.3 — Kapsamlı Arayüz &amp; Tasarım Yenilemesi (Spatial Glass UX)</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/30 text-sky-100 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
+            <li><span className="text-emerald-300 font-medium">Esnek Çalışma Alanı:</span> Sürüklenebilir kanal/üye sütunları, 1280px+ yan yana Split-View alt konu/ses sohbeti ve `Ctrl+\` Zen (Odak) Modu eklendi.</li>
+            <li><span className="text-sky-300 font-medium">Sadeleştirilmiş Üst Çubuk &amp; Kanal Gezintisi:</span> 4 ana düğme + kategorize Kanal Araçları menüsü, anlık kanal filtresi, Favori Kanallar ve okunmamış `↑/↓` hapları eklendi.</li>
+            <li><span className="text-violet-300 font-medium">Sohbet &amp; Medya Akışı:</span> Metin seçimiyle açılan Yüzen Markdown Araç Çubuğu, 2-4+ görselli Bento kolaj + Spoiler bulanıklaştırma, Yüzen Tarih Hapı ve en sık 3 emoji tepki barı eklendi.</li>
+            <li><span className="text-amber-300 font-medium">Ses Sahnesi, Otomatik Tema &amp; Mobil Sheet:</span> Spotlight/Filmstrip/Gallery modları, canlı ses spektrumu, Cinema Auto-Hide, Mini Ses Kapsülü, `Otomatik (Sistem)` gün/gece teması ve mobilde sürükle-kapat Bottom Sheet&apos;ler eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v4.0.2 */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-sky-500/[0.10] via-emerald-500/[0.06] to-indigo-500/[0.04] border border-white/10 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-sky-200">v4.0.2 — Tam SQLite WAL, SFU E2EE, Üretici Ekonomisi &amp; 5-Bağlam Mimarisi</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
             <li><span className="text-emerald-300 font-medium">SQLite WAL &amp; Dayanıklılık:</span> Tüm JSON depoları SQLite WAL&apos;a birleştirildi; dağıtık hız sınırlayıcı, Webhook DLQ ve AES-256-GCM yedek doğrulama eklendi.</li>

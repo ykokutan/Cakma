@@ -98,7 +98,8 @@ test.describe('Çakma v2.3.0 Özellik Testleri', () => {
     await page.locator('button[title="Kapat"]').last().click();
 
     // 4. Global Inbox -> Kendime Notlar tab
-    await page.locator('button[title*="Gelen Kutusu"]').click();
+    await page.locator('button[aria-label="Kanal Araçları"]').click();
+    await page.getByRole('button', { name: /Gelen Kutusu & Global Arama/ }).click();
     await page.getByRole('button', { name: /Kendime Notlar/ }).click();
     await page.locator('input[placeholder*="kişisel not yazın"]').fill('v2.3.0 E2E kişisel not');
     await page.getByRole('button', { name: 'Ekle', exact: true }).click();
