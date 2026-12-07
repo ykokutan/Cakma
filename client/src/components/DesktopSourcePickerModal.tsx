@@ -382,7 +382,7 @@ export const DesktopSourcePickerHost: React.FC = () => {
                       : 'bg-white/[0.05] border-white/10 text-white/65'
                   }`}
                 >
-                  {appAudioOnly ? 'Yalnızca Seçili Pencere Sesi' : 'Tüm Sistem Sesi'}
+                  {appAudioOnly ? 'Yalnızca Uygulama Sesi (WASAPI Eko Korumalı)' : 'Tüm Sistem Sesi'}
                 </button>
               )}
             </div>

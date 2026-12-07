@@ -37,7 +37,24 @@ pub struct NativeCaptureStartResult {
     pub width: u32,
     pub height: u32,
     pub audio_active: bool,
+    pub audio_mode: String,
     pub capture_backend: String,
+}
+
+pub(crate) fn resolve_capture_audio_mode(
+    want_audio: bool,
+    source_type: &str,
+    app_audio_only: bool,
+    target_pid: u32,
+    audio_active: bool,
+) -> String {
+    if !want_audio || !audio_active {
+        return "none".to_string();
+    }
+    if source_type == "window" && app_audio_only && target_pid > 0 {
+        return "process-loopback".to_string();
+    }
+    "system-loopback".to_string()
 }
 
 pub(crate) fn compute_adaptive_jpeg_quality(encode_ms: u128, target_fps: u32) -> u32 {
@@ -1626,11 +1643,20 @@ pub async fn start_native_capture(
             .recv_timeout(std::time::Duration::from_millis(800))
             .unwrap_or_else(|_| "gdi-dwm".to_string());
 
+        let audio_mode = resolve_capture_audio_mode(
+            want_audio,
+            &source_type,
+            only_app_audio,
+            initial_pid,
+            audio_active,
+        );
+
         Ok(NativeCaptureStartResult {
             session_id,
             width: resolved_w,
             height: resolved_h,
             audio_active,
+            audio_mode,
             capture_backend,
         })
     }
@@ -1829,6 +1855,26 @@ mod screen_capture_tests {
         assert_eq!(u16::from_le_bytes([pkt[8], pkt[9]]), 2);
         assert_eq!(u16::from_le_bytes([pkt[10], pkt[11]]), 2);
         assert_eq!(pkt.len(), 12 + rgba.len());
+    }
+
+    #[test]
+    fn resolves_wasapi_capture_audio_mode() {
+        assert_eq!(
+            super::resolve_capture_audio_mode(false, "window", true, 4242, true),
+            "none"
+        );
+        assert_eq!(
+            super::resolve_capture_audio_mode(true, "window", true, 4242, false),
+            "none"
+        );
+        assert_eq!(
+            super::resolve_capture_audio_mode(true, "window", true, 4242, true),
+            "process-loopback"
+        );
+        assert_eq!(
+            super::resolve_capture_audio_mode(true, "monitor", false, 0, true),
+            "system-loopback"
+        );
     }
 
     #[cfg(target_os = "windows")]

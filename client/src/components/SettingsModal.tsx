@@ -213,6 +213,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
     setAutoGameDnd,
     keywordAlerts,
     setKeywordAlerts,
+    webcamBgMode,
+    setWebcamBgMode,
   } = useSocket();
   const {
     globalMuteShortcut,
@@ -1303,6 +1305,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
               isCameraTesting={isCameraTesting}
               onToggleCameraTest={toggleCameraTest}
               cameraVideoRef={cameraVideoRef}
+              webcamBgMode={webcamBgMode}
+              onChangeWebcamBgMode={setWebcamBgMode}
               onResetVideoDefaults={() => {
                 resetSettingsCategoryDefaults('video', window.localStorage);
                 setDefaultStreamHdr(false);

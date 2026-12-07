@@ -697,6 +697,7 @@ export interface SocketContextType {
   } | null;
   setMeetingNotesState: (channelId: string, active: boolean) => void;
   voiceE2eeEnabled: boolean;
+  sfuE2eeActive: boolean;
   voiceE2eeFingerprint: string | null;
   setVoiceE2eeConfig: (enabled: boolean, passphrase: string) => Promise<void>;
   globalLoudnessNormalize: boolean;

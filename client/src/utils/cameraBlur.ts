@@ -1,4 +1,39 @@
-export type VirtualBgMode = 'none' | 'blur-soft' | 'blur-strong' | 'studio-dim';
+export type VirtualBgMode =
+  | 'none'
+  | 'blur-soft'
+  | 'blur-strong'
+  | 'studio-dim'
+  | 'office-gradient'
+  | 'cyber-grid'
+  | 'custom-image';
+
+export const VIRTUAL_BG_MODES: readonly VirtualBgMode[] = [
+  'none',
+  'blur-soft',
+  'blur-strong',
+  'studio-dim',
+  'office-gradient',
+  'cyber-grid',
+  'custom-image',
+];
+
+export const CUSTOM_BG_STORAGE_KEY = 'cakma_webcam_vbg_image';
+export const VIRTUAL_BG_STORAGE_KEY = 'cakma_webcam_vbg_mode';
+
+export function normalizeVirtualBgMode(value: unknown): VirtualBgMode {
+  if (typeof value === 'string' && VIRTUAL_BG_MODES.includes(value as VirtualBgMode)) {
+    return value as VirtualBgMode;
+  }
+  return 'none';
+}
+
+export function loadSavedCustomBgImage(): string | null {
+  try {
+    const val = localStorage.getItem(CUSTOM_BG_STORAGE_KEY);
+    if (val && val.startsWith('data:image/')) return val;
+  } catch {}
+  return null;
+}
 
 export interface BlurredWebcamController {
   stream: MediaStream;
@@ -6,6 +41,7 @@ export interface BlurredWebcamController {
   isBlurred: () => boolean;
   setMode: (mode: VirtualBgMode) => void;
   getMode: () => VirtualBgMode;
+  setBackgroundImage: (dataUrl: string | null) => void;
   stop: () => void;
 }
 
@@ -15,19 +51,38 @@ export interface BlurredWebcamController {
  * - blur-soft: light halo bokeh behind speaker
  * - blur-strong: deep privacy bokeh behind speaker
  * - studio-dim: darkened background vignette + sharp portrait center
+ * - office-gradient: warm studio slate gradient backdrop
+ * - cyber-grid: dark neon geometric grid backdrop
+ * - custom-image: user-selected image data URL backdrop (with blurred fallback)
  */
 export function createBlurredWebcamStream(
   rawStream: MediaStream,
-  initiallyBlurredOrMode: boolean | VirtualBgMode = true
+  initiallyBlurredOrMode: boolean | VirtualBgMode = true,
+  initialCustomImageUrl?: string | null
 ): BlurredWebcamController {
   let mode: VirtualBgMode =
     typeof initiallyBlurredOrMode === 'boolean'
       ? initiallyBlurredOrMode
         ? 'blur-soft'
         : 'none'
-      : initiallyBlurredOrMode;
+      : normalizeVirtualBgMode(initiallyBlurredOrMode);
   let stopped = false;
   let rafId = 0;
+
+  let customImg: HTMLImageElement | null = null;
+  let customImgReady = false;
+  const loadCustomImage = (dataUrl: string | null) => {
+    customImgReady = false;
+    customImg = null;
+    if (!dataUrl || typeof Image === 'undefined') return;
+    const img = new Image();
+    img.onload = () => {
+      customImgReady = true;
+    };
+    img.src = dataUrl;
+    customImg = img;
+  };
+  loadCustomImage(initialCustomImageUrl ?? loadSavedCustomBgImage());
 
   const video = document.createElement('video');
   video.srcObject = rawStream;
@@ -44,22 +99,58 @@ export function createBlurredWebcamStream(
   canvas.height = height;
   const ctx = canvas.getContext('2d');
 
+  const drawBackdrop = (c: CanvasRenderingContext2D) => {
+    if (mode === 'office-gradient') {
+      const grad = c.createLinearGradient(0, 0, width, height);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(0.5, '#1e293b');
+      grad.addColorStop(1, '#312e81');
+      c.fillStyle = grad;
+      c.fillRect(0, 0, width, height);
+    } else if (mode === 'cyber-grid') {
+      const grad = c.createLinearGradient(0, 0, width, height);
+      grad.addColorStop(0, '#090d16');
+      grad.addColorStop(1, '#111827');
+      c.fillStyle = grad;
+      c.fillRect(0, 0, width, height);
+      c.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+      c.lineWidth = 1;
+      const step = 32;
+      for (let x = 0; x <= width; x += step) {
+        c.beginPath();
+        c.moveTo(x, 0);
+        c.lineTo(x, height);
+        c.stroke();
+      }
+      for (let y = 0; y <= height; y += step) {
+        c.beginPath();
+        c.moveTo(0, y);
+        c.lineTo(width, y);
+        c.stroke();
+      }
+    } else if (mode === 'custom-image' && customImg && customImgReady) {
+      c.drawImage(customImg, 0, 0, width, height);
+    } else {
+      c.save();
+      if (mode === 'blur-strong') {
+        c.filter = 'blur(22px) brightness(0.78)';
+      } else if (mode === 'studio-dim') {
+        c.filter = 'blur(10px) brightness(0.45) contrast(1.1)';
+      } else {
+        c.filter = 'blur(12px) brightness(0.88)';
+      }
+      c.drawImage(video, 0, 0, width, height);
+      c.restore();
+    }
+  };
+
   const renderFrame = () => {
     if (stopped) return;
     if (ctx && video.readyState >= 2) {
       if (mode === 'none') {
         ctx.drawImage(video, 0, 0, width, height);
       } else {
-        ctx.save();
-        if (mode === 'blur-strong') {
-          ctx.filter = 'blur(22px) brightness(0.78)';
-        } else if (mode === 'studio-dim') {
-          ctx.filter = 'blur(10px) brightness(0.45) contrast(1.1)';
-        } else {
-          ctx.filter = 'blur(12px) brightness(0.88)';
-        }
-        ctx.drawImage(video, 0, 0, width, height);
-        ctx.restore();
+        drawBackdrop(ctx);
 
         // Crisp centered oval spotlight for the speaker portrait
         ctx.save();
@@ -88,9 +179,12 @@ export function createBlurredWebcamStream(
     },
     isBlurred: () => mode !== 'none',
     setMode: (nextMode: VirtualBgMode) => {
-      mode = nextMode;
+      mode = normalizeVirtualBgMode(nextMode);
     },
     getMode: () => mode,
+    setBackgroundImage: (dataUrl: string | null) => {
+      loadCustomImage(dataUrl);
+    },
     stop: () => {
       stopped = true;
       if (rafId) {

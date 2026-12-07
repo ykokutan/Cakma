@@ -25,9 +25,12 @@ import { NotificationLevel, getTargetNotificationPref, shouldNotifyForMessage, s
 import { parseDeepLinkUrl } from '../utils/deepLink';
 import {
   createBlurredWebcamStream,
+  loadSavedCustomBgImage,
+  normalizeVirtualBgMode,
   BlurredWebcamController,
   type VirtualBgMode,
 } from '../utils/cameraBlur';
+import { createLiveKitE2eeConfig } from '../utils/livekitE2ee';
 import {
   authFetch,
   getStoredAuthToken,
@@ -602,7 +605,12 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     startedAt: string;
   } | null>(null);
   const [voiceE2eeEnabled, setVoiceE2eeEnabled] = useState(false);
+  const [sfuE2eeActive, setSfuE2eeActive] = useState(false);
   const [voiceE2eePassphrase, setVoiceE2eePassphrase] = useState('');
+  const voiceE2eeEnabledRef = useRef(false);
+  voiceE2eeEnabledRef.current = voiceE2eeEnabled;
+  const voiceE2eePassphraseRef = useRef('');
+  voiceE2eePassphraseRef.current = voiceE2eePassphrase;
   const [voiceE2eeFingerprint, setVoiceE2eeFingerprint] = useState<string | null>(null);
   const voiceE2eeKeyRef = useRef<CryptoKey | null>(null);
   const [globalMuteShortcut, setGlobalMuteShortcutState] = useState<string>(() => {
@@ -1361,9 +1369,9 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const webcamBlurCtrlRef = useRef<BlurredWebcamController | null>(null);
   const [webcamBgMode, setWebcamBgModeState] = useState<VirtualBgMode>(() => {
     try {
-      const savedMode = localStorage.getItem('cakma_webcam_vbg_mode') as VirtualBgMode | null;
-      if (savedMode && ['none', 'blur-soft', 'blur-strong', 'studio-dim'].includes(savedMode)) {
-        return savedMode;
+      const savedMode = localStorage.getItem('cakma_webcam_vbg_mode');
+      if (savedMode) {
+        return normalizeVirtualBgMode(savedMode);
       }
       return localStorage.getItem('cakma_webcam_blur') === 'true' ? 'blur-soft' : 'none';
     } catch {
@@ -1409,9 +1417,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } else {
       let ctrl = webcamBlurCtrlRef.current;
       if (!ctrl) {
-        ctrl = createBlurredWebcamStream(rawStream, nextMode);
+        ctrl = createBlurredWebcamStream(rawStream, nextMode, loadSavedCustomBgImage());
         webcamBlurCtrlRef.current = ctrl;
       } else {
+        ctrl.setBackgroundImage(loadSavedCustomBgImage());
         ctrl.setMode(nextMode);
       }
       webcamStreamRef.current = ctrl.stream;
@@ -2468,13 +2477,28 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           livekitRoomRef.current = null;
         }
         const lkWsUrl = `${backendUrl.replace(/^http/i, 'ws')}${path || '/livekit'}`;
+        const e2eeHandle =
+          voiceE2eeEnabledRef.current && voiceE2eePassphraseRef.current
+            ? await createLiveKitE2eeConfig(voiceE2eePassphraseRef.current)
+            : null;
         const room = new Room({
           adaptiveStream: true,
           dynacast: true,
           publishDefaults: {
             simulcast: true,
           },
+          ...(e2eeHandle ? { e2ee: e2eeHandle.e2eeOptions } : {}),
         });
+        if (e2eeHandle) {
+          try {
+            await room.setE2EEEnabled(true);
+            setSfuE2eeActive(true);
+          } catch {
+            setSfuE2eeActive(false);
+          }
+        } else {
+          setSfuE2eeActive(false);
+        }
 
         room.on(RoomEvent.TrackSubscribed, (track: any, pub: any, participant: any) => {
           const peerIdentity = participant?.identity || participant?.sid || 'sfu-peer';
@@ -2575,12 +2599,14 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         peerConnectionsRef.current.clear();
       } catch (err) {
         console.warn('[SFU] LiveKit bağlantısı kurulamadı, P2P Mesh ile devam ediliyor:', err);
+        setSfuE2eeActive(false);
         setVoiceTransportMode('p2p');
       }
     });
 
     newSocket.on('voice_sfu_unavailable', ({ reason, url }: { reason?: string; url?: string }) => {
       console.warn(`[SFU] LiveKit SFU kullanılamıyor (${url || 'varsayılan'}): ${reason || 'Bilinmeyen neden'}. P2P Mesh ile devam ediliyor.`);
+      setSfuE2eeActive(false);
       setVoiceTransportMode('p2p');
     });
 
@@ -8052,6 +8078,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setMeetingNotesState,
       fetchChannelStreamThumbnails,
       voiceE2eeEnabled,
+      sfuE2eeActive,
       voiceE2eeFingerprint,
       setVoiceE2eeConfig,
       globalLoudnessNormalize,
@@ -8530,6 +8557,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setMeetingNotesState,
       fetchChannelStreamThumbnails,
       voiceE2eeEnabled,
+      sfuE2eeActive,
       voiceE2eeFingerprint,
       setVoiceE2eeConfig,
       globalLoudnessNormalize,
@@ -8779,6 +8807,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setMeetingNotesState,
       fetchChannelStreamThumbnails,
       voiceE2eeEnabled,
+      sfuE2eeActive,
       voiceE2eeFingerprint,
       setVoiceE2eeConfig,
       globalLoudnessNormalize,
@@ -8851,6 +8880,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setMeetingNotesState,
       fetchChannelStreamThumbnails,
       voiceE2eeEnabled,
+      sfuE2eeActive,
       voiceE2eeFingerprint,
       setVoiceE2eeConfig,
       globalLoudnessNormalize,

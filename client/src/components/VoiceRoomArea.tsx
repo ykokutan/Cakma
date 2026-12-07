@@ -579,6 +579,7 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
     addReaction,
     currentServerHost,
     voiceE2eeEnabled,
+    sfuE2eeActive,
     voiceE2eeFingerprint,
     setVoiceE2eeConfig,
     language,
@@ -960,6 +961,14 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                 >
                   {voiceTransportMode === 'sfu' ? 'SFU' : 'P2P'}
                 </span>
+                {voiceTransportMode === 'sfu' && sfuE2eeActive && (
+                  <span
+                    className="px-1 rounded text-[9px] font-bold uppercase bg-sky-500/20 text-sky-300"
+                    title="LiveKit SFU E2EE Worker Aktif"
+                  >
+                    SFU E2EE
+                  </span>
+                )}
               </span>
             </h2>
           </div>
@@ -2341,6 +2350,8 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                             { id: 'blur-soft', label: 'Hafif' },
                             { id: 'blur-strong', label: 'Güçlü' },
                             { id: 'studio-dim', label: 'Stüdyo' },
+                            { id: 'office-gradient', label: 'Ofis' },
+                            { id: 'cyber-grid', label: 'Cyber' },
                           ] as const
                         ).map((opt) => (
                           <button

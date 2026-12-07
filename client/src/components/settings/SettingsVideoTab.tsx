@@ -1,6 +1,11 @@
-import React from 'react';
-import { Camera, Cpu, MonitorPlay, RotateCcw } from 'lucide-react';
+import React, { useState } from 'react';
+import { Camera, Cpu, Image as ImageIcon, MonitorPlay, RotateCcw } from 'lucide-react';
 import { WorkspaceCard, WorkspaceSectionHeader } from '../ui/WorkspaceShell';
+import {
+  CUSTOM_BG_STORAGE_KEY,
+  loadSavedCustomBgImage,
+  type VirtualBgMode,
+} from '../../utils/cameraBlur';
 
 export interface VideoAdvancedSettings {
   useOpenH264: boolean;
@@ -28,6 +33,8 @@ export interface SettingsVideoTabProps {
   cameraVideoRef: React.RefObject<HTMLVideoElement | null>;
   onResetVideoDefaults: () => void;
   highlightCardId?: string | null;
+  webcamBgMode?: VirtualBgMode;
+  onChangeWebcamBgMode?: (mode: VirtualBgMode) => void;
 }
 
 export const SettingsVideoTab: React.FC<SettingsVideoTabProps> = ({
@@ -44,7 +51,25 @@ export const SettingsVideoTab: React.FC<SettingsVideoTabProps> = ({
   cameraVideoRef,
   onResetVideoDefaults,
   highlightCardId,
+  webcamBgMode = 'none',
+  onChangeWebcamBgMode,
 }) => {
+  const [customBgPreview, setCustomBgPreview] = useState<string | null>(() => loadSavedCustomBgImage());
+
+  const handleUploadCustomBg = (file: File | undefined) => {
+    if (!file || file.size > 1_500_000) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : null;
+      if (!dataUrl || !dataUrl.startsWith('data:image/')) return;
+      try {
+        localStorage.setItem(CUSTOM_BG_STORAGE_KEY, dataUrl);
+      } catch {}
+      setCustomBgPreview(dataUrl);
+      onChangeWebcamBgMode?.('custom-image');
+    };
+    reader.readAsDataURL(file);
+  };
   return (
     <div className="space-y-5">
       <WorkspaceSectionHeader
@@ -219,6 +244,54 @@ export const SettingsVideoTab: React.FC<SettingsVideoTabProps> = ({
           {isCameraTesting && (
             <div className="aspect-video w-full max-w-md mx-auto rounded-xl overflow-hidden border border-white/10 bg-black">
               <video ref={cameraVideoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+            </div>
+          )}
+
+          {onChangeWebcamBgMode && (
+            <div className="pt-3 border-t border-white/[0.06] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-semibold text-white">Sanal Kamera Arka Planı (Yerel İşleme)</div>
+                  <div className="text-xs text-white/45">Bulanıklaştırma, stüdyo/cyber tema veya özel görsel seçin.</div>
+                </div>
+                <label className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/15 border border-white/10 text-[11px] font-semibold text-white/80 cursor-pointer flex items-center gap-1.5 shrink-0">
+                  <ImageIcon className="w-3.5 h-3.5 text-sky-400" />
+                  <span>{customBgPreview ? 'Görseli Değiştir' : 'Görsel Yükle'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleUploadCustomBg(e.target.files?.[0])}
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'none', label: 'Yok' },
+                    { id: 'blur-soft', label: 'Hafif Blur' },
+                    { id: 'blur-strong', label: 'Güçlü Blur' },
+                    { id: 'studio-dim', label: 'Stüdyo' },
+                    { id: 'office-gradient', label: 'Ofis Gradient' },
+                    { id: 'cyber-grid', label: 'Cyber Izgara' },
+                    { id: 'custom-image', label: 'Özel Görsel' },
+                  ] as Array<{ id: VirtualBgMode; label: string }>
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={opt.id === 'custom-image' && !customBgPreview}
+                    onClick={() => onChangeWebcamBgMode(opt.id)}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition disabled:opacity-35 ${
+                      webcamBgMode === opt.id
+                        ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                        : 'bg-white/[0.04] border-white/10 text-white/70 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>

@@ -56,6 +56,7 @@ interface NativeCaptureStartResult {
   width: number;
   height: number;
   audio_active: boolean;
+  audio_mode?: 'process-loopback' | 'system-loopback' | 'none' | string;
   capture_backend?: string;
 }
 
@@ -72,6 +73,7 @@ interface StreamControlHandle {
   sourceKey: string;
   audioEnabled: boolean;
   appAudioOnly: boolean;
+  audioMode?: string;
   captureBackend: string;
   transportPipeline: 'webcodecs-raw' | 'canvas-jpeg';
   stopAll: () => void;
@@ -495,6 +497,7 @@ export async function startNativeDesktopStream(
     sourceKey: getSelectedSourceKey(source),
     audioEnabled: opts.audioEnabled,
     appAudioOnly: opts.appAudioOnly,
+    audioMode: started.audio_mode || 'none',
     captureBackend: started.capture_backend || 'gdi-dwm',
     transportPipeline:
       preferRawFrames && started.capture_backend === 'wgc-d3d11' && generatorWriter
@@ -595,4 +598,9 @@ export async function startNativeDesktopStream(
   void pumpFrames();
 
   return stream;
+}
+
+export function getNativeStreamAudioMode(stream?: MediaStream | null): string | null {
+  if (!stream) return null;
+  return nativeStreamHandles.get(stream)?.audioMode || null;
 }
