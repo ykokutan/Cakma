@@ -6,6 +6,7 @@ import {
 } from '../../utils/themeBuilder';
 import { appToast } from '../../utils/appDialogs';
 import { readLiteralFromStorage } from '../../utils/voiceSoundAndBitrate';
+import { resolveEffectiveThemeMode } from '../../utils/uiLayoutPrefs';
 import type { ChatLayoutMode } from '../ChatContext';
 import { LIGHT_THEMES, type UiThemeId } from '../socketContextTypes';
 
@@ -58,15 +59,33 @@ export function useAppearancePrefs() {
     document.documentElement.lang = lang;
   }, []);
 
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setSystemPrefersDark(mq.matches);
+    sync();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sync);
+      return () => mq.removeEventListener('change', sync);
+    }
+    mq.addListener?.(sync);
+    return () => mq.removeListener?.(sync);
+  }, []);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', uiTheme);
-    const mode = uiTheme === 'custom' ? customTheme.mode : LIGHT_THEMES.has(uiTheme) ? 'light' : 'dark';
+    const mode = resolveEffectiveThemeMode(uiTheme, customTheme.mode, LIGHT_THEMES, systemPrefersDark);
     document.documentElement.setAttribute('data-theme-mode', mode);
     applyCustomThemeVariables(document.documentElement, customTheme);
     try {
       localStorage.setItem('dc_ui_theme', uiTheme);
     } catch {}
-  }, [uiTheme, customTheme]);
+  }, [uiTheme, customTheme, systemPrefersDark]);
 
   const setCustomTheme = useCallback((patch: Partial<CustomThemeConfig>) => {
     setCustomThemeState((prev) => {

@@ -64,6 +64,7 @@ export interface RadioBotState {
 }
 
 export type UiThemeId =
+  | 'system'
   | 'vision-dark'
   | 'midnight-blue'
   | 'cyber-emerald'

@@ -128,7 +128,7 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
       <WorkspaceCard
         cardId="appearance-themes"
         highlighted={highlightCardId === 'appearance-themes'}
-        title="Arayüz Teması (8 Koyu + 4 Açık Tema)"
+        title="Arayüz Teması (Otomatik + 8 Koyu + 4 Açık Tema)"
         icon={<Palette className="w-4 h-4 text-purple-400" />}
         headerRight={<span className="text-[11px] text-white/45 font-mono">{uiTheme}</span>}
       >
@@ -136,6 +136,7 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {(
               [
+                { id: 'system', label: 'Otomatik (Sistem)', desc: 'İşletim Sistemi Gün/Gece', grad: 'from-slate-800 via-indigo-500/40 to-slate-100', dot: 'bg-cyan-400' },
                 { id: 'vision-dark', label: 'Vision Dark', desc: 'Obsidian & Amber', grad: 'from-slate-800 via-zinc-900 to-amber-900/60', dot: 'bg-slate-300' },
                 { id: 'midnight-blue', label: 'Midnight Blue', desc: 'Safir & İndigo', grad: 'from-blue-950 via-indigo-950 to-slate-900', dot: 'bg-blue-400' },
                 { id: 'cyber-emerald', label: 'Cyber Emerald', desc: 'Zümrüt & Camgöbeği', grad: 'from-emerald-950 via-teal-950 to-slate-900', dot: 'bg-emerald-400' },
