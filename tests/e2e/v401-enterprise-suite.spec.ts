@@ -16,7 +16,7 @@ test.describe('Çakma v4.0.1 Enterprise Suite (Step-Up, Kupon/İade, MOS Telemet
     expect(cspHeader).toContain("form-action 'self'");
 
     await page.goto('/');
-    await expect(page.getByText('v4.0.1').first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

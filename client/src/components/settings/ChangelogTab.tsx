@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v4.0.1 - Latest */}
+        {/* v4.0.2 - Latest */}
         <div className="p-3.5 rounded-xl bg-gradient-to-br from-sky-500/[0.14] via-emerald-500/[0.10] to-indigo-500/[0.06] border border-sky-400/35 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-sky-200">v4.0.1 — SQLite Migrasyon, Canlı POS, MOS Telemetri &amp; Kurumsal Güvenlik</span>
+            <span className="text-xs font-bold text-sky-200">v4.0.2 — Tam SQLite WAL, SFU E2EE, Üretici Ekonomisi &amp; 5-Bağlam Mimarisi</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/30 text-sky-100 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
+            <li><span className="text-emerald-300 font-medium">SQLite WAL &amp; Dayanıklılık:</span> Tüm JSON depoları SQLite WAL&apos;a birleştirildi; dağıtık hız sınırlayıcı, Webhook DLQ ve AES-256-GCM yedek doğrulama eklendi.</li>
+            <li><span className="text-sky-300 font-medium">Dedicated &amp; Medya Yükseltmeleri:</span> Dedicated sunucu SQLite WAL/LiveKit/MOS paritesi, LiveKit SFU E2EE, WASAPI ses modu ve özel sanal kamera arka planları eklendi.</li>
+            <li><span className="text-violet-300 font-medium">Topluluk Ekonomisi &amp; DevEx:</span> Sunucu VIP rol mağazası, OpenAPI 3.1 + CSP uyumlu `/api/docs`, etkileşimli bot butonları ve SIEM JSONL dışa aktarımı eklendi.</li>
+            <li><span className="text-amber-300 font-medium">5-Bağlam Mimarisi &amp; Çevrimdışı Kuyruk:</span> Tekil soket bağlamı tamamen kaldırılarak 5 ayrık bağlama bölündü; IndexedDB Outbox v2 ve 5 dilde tam i18n paritesi sağlandı.</li>
+          </ul>
+        </div>
+
+        {/* v4.0.1 */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-sky-500/[0.10] via-emerald-500/[0.06] to-indigo-500/[0.04] border border-white/10 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-sky-200">v4.0.1 — SQLite Migrasyon, Canlı POS, MOS Telemetri &amp; Kurumsal Güvenlik</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-200 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Birleşik SQLite WAL &amp; Sürümlü Migrasyonlar:</span> Tüm ödeme, reklam, yer imi, cevapsız arama, FCM ve çekiliş depoları sıfır veri kaybıyla <code className="text-sky-200">kv_store</code> tablosuna taşındı; Redis küme olayları genişletildi.</li>

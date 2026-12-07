@@ -1,16 +1,16 @@
 {
-    "pub_date":  "2026-12-07T08:39:55Z",
-    "version":  "4.0.1",
-    "notes":  "Ã‡akma v4.0.1 gÃ¼ncellemesi",
+    "pub_date":  "2026-12-07T09:46:44Z",
+    "version":  "4.0.2",
+    "notes":  "Ã‡akma v4.0.2 gÃ¼ncellemesi",
     "android":  {
-                    "pub_date":  "2026-12-07T08:40:41Z",
+                    "pub_date":  "2026-12-07T09:47:47Z",
                     "url":  "https://ses.yahyakemalokutan.com/downloads/Cakma.apk",
-                    "version":  "4.0.1",
-                    "sha256":  "fb4430633d7231291d789c6f90f3c4bd74ab87d2203eff94a203581650b1db7a"
+                    "version":  "4.0.2",
+                    "sha256":  "2ea318c8ea7df9a62697f33fd7bb119341c937c2d2008ba68e95e6bff91c30ab"
                 },
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUUh6WnBnYXJlMmZCQXFkYnRzVU5NZTBJbmtycER1NUZGSmQvSU1qeG1pakk5REFsQnUxS1FocDZFUXB3ZENYaGRlZm5TQ01kbVViVWRRaFlpQ0JDQUtIV204WC8xSXc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjMyNzk0CWZpbGU6w4dha21hXzQuMC4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjo0LjAuMQppczRrd1ZXV2YvRkZTZ1NiR25MeVhkaDdtNFl5UUpIbk5CUGF2ZS8zMElNRm9jTittTFJyQ2VoL3QrQmprMnFXdGtBTEdJSTJYVnFoOVdaWUtxN3pCdz09Cg==",
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUUh6WnBnYXJlMlY3ZDgwaUpNWWVVemQ5ck01TlNaTVEvRTA4bjFPSWJnK3ZwMFNHSHpUSEVQWlR4eCtSMkM4SFdoeUdsbEdscjBMdUpJakEwZTBZRHdiZWRuWnRWdXcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjM2ODAzCWZpbGU6w4dha21hXzQuMC4yX3g2NC1zZXR1cC5leGUJdmVyc2lvbjo0LjAuMgpjMUhlNUFmZjFqNTRGdFJuYkhzS1M5TGE5R3Vnc1k1TERTVWc1K3A1ZEtZZ3p6aW9BN0dGZ0l2b0JNdmxmakFxbVVPL2JXbVNzRDFnS281MzNTMHdBZz09Cg==",
                                              "url":  "https://ses.yahyakemalokutan.com/downloads/Cakma-Setup.exe"
                                          }
                   }
