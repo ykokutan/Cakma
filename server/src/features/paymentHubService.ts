@@ -8,8 +8,20 @@ import type { AdminPermission } from '../utils/adminPermissions.js';
 import type { SqliteKvBackend } from '../sqliteStore.js';
 
 export type PaymentProviderId = 'iyzico' | 'paytr' | 'shopier' | 'stripe';
-export type PaymentOrderStatus = 'pending' | 'paid' | 'failed';
+export type PaymentOrderStatus = 'pending' | 'paid' | 'failed' | 'refunded';
 export type PaymentOrderPurpose = 'wallet_topup' | 'license_purchase';
+
+export interface CouponCode {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  maxUses: number;
+  uses: number;
+  minAmountTry: number;
+  expiresAt?: string;
+  active: boolean;
+  createdAt: string;
+}
 
 export interface PaymentProviderConfig {
   id: PaymentProviderId;
@@ -33,6 +45,9 @@ export interface PaymentOrder {
   purpose: PaymentOrderPurpose;
   username: string;
   amount: number;
+  walletCreditAmount?: number;
+  couponCode?: string;
+  discountAmount?: number;
   currency: 'TRY';
   status: PaymentOrderStatus;
   sandbox: boolean;
@@ -40,11 +55,15 @@ export interface PaymentOrder {
   externalRef?: string;
   createdAt: string;
   paidAt?: string;
+  refundedAt?: string;
+  refundReason?: string;
+  refundedBy?: string;
 }
 
 export interface PersistedPaymentHubState {
   providers: Record<PaymentProviderId, PaymentProviderConfig>;
   orders: PaymentOrder[];
+  coupons?: CouponCode[];
 }
 
 export const VALID_PAYMENT_PROVIDERS: PaymentProviderId[] = ['iyzico', 'paytr', 'shopier', 'stripe'];
@@ -253,6 +272,201 @@ export function buildPaymentCheckoutDescriptor(params: {
   };
 }
 
+export function validateCouponCode(
+  coupons: CouponCode[],
+  rawCode: string,
+  baseAmount: number,
+  nowMs: number = Date.now()
+): {
+  valid: boolean;
+  coupon?: CouponCode;
+  discountAmount: number;
+  finalAmount: number;
+  error?: string;
+} {
+  const code = String(rawCode || '').trim().toUpperCase();
+  if (!code) {
+    return { valid: false, discountAmount: 0, finalAmount: baseAmount, error: 'Kupon kodu boş olamaz.' };
+  }
+  const coupon = coupons.find((c) => c.code.toUpperCase() === code);
+  if (!coupon || !coupon.active) {
+    return { valid: false, discountAmount: 0, finalAmount: baseAmount, error: 'Geçersiz veya pasif kupon kodu.' };
+  }
+  if (coupon.expiresAt) {
+    const exp = Date.parse(coupon.expiresAt);
+    if (Number.isFinite(exp) && exp <= nowMs) {
+      return { valid: false, discountAmount: 0, finalAmount: baseAmount, error: 'Kupon kodunun süresi dolmuş.' };
+    }
+  }
+  if (coupon.maxUses > 0 && coupon.uses >= coupon.maxUses) {
+    return { valid: false, discountAmount: 0, finalAmount: baseAmount, error: 'Kupon kullanım limiti dolmuş.' };
+  }
+  if (baseAmount < (coupon.minAmountTry || 0)) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      finalAmount: baseAmount,
+      error: `Bu kupon en az ₺${coupon.minAmountTry} yüklemelerde geçerlidir.`,
+    };
+  }
+  const rawDiscount =
+    coupon.type === 'percent'
+      ? Math.round(baseAmount * Math.min(90, Math.max(1, coupon.value))) / 100
+      : Math.max(0, coupon.value);
+  const discountAmount = Math.min(Math.max(0, baseAmount - 1), Math.round(rawDiscount * 100) / 100);
+  const finalAmount = Math.max(1, Math.round((baseAmount - discountAmount) * 100) / 100);
+  return { valid: true, coupon, discountAmount, finalAmount };
+}
+
+export async function initializeLiveProviderCheckout(params: {
+  provider: PaymentProviderConfig;
+  order: PaymentOrder;
+  email: string;
+  userIp?: string;
+  publicBaseUrl?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: boolean; mode: 'sandbox' | 'live'; checkoutUrl: string; externalRef?: string; error?: string }> {
+  const { provider, order, email, userIp = '127.0.0.1', publicBaseUrl = 'https://ses.yahyakemalokutan.com' } = params;
+  if (provider.sandbox || !provider.apiKey || !provider.secretKey) {
+    const fallback = buildPaymentCheckoutDescriptor({ provider, order, email, userIp });
+    return { ok: true, mode: fallback.mode, checkoutUrl: fallback.checkoutUrl };
+  }
+
+  const doFetch = params.fetchImpl || fetch;
+  try {
+    if (provider.id === 'stripe') {
+      const form = new URLSearchParams();
+      form.set('mode', 'payment');
+      form.set('success_url', `${publicBaseUrl}/?payment=success&order=${encodeURIComponent(order.id)}`);
+      form.set('cancel_url', `${publicBaseUrl}/?payment=cancelled&order=${encodeURIComponent(order.id)}`);
+      form.set('client_reference_id', order.id);
+      form.set('customer_email', email);
+      form.set('line_items[0][quantity]', '1');
+      form.set('line_items[0][price_data][currency]', 'try');
+      form.set('line_items[0][price_data][unit_amount]', String(Math.round(order.amount * 100)));
+      form.set('line_items[0][price_data][product_data][name]', `Çakma Cüzdan Yükleme (${order.id})`);
+      const res = await doFetch(provider.checkoutBaseUrl || 'https://api.stripe.com/v1/checkout/sessions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${provider.secretKey}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form.toString(),
+      });
+      const json = (await res.json()) as { id?: string; url?: string; error?: { message?: string } };
+      if (!res.ok || !json.url) {
+        return {
+          ok: false,
+          mode: 'live',
+          checkoutUrl: '',
+          error: json.error?.message || `Stripe Checkout hatası (HTTP ${res.status})`,
+        };
+      }
+      return { ok: true, mode: 'live', checkoutUrl: json.url, externalRef: json.id };
+    }
+
+    if (provider.id === 'paytr') {
+      const paymentAmountKurus = Math.round(order.amount * 100);
+      const userBasket = Buffer.from(JSON.stringify([[`Çakma Bakiye (${order.id})`, order.amount.toFixed(2), 1]])).toString(
+        'base64'
+      );
+      const hashStr = `${provider.merchantId}${userIp}${order.id}${email}${paymentAmountKurus}${userBasket}00TL0${provider.merchantSalt}`;
+      const paytrToken = crypto.createHmac('sha256', provider.secretKey).update(hashStr).digest('base64');
+      const form = new URLSearchParams({
+        merchant_id: provider.merchantId,
+        user_ip: userIp,
+        merchant_oid: order.id,
+        email,
+        payment_amount: String(paymentAmountKurus),
+        paytr_token: paytrToken,
+        user_basket: userBasket,
+        no_installment: '0',
+        max_installment: '0',
+        currency: 'TL',
+        test_mode: '0',
+        merchant_ok_url: `${publicBaseUrl}/?payment=success&order=${encodeURIComponent(order.id)}`,
+        merchant_fail_url: `${publicBaseUrl}/?payment=cancelled&order=${encodeURIComponent(order.id)}`,
+      });
+      const res = await doFetch(provider.checkoutBaseUrl || 'https://www.paytr.com/odeme/api/get-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form.toString(),
+      });
+      const json = (await res.json()) as { status?: string; token?: string; reason?: string };
+      if (!res.ok || json.status !== 'success' || !json.token) {
+        return {
+          ok: false,
+          mode: 'live',
+          checkoutUrl: '',
+          error: json.reason || `PayTR token hatası (HTTP ${res.status})`,
+        };
+      }
+      return {
+        ok: true,
+        mode: 'live',
+        checkoutUrl: `https://www.paytr.com/odeme/guvenli/${encodeURIComponent(json.token)}`,
+        externalRef: json.token,
+      };
+    }
+
+    if (provider.id === 'iyzico') {
+      const uriPath = '/payment/iyzipos/checkoutform/initialize/auth/ecom';
+      const payloadObj = {
+        locale: 'tr',
+        conversationId: order.id,
+        price: order.amount.toFixed(2),
+        paidPrice: order.amount.toFixed(2),
+        currency: 'TRY',
+        basketId: order.id,
+        callbackUrl: `${publicBaseUrl}/api/payments/webhook/iyzico`,
+      };
+      const payloadStr = JSON.stringify(payloadObj);
+      const randomKey = crypto.randomBytes(8).toString('hex');
+      const signature = crypto
+        .createHmac('sha256', provider.secretKey)
+        .update(`${randomKey}${uriPath}${payloadStr}`)
+        .digest('hex');
+      const authParams = Buffer.from(
+        `apiKey:${provider.apiKey}&randomKey:${randomKey}&signature:${signature}`
+      ).toString('base64');
+      const endpoint = `${(provider.checkoutBaseUrl || 'https://api.iyzipay.com').replace(/\/+$/, '')}${uriPath}`;
+      const res = await doFetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `IYZWSv2 ${authParams}`,
+          'Content-Type': 'application/json',
+        },
+        body: payloadStr,
+      });
+      const json = (await res.json()) as {
+        status?: string;
+        paymentPageUrl?: string;
+        token?: string;
+        errorMessage?: string;
+      };
+      if (!res.ok || json.status === 'failure' || !json.paymentPageUrl) {
+        return {
+          ok: false,
+          mode: 'live',
+          checkoutUrl: '',
+          error: json.errorMessage || `iyzico Checkout hatası (HTTP ${res.status})`,
+        };
+      }
+      return { ok: true, mode: 'live', checkoutUrl: json.paymentPageUrl, externalRef: json.token };
+    }
+
+    const fallback = buildPaymentCheckoutDescriptor({ provider, order, email, userIp });
+    return { ok: true, mode: 'live', checkoutUrl: fallback.checkoutUrl };
+  } catch (err) {
+    return {
+      ok: false,
+      mode: 'live',
+      checkoutUrl: '',
+      error: err instanceof Error ? err.message : 'Canlı ödeme sağlayıcısına bağlanılamadı.',
+    };
+  }
+}
+
 function escapeHtml(text: string): string {
   return String(text || '')
     .replace(/&/g, '&amp;')
@@ -325,6 +539,7 @@ export class PaymentHubStore {
     return {
       providers: defaults,
       orders: Array.isArray(parsed.orders) ? parsed.orders.slice(0, 500) : [],
+      coupons: Array.isArray(parsed.coupons) ? parsed.coupons.slice(0, 100) : [],
     };
   }
 
@@ -344,7 +559,7 @@ export class PaymentHubStore {
     } catch {
       // ignore corrupted file
     }
-    return { providers: defaults, orders: [] };
+    return { providers: defaults, orders: [], coupons: [] };
   }
 
   private persist(): void {
@@ -429,6 +644,9 @@ export class PaymentHubStore {
     purpose: PaymentOrderPurpose;
     username: string;
     amount: number;
+    walletCreditAmount?: number;
+    couponCode?: string;
+    discountAmount?: number;
     sandbox: boolean;
   }): PaymentOrder {
     const order: PaymentOrder = {
@@ -437,6 +655,11 @@ export class PaymentHubStore {
       purpose: params.purpose,
       username: params.username,
       amount: Math.round(params.amount * 100) / 100,
+      ...(params.walletCreditAmount !== undefined
+        ? { walletCreditAmount: Math.round(params.walletCreditAmount * 100) / 100 }
+        : {}),
+      ...(params.couponCode ? { couponCode: params.couponCode } : {}),
+      ...(params.discountAmount ? { discountAmount: params.discountAmount } : {}),
       currency: 'TRY',
       status: 'pending',
       sandbox: params.sandbox,
@@ -449,6 +672,51 @@ export class PaymentHubStore {
     }
     this.persist();
     return order;
+  }
+
+  listCoupons(): CouponCode[] {
+    return [...(this.state.coupons || [])];
+  }
+
+  upsertCoupon(input: {
+    code: string;
+    type: 'percent' | 'fixed';
+    value: number;
+    maxUses?: number;
+    minAmountTry?: number;
+    expiresAt?: string;
+    active?: boolean;
+  }): CouponCode {
+    const cleanCode = input.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
+    const list = this.state.coupons || (this.state.coupons = []);
+    const existing = list.find((c) => c.code === cleanCode);
+    const entry: CouponCode = {
+      code: cleanCode,
+      type: input.type === 'fixed' ? 'fixed' : 'percent',
+      value: Math.max(1, Math.min(input.type === 'fixed' ? 10000 : 90, Number(input.value) || 10)),
+      maxUses: Math.max(0, Math.floor(Number(input.maxUses) || 0)),
+      uses: existing?.uses || 0,
+      minAmountTry: Math.max(0, Number(input.minAmountTry) || 0),
+      expiresAt: input.expiresAt,
+      active: input.active !== undefined ? input.active : true,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+    };
+    const idx = list.findIndex((c) => c.code === cleanCode);
+    if (idx >= 0) list[idx] = entry;
+    else list.unshift(entry);
+    this.state.coupons = list.slice(0, 100);
+    this.persist();
+    return entry;
+  }
+
+  deleteCoupon(code: string): boolean {
+    const target = code.trim().toUpperCase();
+    const list = this.state.coupons || [];
+    const next = list.filter((c) => c.code.toUpperCase() !== target);
+    if (next.length === list.length) return false;
+    this.state.coupons = next;
+    this.persist();
+    return true;
   }
 
   getOrder(orderId: string): PaymentOrder | undefined {
@@ -470,11 +738,30 @@ export class PaymentHubStore {
   markOrderPaid(orderId: string, externalRef?: string): { changed: boolean; order?: PaymentOrder } {
     const order = this.getOrder(orderId);
     if (!order) return { changed: false };
-    if (order.status === 'paid') return { changed: false, order };
+    if (order.status === 'paid' || order.status === 'refunded') return { changed: false, order };
     order.status = 'paid';
     order.paidAt = new Date().toISOString();
     order.sandboxConfirmToken = undefined;
     if (externalRef) order.externalRef = externalRef.slice(0, 128);
+    if (order.couponCode) {
+      const coupon = (this.state.coupons || []).find(
+        (c) => c.code.toUpperCase() === order.couponCode!.toUpperCase()
+      );
+      if (coupon) {
+        coupon.uses += 1;
+      }
+    }
+    this.persist();
+    return { changed: true, order };
+  }
+
+  refundOrder(orderId: string, actorUsername: string, reason = 'Yönetici iadesi'): { changed: boolean; order?: PaymentOrder } {
+    const order = this.getOrder(orderId);
+    if (!order || order.status !== 'paid') return { changed: false, order };
+    order.status = 'refunded';
+    order.refundedAt = new Date().toISOString();
+    order.refundReason = reason.trim().slice(0, 140) || 'Yönetici iadesi';
+    order.refundedBy = actorUsername;
     this.persist();
     return { changed: true, order };
   }
@@ -496,16 +783,19 @@ export function registerPaymentHubRoutes(
       summary: string;
     }) => void;
     addAuditLog: (action: string, details: string, type?: 'info' | 'warn' | 'voice' | 'auth') => void;
+    fetchImpl?: typeof fetch;
+    verifyStepUpIfRequired?: RequestHandler;
   }
 ): void {
   const creditOrderAccount = (order: PaymentOrder, eventSource: string): number | null => {
     const acc = deps.registeredAccounts.get(order.username.toLowerCase());
     if (!acc) return null;
-    acc.walletBalance = Math.round(((acc.walletBalance || 0) + order.amount) * 100) / 100;
+    const creditAmt = order.walletCreditAmount ?? order.amount;
+    acc.walletBalance = Math.round(((acc.walletBalance || 0) + creditAmt) * 100) / 100;
     deps.saveAccounts(deps.registeredAccounts);
     deps.emitToUserSockets(acc.username, 'wallet_balance_updated', {
       walletBalance: acc.walletBalance,
-      delta: order.amount,
+      delta: creditAmt,
       orderId: order.id,
       provider: order.provider,
     });
@@ -513,11 +803,11 @@ export function registerPaymentHubRoutes(
       eventId: `${eventSource}_${order.id}`,
       eventType: order.purpose,
       username: acc.username,
-      summary: `${order.provider.toUpperCase()} +₺${order.amount} (${order.id})`,
+      summary: `${order.provider.toUpperCase()} +₺${creditAmt} (${order.id})`,
     });
     deps.addAuditLog(
       'ODEME_CUZDAN_YUKLEME',
-      `${acc.username} hesabına ${order.provider.toUpperCase()} ile +₺${order.amount} yüklendi (${order.id})`,
+      `${acc.username} hesabına ${order.provider.toUpperCase()} ile +₺${creditAmt} yüklendi (${order.id})`,
       'info'
     );
     return acc.walletBalance;
@@ -538,7 +828,25 @@ export function registerPaymentHubRoutes(
     res.json({ ok: true, providers: enabledProviders });
   });
 
-  app.post('/api/payments/checkout', deps.requireAuth, (req, res) => {
+  app.post('/api/payments/coupons/validate', deps.requireAuth, (req, res) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const amount = Number(body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ ok: false, error: 'Geçerli bir tutar girin.' });
+    }
+    const result = validateCouponCode(deps.store.listCoupons(), String(body.code || ''), amount);
+    if (!result.valid) {
+      return res.status(400).json({ ok: false, error: result.error });
+    }
+    return res.json({
+      ok: true,
+      coupon: result.coupon,
+      discountAmount: result.discountAmount,
+      finalAmount: result.finalAmount,
+    });
+  });
+
+  app.post('/api/payments/checkout', deps.requireAuth, async (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const authUser = authReq.authUser!;
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
@@ -550,11 +858,11 @@ export function registerPaymentHubRoutes(
     if (!providerCfg?.enabled) {
       return res.status(400).json({ ok: false, error: `${providerCfg?.label || providerId} şu anda aktif değil.` });
     }
-    const amount = Number(body.amount);
+    const baseAmount = Number(body.amount);
     if (
-      !Number.isFinite(amount) ||
-      amount < providerCfg.minAmountTry ||
-      amount > providerCfg.maxAmountTry
+      !Number.isFinite(baseAmount) ||
+      baseAmount < providerCfg.minAmountTry ||
+      baseAmount > providerCfg.maxAmountTry
     ) {
       return res.status(400).json({
         ok: false,
@@ -562,20 +870,46 @@ export function registerPaymentHubRoutes(
       });
     }
 
+    let finalAmount = baseAmount;
+    let couponCode: string | undefined;
+    let discountAmount = 0;
+    const requestedCoupon = String(body.couponCode || '').trim();
+    if (requestedCoupon) {
+      const check = validateCouponCode(deps.store.listCoupons(), requestedCoupon, baseAmount);
+      if (!check.valid) {
+        return res.status(400).json({ ok: false, error: check.error });
+      }
+      finalAmount = check.finalAmount;
+      discountAmount = check.discountAmount;
+      couponCode = check.coupon?.code;
+    }
+
+    const isSandbox = providerCfg.sandbox || !providerCfg.apiKey || !providerCfg.secretKey;
     const order = deps.store.createOrder({
       provider: providerId,
       purpose: body.purpose === 'license_purchase' ? 'license_purchase' : 'wallet_topup',
       username: authUser.username,
-      amount,
-      sandbox: providerCfg.sandbox || !providerCfg.apiKey || !providerCfg.secretKey,
+      amount: finalAmount,
+      walletCreditAmount: baseAmount,
+      couponCode,
+      discountAmount,
+      sandbox: isSandbox,
     });
 
-    const descriptor = buildPaymentCheckoutDescriptor({
+    const descriptor = await initializeLiveProviderCheckout({
       provider: providerCfg,
       order,
       email: authUser.account.email || `${authUser.username}@cakma.local`,
       userIp: req.ip || '127.0.0.1',
+      fetchImpl: deps.fetchImpl,
     });
+
+    if (!descriptor.ok) {
+      return res.status(502).json({
+        ok: false,
+        error: descriptor.error || 'Canlı ödeme sağlayıcısı oturum açamadı.',
+      });
+    }
 
     return res.status(201).json({
       ok: true,
@@ -585,6 +919,9 @@ export function registerPaymentHubRoutes(
         id: order.id,
         provider: order.provider,
         amount: order.amount,
+        walletCreditAmount: order.walletCreditAmount,
+        couponCode: order.couponCode,
+        discountAmount: order.discountAmount,
         currency: order.currency,
         status: order.status,
         sandbox: order.sandbox,
@@ -739,4 +1076,72 @@ export function registerPaymentHubRoutes(
     );
     res.json({ ok: true, providers: updated });
   });
+
+  app.get('/api/admin/payments/coupons', deps.requireAdminPermission('manage_store'), (_req, res) => {
+    res.json({ ok: true, coupons: deps.store.listCoupons() });
+  });
+
+  app.post('/api/admin/payments/coupons', deps.requireAdminPermission('manage_store'), (req, res) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const rawCode = String(body.code || '').trim();
+    if (rawCode.length < 3) {
+      return res.status(400).json({ ok: false, error: 'Kupon kodu en az 3 karakter olmalıdır.' });
+    }
+    const coupon = deps.store.upsertCoupon({
+      code: rawCode,
+      type: body.type === 'fixed' ? 'fixed' : 'percent',
+      value: Number(body.value) || 10,
+      maxUses: Number(body.maxUses) || 0,
+      minAmountTry: Number(body.minAmountTry) || 0,
+      expiresAt: typeof body.expiresAt === 'string' && body.expiresAt.trim() ? body.expiresAt.trim() : undefined,
+      active: typeof body.active === 'boolean' ? body.active : true,
+    });
+    deps.addAuditLog('KUPON_OLUSTUR', `${coupon.code} (${coupon.type}:${coupon.value})`, 'info');
+    return res.status(201).json({ ok: true, coupon, coupons: deps.store.listCoupons() });
+  });
+
+  app.delete('/api/admin/payments/coupons/:code', deps.requireAdminPermission('manage_store'), (req, res) => {
+    const ok = deps.store.deleteCoupon(String(req.params.code || ''));
+    if (!ok) return res.status(404).json({ ok: false, error: 'Kupon bulunamadı.' });
+    return res.json({ ok: true, coupons: deps.store.listCoupons() });
+  });
+
+  const stepUpMw: RequestHandler = deps.verifyStepUpIfRequired || ((_req, _res, next) => next());
+  app.post(
+    '/api/admin/payments/orders/:orderId/refund',
+    deps.requireAdminPermission('manage_store'),
+    stepUpMw,
+    (req, res) => {
+      const authUser = (req as AuthenticatedRequest).authUser!;
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as { reason?: string };
+      const orderId = String(req.params.orderId || '').trim();
+      const refunded = deps.store.refundOrder(orderId, authUser.username, body.reason);
+      if (!refunded.changed || !refunded.order) {
+        return res.status(400).json({ ok: false, error: 'Sipariş bulunamadı veya yalnızca ödenmiş siparişler iade edilebilir.' });
+      }
+      const order = refunded.order;
+      const creditDeduct = order.walletCreditAmount ?? order.amount;
+      const acc = deps.registeredAccounts.get(order.username.toLowerCase());
+      if (acc) {
+        acc.walletBalance = Math.max(0, Math.round(((acc.walletBalance || 0) - creditDeduct) * 100) / 100);
+        deps.saveAccounts(deps.registeredAccounts);
+        deps.emitToUserSockets(acc.username, 'wallet_balance_updated', {
+          walletBalance: acc.walletBalance,
+          delta: -creditDeduct,
+          orderId: order.id,
+          provider: `${order.provider}_refund`,
+        });
+      }
+      deps.addAuditLog(
+        'ODEME_IADE',
+        `${authUser.username}, ${order.id} (${order.username} · -₺${creditDeduct}) siparişini iade etti.`,
+        'warn'
+      );
+      return res.json({
+        ok: true,
+        order: { ...order, sandboxConfirmToken: undefined },
+        walletBalance: acc?.walletBalance ?? 0,
+      });
+    }
+  );
 }

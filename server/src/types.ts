@@ -233,6 +233,9 @@ export interface IssuedLicense {
   price?: number;
   source: 'admin' | 'store';
   activeServerHost?: string;
+  autoRenew?: boolean;
+  expiryReminderSentAt?: string;
+  renewedCount?: number;
 }
 
 export interface AuditLog {

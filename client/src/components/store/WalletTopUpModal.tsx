@@ -59,6 +59,13 @@ export const WalletTopUpModal: React.FC<WalletTopUpModalProps> = ({
   const [orders, setOrders] = useState<UserPaymentOrder[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<PaymentProviderId | ''>('');
   const [amountInput, setAmountInput] = useState<number>(100);
+  const [couponCodeInput, setCouponCodeInput] = useState<string>('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountAmount: number;
+    finalAmount: number;
+  } | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -105,6 +112,42 @@ export const WalletTopUpModal: React.FC<WalletTopUpModalProps> = ({
 
   if (!isOpen) return null;
 
+  const handleApplyCoupon = async () => {
+    const clean = couponCodeInput.trim().toUpperCase();
+    if (!clean) {
+      setAppliedCoupon(null);
+      setCouponError(null);
+      return;
+    }
+    setCouponError(null);
+    try {
+      const res = await authFetch(`${apiBase}/api/payments/coupons/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: clean, amount: amountInput }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        coupon?: { code: string };
+        discountAmount?: number;
+        finalAmount?: number;
+      };
+      if (!res.ok || !json.ok || !json.coupon) {
+        setAppliedCoupon(null);
+        setCouponError(json.error || 'Kupon doğrulanamadı.');
+        return;
+      }
+      setAppliedCoupon({
+        code: json.coupon.code,
+        discountAmount: Number(json.discountAmount || 0),
+        finalAmount: Number(json.finalAmount ?? amountInput),
+      });
+    } catch {
+      setCouponError('Kupon kontrol edilirken ağ hatası oluştu.');
+    }
+  };
+
   const handleStartCheckout = async () => {
     if (!selectedProvider) return;
     setBusy(true);
@@ -118,6 +161,7 @@ export const WalletTopUpModal: React.FC<WalletTopUpModalProps> = ({
           provider: selectedProvider,
           amount: amountInput,
           purpose: 'wallet_topup',
+          ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
         }),
       });
       const json = (await res.json()) as {
@@ -289,10 +333,38 @@ export const WalletTopUpModal: React.FC<WalletTopUpModalProps> = ({
                     min={10}
                     max={50000}
                     value={amountInput}
-                    onChange={(e) => setAmountInput(Math.max(1, Number(e.target.value) || 0))}
+                    onChange={(e) => {
+                      setAmountInput(Math.max(1, Number(e.target.value) || 0));
+                      setAppliedCoupon(null);
+                    }}
                     className="px-2.5 py-2 rounded-xl bg-black/45 border border-white/15 text-center font-mono font-bold text-white outline-none focus:border-emerald-400"
                     aria-label="Özel tutar"
                   />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={couponCodeInput}
+                    onChange={(e) => setCouponCodeInput(e.target.value.toUpperCase())}
+                    placeholder="İndirim / Kupon Kodu"
+                    aria-label="Kupon Kodu"
+                    className="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl bg-black/45 border border-white/15 text-xs font-mono uppercase text-white outline-none focus:border-emerald-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleApplyCoupon()}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-white transition"
+                  >
+                    Kupon Uygula
+                  </button>
+                  {appliedCoupon && (
+                    <span className="text-[11px] font-semibold text-emerald-300">
+                      -{`₺${appliedCoupon.discountAmount}`} → Net ₺{appliedCoupon.finalAmount}
+                    </span>
+                  )}
+                  {couponError && (
+                    <span className="text-[11px] text-rose-300">{couponError}</span>
+                  )}
                 </div>
               </div>
 
@@ -377,7 +449,11 @@ export const WalletTopUpModal: React.FC<WalletTopUpModalProps> = ({
                 className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 disabled:opacity-50 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>{busy ? 'Hazırlanıyor...' : `₺${amountInput} Ödeme Başlat`}</span>
+                <span>
+                  {busy
+                    ? 'Hazırlanıyor...'
+                    : `₺${appliedCoupon ? appliedCoupon.finalAmount : amountInput} Ödeme Başlat`}
+                </span>
               </button>
             </>
           )}

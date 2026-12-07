@@ -27,7 +27,7 @@ import {
   computeLicenseStorePrice,
 } from '../utils/licenseStoreHelpers';
 import { printLicenseReceipt } from '../utils/licenseReceipt';
-import { isTauriRuntime } from '../utils/authFetch';
+import { authFetch, isTauriRuntime } from '../utils/authFetch';
 
 const WalletTopUpModal = lazy(() =>
   import('./store/WalletTopUpModal').then((m) => ({ default: m.WalletTopUpModal }))
@@ -55,6 +55,7 @@ const TAB_LABELS: Record<StoreTabId, string> = {
 export const LicenseStoreModal: React.FC<LicenseStoreModalProps> = ({ onClose }) => {
   const {
     currentUser,
+    currentServerHost,
     myLicenses,
     fetchMyLicenses,
     storePurchaseLicense,
@@ -856,6 +857,33 @@ export const LicenseStoreModal: React.FC<LicenseStoreModalProps> = ({ onClose })
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {lic.expiresAt !== 'lifetime' && !isRevoked && (
+                            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.06] border border-white/10 text-[11px] font-semibold text-white/80 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                defaultChecked={Boolean(lic.autoRenew)}
+                                onChange={async (e) => {
+                                  const nextVal = e.target.checked;
+                                  try {
+                                    await authFetch(
+                                      currentServerHost,
+                                      `/api/licenses/${encodeURIComponent(lic.licenseKey)}/auto-renew`,
+                                      {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ enabled: nextVal }),
+                                      }
+                                    );
+                                  } catch {
+                                    // ignore transient error
+                                  }
+                                }}
+                                className="accent-emerald-500 w-3.5 h-3.5"
+                              />
+                              <span>Otomatik Yenileme (Cüzdan)</span>
+                            </label>
+                          )}
+
                           <button
                             type="button"
                             disabled={isRevoked}

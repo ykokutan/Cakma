@@ -202,6 +202,10 @@ import {
   registerPaymentHubRoutes,
 } from './features/paymentHubService.js';
 import {
+  registerSubscriptionLifecycleRoutes,
+  startSubscriptionLifecyclePoller,
+} from './features/subscriptionLifecycleService.js';
+import {
   buildIceServersResponse,
   registerRtcTurnRoutes,
 } from './features/rtcTurnService.js';
@@ -2030,6 +2034,12 @@ registerPaymentHubRoutes(app, {
   saveAccounts,
   emitToUserSockets,
   recordPaymentWebhookEvent: (ev) => sqliteStore.recordPaymentWebhookEvent(ev),
+  addAuditLog,
+});
+registerSubscriptionLifecycleRoutes(app, {
+  issuedLicenses,
+  saveLicenses,
+  requireAuth: apiAuthMiddlewares.requireAuth,
   addAuditLog,
 });
 registerRtcTurnRoutes(app, {
@@ -4769,6 +4779,18 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
     }
     maintenanceService.startSchedulers();
     scheduledMessagesService.start();
+    if (process.env.NODE_ENV !== 'test') {
+      startSubscriptionLifecyclePoller({
+        licenses: issuedLicenses,
+        accounts: registeredAccounts,
+        storeSettings,
+        saveLicenses,
+        saveAccounts,
+        emitToUserSockets,
+        sendWebPushToUsername,
+        addAuditLog,
+      });
+    }
   });
 });
 

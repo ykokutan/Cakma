@@ -30,9 +30,21 @@ interface AdminOrderRow {
   createdAt: string;
 }
 
+interface CouponRow {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  uses: number;
+  maxUses: number;
+  active: boolean;
+}
+
 export const AdminPaymentHubCard: React.FC = () => {
   const [providers, setProviders] = useState<AdminProviderCfg[]>([]);
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
+  const [coupons, setCoupons] = useState<CouponRow[]>([]);
+  const [newCouponCode, setNewCouponCode] = useState('');
+  const [newCouponValue, setNewCouponValue] = useState(20);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -43,15 +55,24 @@ export const AdminPaymentHubCard: React.FC = () => {
   const loadConfig = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await authFetch(`${apiBase}/api/admin/payments/config`);
-      const json = (await res.json()) as {
+      const [cfgRes, coupRes] = await Promise.all([
+        authFetch(`${apiBase}/api/admin/payments/config`),
+        authFetch(`${apiBase}/api/admin/payments/coupons`),
+      ]);
+      const json = (await cfgRes.json()) as {
         ok?: boolean;
         providers?: AdminProviderCfg[];
         orders?: AdminOrderRow[];
       };
-      if (res.ok && json.ok) {
+      if (cfgRes.ok && json.ok) {
         setProviders(json.providers || []);
         setOrders(json.orders || []);
+      }
+      if (coupRes.ok) {
+        const coupJson = (await coupRes.json()) as { ok?: boolean; coupons?: CouponRow[] };
+        if (coupJson.ok && Array.isArray(coupJson.coupons)) {
+          setCoupons(coupJson.coupons);
+        }
       }
     } catch {
       setErrorMsg('Ödeme sağlayıcı ayarları yüklenemedi.');
@@ -94,6 +115,47 @@ export const AdminPaymentHubCard: React.FC = () => {
       setErrorMsg('Ağ hatası oluştu.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCreateCoupon = async () => {
+    const clean = newCouponCode.trim().toUpperCase();
+    if (clean.length < 3) return;
+    setErrorMsg(null);
+    try {
+      const res = await authFetch(`${apiBase}/api/admin/payments/coupons`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: clean, type: 'percent', value: newCouponValue }),
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string; coupons?: CouponRow[] };
+      if (!res.ok || !json.ok) {
+        setErrorMsg(json.error || 'Kupon eklenemedi.');
+        return;
+      }
+      setNewCouponCode('');
+      if (json.coupons) setCoupons(json.coupons);
+    } catch {
+      setErrorMsg('Kupon oluşturulamadı.');
+    }
+  };
+
+  const handleRefundOrder = async (orderId: string) => {
+    setErrorMsg(null);
+    try {
+      const res = await authFetch(`${apiBase}/api/admin/payments/orders/${encodeURIComponent(orderId)}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'Admin paneli iade işlemi' }),
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        setErrorMsg(json.error || 'İade başarısız oldu.');
+        return;
+      }
+      await loadConfig();
+    } catch {
+      setErrorMsg('İade isteği başarısız.');
     }
   };
 
@@ -208,6 +270,77 @@ export const AdminPaymentHubCard: React.FC = () => {
           </div>
         ))}
       </div>
+
+      <div className="p-3 rounded-2xl bg-black/25 border border-white/10 space-y-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-bold text-white/85">Kupon / İndirim Kodları ({coupons.length})</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <input
+              type="text"
+              value={newCouponCode}
+              onChange={(e) => setNewCouponCode(e.target.value.toUpperCase())}
+              placeholder="Örn: CAKMA20"
+              aria-label="Yeni Kupon Kodu"
+              className="px-2.5 py-1 rounded-lg bg-black/45 border border-white/10 text-white font-mono text-[11px] uppercase outline-none"
+            />
+            <input
+              type="number"
+              min={1}
+              max={90}
+              value={newCouponValue}
+              onChange={(e) => setNewCouponValue(Math.max(1, Math.min(90, Number(e.target.value) || 10)))}
+              aria-label="Kupon İndirim Yüzdesi"
+              className="w-16 px-2 py-1 rounded-lg bg-black/45 border border-white/10 text-white font-mono text-[11px] text-center outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => void handleCreateCoupon()}
+              className="px-2.5 py-1 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/35 text-indigo-200 font-bold text-[11px]"
+            >
+              Kupon Ekle
+            </button>
+          </div>
+        </div>
+        {coupons.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {coupons.map((c) => (
+              <span
+                key={c.code}
+                className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 font-mono text-[10px] text-emerald-200"
+              >
+                {c.code} (-%{c.value} · {c.uses} kullanım)
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {orders.length > 0 && (
+        <div className="p-3 rounded-2xl bg-black/25 border border-white/10 space-y-1.5 text-xs">
+          <div className="font-bold text-white/80">Son Ödeme Siparişleri &amp; İadeler</div>
+          <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+            {orders.slice(0, 8).map((ord) => (
+              <div
+                key={ord.id}
+                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-white/[0.06]"
+              >
+                <span className="truncate text-[11px] text-white/85">
+                  @{ord.username} · {ord.provider.toUpperCase()} · ₺{ord.amount} ({ord.status})
+                </span>
+                {ord.status === 'paid' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRefundOrder(ord.id)}
+                    className="px-2 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/35 text-rose-200 font-bold text-[10px] shrink-0"
+                  >
+                    İade Et
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <span className="text-[11px] text-white/50 flex items-center gap-1.5">
