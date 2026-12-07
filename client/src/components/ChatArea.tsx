@@ -19,7 +19,12 @@ import {
   parseReminderDurationMs,
 } from '../utils/builtInSlashCommands';
 import { LinkPreviewCard } from './chat/LinkPreviewCard';
-import { MediaAlbumGrid } from './chat/MediaAlbumGrid';
+import { BentoMediaGrid } from './chat/BentoMediaGrid';
+import { FloatingMarkdownToolbar } from './chat/FloatingMarkdownToolbar';
+import { StickyDatePill } from './chat/StickyDatePill';
+import { applyMarkdownFormat, reorderArray, type MarkdownFormatAction } from '../utils/chatUiHelpers';
+import { loadQuickReactions, recordQuickReaction } from '../utils/uiLayoutPrefs';
+import { BottomSheet } from './ui/BottomSheet';
 import { EnhancedVideoPlayer } from './chat/EnhancedVideoPlayer';
 import { formatTransferSpeed } from '../utils/mediaHealth';
 import { OfflineQueueBanner } from './chat/OfflineQueueBanner';
@@ -162,6 +167,8 @@ import {
   Forward,
   Languages,
   Flag,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 interface ChatAreaProps {
@@ -217,6 +224,39 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   const [decryptedDmMap, setDecryptedDmMap] = useState<Record<string, string>>({});
   const [showSmartFilters, setShowSmartFilters] = useState(false);
   const [isVideoNoteModalOpen, setIsVideoNoteModalOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+  const [quickReactions, setQuickReactions] = useState<string[]>(() => loadQuickReactions());
+  const [composerSelection, setComposerSelection] = useState<{ start: number; end: number } | null>(null);
+  const [draggingPendingIdx, setDraggingPendingIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const handleReactWithLru = useCallback(
+    (msgId: string, emoji: string) => {
+      addReaction(msgId, emoji);
+      setQuickReactions(recordQuickReaction(emoji));
+    },
+    [addReaction]
+  );
+
+  const syncComposerSelection = useCallback(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? 0;
+    if (end > start) {
+      setComposerSelection({ start, end });
+    } else {
+      setComposerSelection(null);
+    }
+  }, []);
   const [isCollabPadOpen, setIsCollabPadOpen] = useState(false);
   const [isComposerPlusOpen, setIsComposerPlusOpen] = useState(false);
   const composerPlusRef = useRef<HTMLDivElement | null>(null);
@@ -485,6 +525,25 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       : null);
   const currentChannelTtl = activeDraftKey ? channelTtlMap[activeDraftKey] || 0 : 0;
   const [inputText, setInputText] = useState(() => getDraft(activeDraftKey));
+
+  const handleApplyMarkdownFormat = useCallback(
+    (action: MarkdownFormatAction) => {
+      const el = composerRef.current;
+      const start = composerSelection?.start ?? el?.selectionStart ?? inputText.length;
+      const end = composerSelection?.end ?? el?.selectionEnd ?? inputText.length;
+      const result = applyMarkdownFormat(inputText, start, end, action);
+      setInputText(result.nextText);
+      if (activeDraftKey) setDraft(activeDraftKey, result.nextText);
+      setComposerSelection(null);
+      window.requestAnimationFrame(() => {
+        if (composerRef.current) {
+          composerRef.current.focus();
+          composerRef.current.setSelectionRange(result.nextSelectionStart, result.nextSelectionEnd);
+        }
+      });
+    },
+    [composerSelection, inputText, activeDraftKey]
+  );
   const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
   const [isAddGroupMemberOpen, setIsAddGroupMemberOpen] = useState(false);
   const [newGroupMemberName, setNewGroupMemberName] = useState('');
@@ -2271,6 +2330,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         </Suspense>
       ) : (
         <>
+      <StickyDatePill
+        scrollContainerRef={scrollContainerRef}
+        refreshKey={`${activeChannel?.id || ''}-${filteredMessages.length}`}
+      />
       {/* Messages Scroll Area */}
       <div
         ref={scrollContainerRef}
@@ -2402,7 +2465,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                   index === Math.max(0, displayedMessages.length - initialUnreadDividerCount);
 
                 const dateDividerNode = showDateDivider && epochMs !== null && (
-                  <div className="flex items-center gap-3 my-3.5 select-none">
+                  <div
+                    data-date-label={formatDateDividerLabel(epochMs, language, nowMs)}
+                    className="flex items-center gap-3 my-3.5 select-none"
+                  >
                     <div className="flex-1 h-px bg-white/10" />
                     <span className="px-3 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-semibold text-white/60 tracking-wide">
                       {formatDateDividerLabel(epochMs, language, nowMs)}
@@ -2446,11 +2512,11 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                         : 'opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto group-focus-within/msg:opacity-100 group-focus-within/msg:pointer-events-auto z-20'
                     } transition-all flex items-center gap-0.5 spatial-popover rounded-full px-1.5 py-0.5 shadow-xl select-none`}
                   >
-                    {['👍', '❤️', '🔥'].map((emoji) => (
+                    {quickReactions.map((emoji) => (
                       <button
                         key={emoji}
                         type="button"
-                        onClick={() => addReaction(msg.id, emoji)}
+                        onClick={() => handleReactWithLru(msg.id, emoji)}
                         className="text-xs hover:scale-125 transition-transform px-1 py-0.5"
                         title={`${emoji} tepkisi ver`}
                         aria-label={`${emoji} tepkisi ver`}
@@ -2480,7 +2546,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                       >
                         <MoreHorizontal className="w-3.5 h-3.5" />
                       </button>
-                      {isActionOpen && (
+                      {isActionOpen && !isMobileViewport && (
                         <div className="absolute right-0 top-7 z-40 w-44 rounded-2xl ios-glass border border-white/15 shadow-2xl p-1.5 text-xs text-white animate-fade-in">
                           <div className="flex items-center justify-around pb-1 mb-1 border-b border-white/10">
                             {['😂', '🎉', '💀', '👀'].map((em) => (
@@ -2488,7 +2554,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                 key={em}
                                 type="button"
                                 onClick={() => {
-                                  addReaction(msg.id, em);
+                                  handleReactWithLru(msg.id, em);
                                   setOpenActionMsgId(null);
                                 }}
                                 className="p-1 rounded-lg hover:bg-white/10 text-sm transition hover:scale-110"
@@ -2878,6 +2944,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                           id: att.id,
                           url: resolveMediaUrl(att.url, currentServerHost),
                           name: att.name,
+                          spoiler: att.spoiler,
                         }));
                       const nonAlbumAttachments = msg.attachments.filter(
                         (att) => att.e2ee || att.groupE2ee || !att.type.startsWith('image/')
@@ -2886,7 +2953,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                       return (
                         <div className="space-y-2 pt-1">
                           {plainImages.length > 0 && (
-                            <MediaAlbumGrid
+                            <BentoMediaGrid
                               items={plainImages}
                               onOpenLightbox={(url) => setLightboxImage(url)}
                             />
@@ -3468,10 +3535,24 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
             {pendingAttachments.length} ek •{' '}
             {formatFileSize(pendingAttachments.reduce((acc, a) => acc + (a.size || 0), 0))}
           </div>
-          {pendingAttachments.map((att) => (
+          {pendingAttachments.map((att, idx) => (
             <div
               key={att.id}
-              className="relative group shrink-0 flex items-center gap-2 p-1.5 pl-2.5 rounded-xl bg-white/10 border border-white/15 text-xs text-white max-w-[200px]"
+              draggable={pendingAttachments.length > 1}
+              onDragStart={() => setDraggingPendingIdx(idx)}
+              onDragOver={(e) => {
+                if (draggingPendingIdx === null || draggingPendingIdx === idx) return;
+                e.preventDefault();
+              }}
+              onDrop={() => {
+                if (draggingPendingIdx === null || draggingPendingIdx === idx) return;
+                setPendingAttachments((prev) => reorderArray(prev, draggingPendingIdx, idx));
+                setDraggingPendingIdx(null);
+              }}
+              onDragEnd={() => setDraggingPendingIdx(null)}
+              className={`relative group shrink-0 flex items-center gap-1.5 p-1.5 pl-2 rounded-xl bg-white/10 border text-xs text-white max-w-[230px] ${
+                draggingPendingIdx === idx ? 'border-cyan-400 opacity-60' : 'border-white/15'
+              } ${pendingAttachments.length > 1 ? 'cursor-grab' : ''}`}
             >
               {att.e2ee || att.groupE2ee ? (
                 <Lock className="w-4 h-4 shrink-0 text-emerald-400" />
@@ -3479,7 +3560,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 <img
                   src={resolveMediaUrl(att.url, currentServerHost)}
                   alt={att.name}
-                  className="w-6 h-6 rounded object-cover shrink-0"
+                  className={`w-6 h-6 rounded object-cover shrink-0 ${att.spoiler ? 'blur-sm' : ''}`}
                 />
               ) : (
                 <FileText className="w-4 h-4 shrink-0 text-blue-400" />
@@ -3487,8 +3568,35 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
               <span className="truncate text-[11px]">{att.name}</span>
               <button
                 type="button"
+                onClick={() =>
+                  setPendingAttachments((prev) =>
+                    prev.map((item) =>
+                      item.id === att.id
+                        ? {
+                            ...item,
+                            spoiler: !item.spoiler,
+                            name: !item.spoiler
+                              ? /^SPOILER_/i.test(item.name)
+                                ? item.name
+                                : `SPOILER_${item.name}`
+                              : item.name.replace(/^SPOILER_/i, ''),
+                          }
+                        : item
+                    )
+                  )
+                }
+                className={`w-5 h-5 rounded-md flex items-center justify-center transition shrink-0 ${
+                  att.spoiler ? 'bg-amber-500/25 text-amber-300' : 'hover:bg-white/15 text-white/55 hover:text-white'
+                }`}
+                title={att.spoiler ? 'Spoiler İşaretini Kaldır' : 'Spoiler Olarak İşaretle'}
+                aria-label={att.spoiler ? 'Spoiler işaretini kaldır' : 'Spoiler olarak işaretle'}
+              >
+                {att.spoiler ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+              </button>
+              <button
+                type="button"
                 onClick={() => removePendingAttachment(att.id)}
-                className="w-5 h-5 rounded-full hover:bg-white/20 text-white/60 hover:text-white flex items-center justify-center transition ml-1"
+                className="w-5 h-5 rounded-full hover:bg-white/20 text-white/60 hover:text-white flex items-center justify-center transition"
                 title="Kaldır"
               >
                 <X className="w-3 h-3" />
@@ -3609,8 +3717,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
               </div>
             )}
 
-            {/* Emoji & Sticker Picker Popover */}
-            {isEmojiPickerOpen && (
+            {/* Emoji & Sticker Picker Popover (Desktop) / BottomSheet (Mobile) */}
+            {isEmojiPickerOpen && !isMobileViewport && (
               <EmojiAndStickerPicker
                 activeServer={activeServer || null}
                 currentServerHost={currentServerHost}
@@ -3635,6 +3743,44 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 onClose={() => setIsEmojiPickerOpen(false)}
               />
             )}
+            <BottomSheet
+              isOpen={isEmojiPickerOpen && isMobileViewport}
+              onClose={() => setIsEmojiPickerOpen(false)}
+              title="Emoji & Çıkartmalar"
+            >
+              <div className="relative [&>div]:static [&>div]:w-full [&>div]:border-0 [&>div]:shadow-none [&>div]:bg-transparent">
+                <EmojiAndStickerPicker
+                  activeServer={activeServer || null}
+                  currentServerHost={currentServerHost}
+                  canManageChannels={canManageChannels}
+                  language={language}
+                  emojiGroups={EMOJI_GROUPS}
+                  onInsertEmoji={(em) => {
+                    setInputText((prev) => prev + em);
+                    setIsEmojiPickerOpen(false);
+                  }}
+                  onSelectCustomEmoji={(att) => {
+                    setPendingAttachments((prev) => [...prev, att]);
+                    setIsEmojiPickerOpen(false);
+                  }}
+                  onSendSticker={(st) => {
+                    sendMessage('', [
+                      {
+                        id: `stk-${Date.now()}`,
+                        name: `${st.name}.png`,
+                        size: 1024,
+                        type: 'image/png',
+                        url: st.imageUrl,
+                      },
+                    ]);
+                    setIsEmojiPickerOpen(false);
+                  }}
+                  onAddSticker={addServerSticker}
+                  onDeleteSticker={deleteServerSticker}
+                  onClose={() => setIsEmojiPickerOpen(false)}
+                />
+              </div>
+            </BottomSheet>
 
             {mentionCandidates.length > 0 && (
               <div className="mb-2 rounded-2xl bg-[#131620]/95 border border-white/15 p-2 shadow-2xl backdrop-blur-xl space-y-0.5">
@@ -3781,7 +3927,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 );
               }
               return (
-                <>
+                <div className="relative">
+                  {composerSelection && composerSelection.end > composerSelection.start && (
+                    <FloatingMarkdownToolbar onFormat={handleApplyMarkdownFormat} />
+                  )}
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -3942,6 +4091,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                   ref={composerRef}
                   rows={1}
                   value={inputText}
+                  onSelect={syncComposerSelection}
+                  onMouseUp={syncComposerSelection}
+                  onKeyUp={syncComposerSelection}
+                  onBlur={() => setComposerSelection(null)}
                   onKeyDown={(e) => {
                     if (mentionCandidates.length > 0) {
                       if (e.key === 'ArrowDown') {
@@ -4059,7 +4212,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                   <div className="hidden sm:flex justify-end pr-3 pt-1 text-[10px] text-white/30 select-none">
                     {t(language, 'composerHint')}
                   </div>
-                </>
+                </div>
               );
             })()}
           </div>
@@ -4383,6 +4536,141 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
           />
         )}
       </Suspense>
+
+      {isMobileViewport && openActionMsgId && (() => {
+        const sheetMsg = filteredMessages.find((m) => m.id === openActionMsgId);
+        if (!sheetMsg) return null;
+        const sheetIsMe = sheetMsg.author.id === currentUser?.id;
+        return (
+          <BottomSheet
+            isOpen={true}
+            onClose={() => setOpenActionMsgId(null)}
+            title={`${sheetMsg.author.username} · Mesaj İşlemleri`}
+          >
+            <div className="space-y-1.5 text-xs text-white">
+              <div className="flex items-center justify-around py-2 px-2 rounded-2xl bg-white/[0.04] border border-white/10">
+                {['👍', '❤️', '😂', '🎉', '🔥', '👀'].map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => {
+                      handleReactWithLru(sheetMsg.id, em);
+                      setOpenActionMsgId(null);
+                    }}
+                    className="p-1.5 rounded-xl hover:bg-white/10 text-lg transition"
+                    aria-label={`${em} tepkisi ver`}
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setReplyingTo({
+                    id: sheetMsg.id,
+                    username: sheetMsg.author.username,
+                    content: sheetMsg.content || 'Ek / Medya',
+                  });
+                  setOpenActionMsgId(null);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left"
+              >
+                <CornerUpLeft className="w-4 h-4 text-blue-400" />
+                <span>Yanıtla</span>
+              </button>
+              {!isDirectSpace && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveThreadMsgId(sheetMsg.id);
+                    setOpenActionMsgId(null);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left text-cyan-300"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Alt Konu Aç</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setForwardingMessage(sheetMsg);
+                  setOpenActionMsgId(null);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left text-indigo-300"
+              >
+                <Forward className="w-4 h-4" />
+                <span>{t(language, 'forwardMessage')}</span>
+              </button>
+              {sheetMsg.content && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleCopyMessage(sheetMsg.id, sheetMsg.content);
+                    setOpenActionMsgId(null);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left"
+                >
+                  <Copy className="w-4 h-4" />
+                  <span>Mesajı Kopyala</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  togglePinMessage(sheetMsg.id);
+                  setOpenActionMsgId(null);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left"
+              >
+                <Pin className={`w-4 h-4 ${sheetMsg.isPinned ? 'text-amber-400' : ''}`} />
+                <span>{sheetMsg.isPinned ? 'Sabitlemeyi Kaldır' : 'Mesajı Sabitle'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  toggleBookmarkMessage(sheetMsg);
+                  setOpenActionMsgId(null);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left"
+              >
+                <Bookmark className="w-4 h-4 text-cyan-400" />
+                <span>
+                  {bookmarkedMessages.some((b) => b.id === sheetMsg.id) ? 'Yer İminden Kaldır' : 'Yer İmlerine Ekle'}
+                </span>
+              </button>
+              {sheetIsMe && sheetMsg.content && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingMsgId(sheetMsg.id);
+                    setEditingText(sheetMsg.content);
+                    setOpenActionMsgId(null);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left text-amber-300"
+                >
+                  <Edit2 className="w-4 h-4" />
+                  <span>Düzenle</span>
+                </button>
+              )}
+              {(sheetIsMe || isUserServerOwner(currentUser, activeServer)) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    deleteMessage(sheetMsg.id);
+                    setOpenActionMsgId(null);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-rose-500/20 text-left text-rose-400"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Sil</span>
+                </button>
+              )}
+            </div>
+          </BottomSheet>
+        );
+      })()}
     </main>
   );
 };

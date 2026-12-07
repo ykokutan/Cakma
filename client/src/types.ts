@@ -142,6 +142,7 @@ export interface MessageAttachment {
   size: number;
   type: string;
   url: string;
+  spoiler?: boolean;
   e2ee?: EncryptedAttachmentMeta;
   groupE2ee?: {
     epoch: number;
