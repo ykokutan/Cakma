@@ -29,6 +29,9 @@ const DirectCallModal = lazy(() => import('./components/DirectCallModal').then((
 const UserProfileModal = lazy(() => import('./components/UserProfileModal').then((m) => ({ default: m.UserProfileModal })));
 const DownloadAppModal = lazy(() => import('./components/DownloadAppModal').then((m) => ({ default: m.DownloadAppModal })));
 const QuickSwitcherModal = lazy(() => import('./components/QuickSwitcherModal').then((m) => ({ default: m.QuickSwitcherModal })));
+const NotificationCenterDrawer = lazy(() =>
+  import('./components/NotificationCenterDrawer').then((m) => ({ default: m.NotificationCenterDrawer }))
+);
 const KeyboardShortcutsModal = lazy(() => import('./components/KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal })));
 const ServerHubModal = lazy(() => import('./components/ServerHubModal').then((m) => ({ default: m.ServerHubModal })));
 import type { ServerHubTabId } from './components/ServerHubModal';
@@ -62,25 +65,88 @@ import {
   saveSidebarWidth,
   saveZenMode,
 } from './utils/uiLayoutPrefs';
+import {
+  canGoBack,
+  canGoForward,
+  pushNavHistory,
+  recordRecentChannel,
+  type NavHistoryEntry,
+  type NavHistoryState,
+} from './utils/proUxHelpers';
 import { X, Volume2, Check, ShieldAlert, Minimize2 } from 'lucide-react';
 
 const MainLayout: React.FC = () => {
   const { maintenanceStatus, currentUser, isAuthenticated, currentServerHost, isDedicatedServer, resetToMainServer, connectionState, acceptLatestTerms } = useAuth();
-  const { activeServer, activeChannel, selectChannel, unreadCounts } = useChat();
+  const { activeServer, activeChannel, selectServer, selectChannel, unreadCounts } = useChat();
   const { toggleMute, toggleDeafen } = useVoice();
   const { systemAnnouncement, pinnedBanner, storeSettings, dismissAnnouncement, voicePullInvite, voicePullNotice, respondVoicePullInvite, dismissVoicePullNotice, isDiagnosticsOpen, setIsDiagnosticsOpen, newIpAlert, dismissNewIpAlert, shouldAutoOpenExplore, consumeAutoOpenExplore, latestModerationNotice, dismissModerationNotice } = useWorkspace();
   const [isQuickSwitcherOpen, setIsQuickSwitcherOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [isNotificationCenterOpen, setIsNotificationCenterOpen] = useState(false);
   const [isReconsentOpen, setIsReconsentOpen] = useState(false);
   const [channelSidebarWidth, setChannelSidebarWidth] = useState<number>(() => loadSidebarWidth());
   const [memberListWidth, setMemberListWidth] = useState<number>(() => loadMemberListWidth());
   const [isZenMode, setIsZenMode] = useState<boolean>(() => loadZenMode());
+  const [navHistory, setNavHistory] = useState<NavHistoryState>({ entries: [], index: -1 });
+  const pendingNavReplayRef = useRef<NavHistoryEntry | null>(null);
   const toggleZenMode = () => {
     setIsZenMode((prev) => {
       const next = !prev;
       saveZenMode(next);
       return next;
     });
+  };
+
+  useEffect(() => {
+    const onToggleZen = () => toggleZenMode();
+    const onOpenNotifications = () => setIsNotificationCenterOpen(true);
+    window.addEventListener('cakma-toggle-zen-mode', onToggleZen);
+    window.addEventListener('cakma-open-notifications', onOpenNotifications);
+    return () => {
+      window.removeEventListener('cakma-toggle-zen-mode', onToggleZen);
+      window.removeEventListener('cakma-open-notifications', onOpenNotifications);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !activeServer?.id || !activeChannel?.id) return;
+    if (
+      pendingNavReplayRef.current &&
+      pendingNavReplayRef.current.serverId === activeServer.id &&
+      pendingNavReplayRef.current.channelId === activeChannel.id
+    ) {
+      pendingNavReplayRef.current = null;
+      return;
+    }
+    const entry: NavHistoryEntry = {
+      serverId: activeServer.id,
+      channelId: activeChannel.id,
+      label: `#${activeChannel.name}`,
+    };
+    setNavHistory((prev) => pushNavHistory(prev, entry));
+    recordRecentChannel(entry);
+  }, [isAuthenticated, activeServer?.id, activeChannel?.id, activeChannel?.name]);
+
+  const handleGoBack = () => {
+    if (!canGoBack(navHistory)) return;
+    const nextIdx = navHistory.index - 1;
+    const target = navHistory.entries[nextIdx];
+    if (!target) return;
+    pendingNavReplayRef.current = target;
+    setNavHistory((prev) => ({ ...prev, index: nextIdx }));
+    if (activeServer?.id !== target.serverId) selectServer(target.serverId);
+    selectChannel(target.channelId);
+  };
+
+  const handleGoForward = () => {
+    if (!canGoForward(navHistory)) return;
+    const nextIdx = navHistory.index + 1;
+    const target = navHistory.entries[nextIdx];
+    if (!target) return;
+    pendingNavReplayRef.current = target;
+    setNavHistory((prev) => ({ ...prev, index: nextIdx }));
+    if (activeServer?.id !== target.serverId) selectServer(target.serverId);
+    selectChannel(target.channelId);
   };
 
   useEffect(() => {
@@ -117,6 +183,26 @@ const MainLayout: React.FC = () => {
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
+      // Alt + ArrowLeft / ArrowRight channel history navigation (when not typing)
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        const target = e.target as HTMLElement | null;
+        const isTyping =
+          target &&
+          (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        if (!isTyping) {
+          if (e.key === 'ArrowLeft' && canGoBack(navHistory)) {
+            e.preventDefault();
+            handleGoBack();
+            return;
+          }
+          if (e.key === 'ArrowRight' && canGoForward(navHistory)) {
+            e.preventDefault();
+            handleGoForward();
+            return;
+          }
+        }
+      }
+
       // Alt + ArrowUp / ArrowDown (and Alt + Shift for unread-only channels)
       if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         const textChs = (activeServer?.channels || []).filter((c) => c.type !== 'voice' && c.type !== 'stage');
@@ -177,7 +263,7 @@ const MainLayout: React.FC = () => {
 
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
-  }, [toggleMute, toggleDeafen, activeServer, activeChannel, selectChannel, unreadCounts]);
+  }, [toggleMute, toggleDeafen, activeServer, activeChannel, selectServer, selectChannel, unreadCounts, navHistory]);
   const [showMembers, setShowMembers] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
   );
@@ -303,6 +389,11 @@ const MainLayout: React.FC = () => {
       <WindowTitleBar
         onOpenQuickSwitcher={() => setIsQuickSwitcherOpen(true)}
         onOpenShortcuts={() => setIsShortcutsOpen(true)}
+        canGoBack={canGoBack(navHistory)}
+        canGoForward={canGoForward(navHistory)}
+        onGoBack={handleGoBack}
+        onGoForward={handleGoForward}
+        onOpenNotifications={() => setIsNotificationCenterOpen(true)}
       />
       {needsLegalReconsent && (
         <div className="px-4 py-1.5 bg-rose-500/15 border-b border-rose-400/35 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-100 shrink-0">
@@ -671,6 +762,13 @@ const MainLayout: React.FC = () => {
           isOpen={isShortcutsOpen}
           onClose={() => setIsShortcutsOpen(false)}
         />
+
+        {isNotificationCenterOpen && (
+          <NotificationCenterDrawer
+            isOpen={isNotificationCenterOpen}
+            onClose={() => setIsNotificationCenterOpen(false)}
+          />
+        )}
 
         {needsLegalReconsent && isReconsentOpen && (
           <LegalDocumentsModal

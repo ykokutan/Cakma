@@ -62,7 +62,7 @@ export const DockableMiniVoicePill: React.FC = () => {
     <div
       role="region"
       aria-label="Aktif Ses Odası Mini Kapsülü"
-      className="fixed bottom-20 md:bottom-4 right-4 z-40 spatial-capsule border border-emerald-400/35 rounded-full px-3 py-1.5 flex items-center gap-2.5 shadow-2xl animate-capsule-pop max-w-[92vw]"
+      className="hidden md:flex fixed bottom-4 right-4 z-40 spatial-capsule border border-emerald-400/35 rounded-full px-3 py-1.5 items-center gap-2.5 shadow-2xl animate-capsule-pop max-w-[92vw]"
     >
       <div className="relative shrink-0">
         <div

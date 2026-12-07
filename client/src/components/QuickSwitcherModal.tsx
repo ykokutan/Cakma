@@ -26,8 +26,21 @@ import {
   Download,
   Sparkles,
   Captions,
+  Bell,
+  Maximize2,
+  Palette,
+  CircleDot,
+  Star,
+  Clock,
 } from 'lucide-react';
 import { AvatarView } from './AvatarView';
+import {
+  highlightMatchSegments,
+  loadRecentChannels,
+  parseQuickSwitcherQuery,
+  type QuickSwitcherScope,
+} from '../utils/proUxHelpers';
+import { loadFavoriteChannels } from '../utils/uiLayoutPrefs';
 
 interface QuickSwitcherModalProps {
   isOpen: boolean;
@@ -39,6 +52,8 @@ interface QuickSwitcherModalProps {
 interface SwitcherItem {
   id: string;
   category: 'channel' | 'server' | 'user' | 'action';
+  isFavorite?: boolean;
+  isRecent?: boolean;
   title: string;
   subtitle: string;
   keywords: string;
@@ -53,14 +68,15 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
   onOpenSettings,
   onOpenShortcuts,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, setUiTheme } = useAuth();
   const { servers, activeServer, activeChannel, onlineUsers, selectServer, selectChannel, openDirectMessage, groupDms, openGroupDm } = useChat();
   const { connectedVoiceChannelId, isMuted, isDeafened, joinVoiceChannel, leaveVoiceChannel, toggleMute, toggleDeafen } = useVoice();
-  const { setIsDiagnosticsOpen } = useWorkspace();
+  const { setIsDiagnosticsOpen, updateProfileDetails } = useWorkspace();
 
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const recentChannels = useMemo(() => (isOpen ? loadRecentChannels() : []), [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -73,11 +89,15 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
   const allItems = useMemo<SwitcherItem[]>(() => {
     const items: SwitcherItem[] = [];
 
+    const recentSet = new Set(recentChannels.map((r) => `${r.serverId}:${r.channelId}`));
     // 1. Channels across all servers
     servers.forEach((srv) => {
+      const favIds = new Set(loadFavoriteChannels(srv.id));
       srv.channels.forEach((ch) => {
         if (ch.isTempCreatorChannel) return;
         const isVoice = ch.type === 'voice' || ch.type === 'stage';
+        const isFav = favIds.has(ch.id);
+        const isRecent = recentSet.has(`${srv.id}:${ch.id}`);
         const typeLabel =
           ch.type === 'voice'
             ? 'Ses Odası'
@@ -103,9 +123,11 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
         items.push({
           id: `ch-${ch.id}`,
           category: 'channel',
+          isFavorite: isFav,
+          isRecent,
           title: isVoice ? ch.name : `#${ch.name}`,
-          subtitle: `${srv.name} · ${typeLabel}`,
-          keywords: `${ch.name} ${srv.name} ${typeLabel} ${ch.type}`,
+          subtitle: `${srv.name} · ${typeLabel}${isFav ? ' · Favori' : ''}`,
+          keywords: `${ch.name} ${srv.name} ${typeLabel} ${ch.type}${isFav ? ' favori star' : ''}`,
           icon,
           onSelect: () => {
             selectServer(srv.id);
@@ -316,6 +338,103 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
         },
       },
       {
+        id: 'act-zen-mode',
+        category: 'action',
+        title: 'Zen / Odak Modu Aç / Kapat',
+        subtitle: 'Yan panelleri gizleyip sohbete odaklan',
+        keywords: 'zen odak focus mod gizle panel',
+        shortcut: 'Ctrl + \\',
+        icon: <Maximize2 className="w-4 h-4 text-cyan-300" />,
+        onSelect: () => {
+          window.dispatchEvent(new CustomEvent('cakma-toggle-zen-mode'));
+          onClose();
+        },
+      },
+      {
+        id: 'act-notifications',
+        category: 'action',
+        title: 'Bildirim Geçmişini Aç',
+        subtitle: 'Bu oturumda gösterilen tüm uyarı ve bildirimler',
+        keywords: 'bildirim gecmis toast notification drawer',
+        icon: <Bell className="w-4 h-4 text-amber-300" />,
+        onSelect: () => {
+          window.dispatchEvent(new CustomEvent('cakma-open-notifications'));
+          onClose();
+        },
+      },
+      {
+        id: 'act-theme-system',
+        category: 'action',
+        title: 'Tema: Otomatik (Sistem Gün/Gece)',
+        subtitle: 'İşletim sistemi açık/koyu temasıyla otomatik eşitle',
+        keywords: 'tema theme otomatik sistem day night acik koyu',
+        icon: <Palette className="w-4 h-4 text-cyan-400" />,
+        onSelect: () => {
+          setUiTheme('system');
+          onClose();
+        },
+      },
+      {
+        id: 'act-theme-dark',
+        category: 'action',
+        title: 'Tema: Vision Dark',
+        subtitle: 'Obsidian koyu cam arayüz temasını uygula',
+        keywords: 'tema theme vision dark koyu',
+        icon: <Palette className="w-4 h-4 text-indigo-400" />,
+        onSelect: () => {
+          setUiTheme('vision-dark');
+          onClose();
+        },
+      },
+      {
+        id: 'act-theme-light',
+        category: 'action',
+        title: 'Tema: İnci Beyazı (Açık)',
+        subtitle: 'Gündüz çalışma modu için yüksek kontrastlı açık tema',
+        keywords: 'tema theme inci beyazi pearl white light acik',
+        icon: <Palette className="w-4 h-4 text-sky-400" />,
+        onSelect: () => {
+          setUiTheme('pearl-white');
+          onClose();
+        },
+      },
+      {
+        id: 'act-status-online',
+        category: 'action',
+        title: 'Durum: Çevrimiçi',
+        subtitle: 'Durumunu çevrimiçi olarak güncelle',
+        keywords: 'durum status cevrimici online',
+        icon: <CircleDot className="w-4 h-4 text-emerald-400" />,
+        onSelect: () => {
+          updateProfileDetails({ status: 'online' });
+          onClose();
+        },
+      },
+      {
+        id: 'act-status-idle',
+        category: 'action',
+        title: 'Durum: Boşta',
+        subtitle: 'Durumunu boşta olarak güncelle',
+        keywords: 'durum status bosta idle',
+        icon: <CircleDot className="w-4 h-4 text-amber-400" />,
+        onSelect: () => {
+          updateProfileDetails({ status: 'idle' });
+          onClose();
+        },
+      },
+      {
+        id: 'act-status-dnd',
+        category: 'action',
+        title: 'Durum: Rahatsız Etme',
+        subtitle: 'Bildirimleri sustur (DND)',
+        keywords: 'durum status dnd rahatsiz etme',
+        icon: <CircleDot className="w-4 h-4 text-rose-400" />,
+        onSelect: () => {
+          updateProfileDetails({ status: 'dnd' });
+          onClose();
+        },
+      },
+      {
         id: 'act-shortcuts',
         category: 'action',
         title: 'Klavye Kısayolları',
@@ -340,6 +459,7 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
     connectedVoiceChannelId,
     isMuted,
     isDeafened,
+    recentChannels,
     selectServer,
     selectChannel,
     joinVoiceChannel,
@@ -349,16 +469,35 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
     openGroupDm,
     toggleMute,
     toggleDeafen,
+    setUiTheme,
+    updateProfileDetails,
     setIsDiagnosticsOpen,
     onOpenSettings,
     onOpenShortcuts,
     onClose,
   ]);
 
+  const parsedQuery = useMemo(() => parseQuickSwitcherQuery(query), [query]);
+
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return allItems.slice(0, 14);
-    return allItems
+    const { scope, term } = parsedQuery;
+    const q = term.toLowerCase();
+    const scoped = allItems.filter((item) => {
+      if (scope === 'channel') return item.category === 'channel' || item.category === 'server';
+      if (scope === 'user') return item.category === 'user';
+      if (scope === 'action') return item.category === 'action';
+      if (scope === 'favorites') return Boolean(item.isFavorite);
+      return true;
+    });
+    if (!q) {
+      if (scope === 'all') {
+        const recents = scoped.filter((i) => i.isRecent);
+        const others = scoped.filter((i) => !i.isRecent);
+        return [...recents, ...others].slice(0, 14);
+      }
+      return scoped.slice(0, 16);
+    }
+    return scoped
       .filter(
         (item) =>
           item.title.toLowerCase().includes(q) ||
@@ -366,7 +505,12 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
           item.keywords.toLowerCase().includes(q)
       )
       .slice(0, 16);
-  }, [allItems, query]);
+  }, [allItems, parsedQuery]);
+
+  const applyScopeChip = (prefix: string) => {
+    setQuery(`${prefix}${parsedQuery.term}`);
+    inputRef.current?.focus();
+  };
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -408,7 +552,7 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Nereye gitmek istersin? Kanal, sunucu, kişi veya komut ara..."
+            placeholder="Ara: #kanal, @kişi, >komut, *favori..."
             className="flex-1 bg-transparent text-sm text-white placeholder-white/40 outline-none"
           />
           <button
@@ -420,6 +564,40 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
           </button>
         </div>
 
+        {/* Quick Prefix Scope Chips */}
+        <div className="px-4 py-2 border-b border-white/[0.07] bg-white/[0.02] flex flex-wrap items-center gap-1.5 text-[10px]">
+          {(
+            [
+              { scope: 'channel' as QuickSwitcherScope, prefix: '#', label: '# Kanal' },
+              { scope: 'user' as QuickSwitcherScope, prefix: '@', label: '@ Kişi' },
+              { scope: 'action' as QuickSwitcherScope, prefix: '>', label: '> Komut' },
+              { scope: 'favorites' as QuickSwitcherScope, prefix: '*', label: '* Favori' },
+            ] as const
+          ).map((chip) => {
+            const active = parsedQuery.scope === chip.scope;
+            return (
+              <button
+                key={chip.scope}
+                type="button"
+                onClick={() => (active ? setQuery(parsedQuery.term) : applyScopeChip(chip.prefix))}
+                className={`px-2 py-0.5 rounded-full font-semibold border transition ${
+                  active
+                    ? 'ui-accent-soft text-white'
+                    : 'bg-white/[0.05] border-white/10 text-white/60 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+          {parsedQuery.scope === 'all' && !parsedQuery.term && recentChannels.length > 0 && (
+            <span className="ml-auto inline-flex items-center gap-1 text-white/45">
+              <Clock className="w-3 h-3" />
+              <span>Son Ziyaret Edilenler önde</span>
+            </span>
+          )}
+        </div>
+
         {/* Results */}
         <div className="max-h-[380px] overflow-y-auto p-2 space-y-0.5">
           {filtered.length === 0 ? (
@@ -429,6 +607,7 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
           ) : (
             filtered.map((item, idx) => {
               const isSelected = idx === selectedIndex;
+              const segs = highlightMatchSegments(item.title, parsedQuery.term);
               return (
                 <button
                   key={item.id}
@@ -446,7 +625,27 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
                       {item.icon}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold truncate">{item.title}</div>
+                      <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                        <span className="truncate">
+                          {segs.map((s, si) =>
+                            s.matched ? (
+                              <mark key={si} className="bg-amber-400/35 text-amber-100 rounded px-0.5">
+                                {s.text}
+                              </mark>
+                            ) : (
+                              <span key={si}>{s.text}</span>
+                            )
+                          )}
+                        </span>
+                        {item.isRecent && !parsedQuery.term && (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-white/10 text-white/60 font-normal shrink-0">
+                            Son
+                          </span>
+                        )}
+                        {item.isFavorite && (
+                          <Star className="w-3 h-3 text-amber-300 fill-amber-300 shrink-0" />
+                        )}
+                      </div>
                       <div className="text-[11px] text-white/45 truncate">{item.subtitle}</div>
                     </div>
                   </div>

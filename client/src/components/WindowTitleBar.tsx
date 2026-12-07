@@ -1,19 +1,30 @@
 import React, { useEffect, useState } from 'react';
-import { Minus, Square, Copy, X, Search, Volume2, HelpCircle } from 'lucide-react';
+import { Minus, Square, Copy, X, Search, Volume2, HelpCircle, ChevronLeft, ChevronRight, Bell } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
 import { useVoice } from '../context/VoiceContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useNetworkPing, useNetworkConnectionState } from '../context/NetworkMetricsContext';
+import { getToastHistory, subscribeToastHistory } from '../utils/appDialogs';
 
 interface WindowTitleBarProps {
   onOpenQuickSwitcher?: () => void;
   onOpenShortcuts?: () => void;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  onGoBack?: () => void;
+  onGoForward?: () => void;
+  onOpenNotifications?: () => void;
 }
 
 export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
   onOpenQuickSwitcher,
   onOpenShortcuts,
+  canGoBack = false,
+  canGoForward = false,
+  onGoBack,
+  onGoForward,
+  onOpenNotifications,
 }) => {
   const { isAuthenticated } = useAuth();
   const { activeServer, activeChannel, servers, selectServer, selectChannel } = useChat();
@@ -22,6 +33,15 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
   const ping = useNetworkPing();
   const connectionState = useNetworkConnectionState();
   const [isMaximized, setIsMaximized] = useState(false);
+  const [unreadNotifs, setUnreadNotifs] = useState<number>(
+    () => getToastHistory().filter((n) => !n.read).length
+  );
+
+  useEffect(() => {
+    return subscribeToastHistory((items) => {
+      setUnreadNotifs(items.filter((n) => !n.read).length);
+    });
+  }, []);
 
   const activeVoiceServer = connectedVoiceChannelId
     ? servers.find((s) => s.channels.some((c) => c.id === connectedVoiceChannelId))
@@ -102,10 +122,36 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
         >
           Çakma
         </span>
+        {isAuthenticated && (onGoBack || onGoForward) && (
+          <div className="hidden md:flex items-center gap-0.5 ml-1">
+            <button
+              type="button"
+              disabled={!canGoBack}
+              onClick={onGoBack}
+              title="Önceki Kanal (Alt+←)"
+              aria-label="Önceki kanal"
+              className="w-6 h-6 rounded-lg hover:bg-white/10 disabled:opacity-30 text-white/70 hover:text-white flex items-center justify-center transition"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canGoForward}
+              onClick={onGoForward}
+              title="Sonraki Kanal (Alt+→)"
+              aria-label="Sonraki kanal"
+              className="w-6 h-6 rounded-lg hover:bg-white/10 disabled:opacity-30 text-white/70 hover:text-white flex items-center justify-center transition"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
         {isAuthenticated && activeServer && (
-          <div
-            data-tauri-drag-region={isTauri ? true : undefined}
-            className="hidden sm:flex items-center gap-1.5 text-[10px] text-white/55 spatial-capsule px-2.5 py-0.5 rounded-full truncate max-w-[260px] pointer-events-none"
+          <button
+            type="button"
+            onClick={onOpenQuickSwitcher}
+            title="Hızlı Geçiş ile konumu değiştir (Ctrl+K)"
+            className="hidden sm:flex items-center gap-1.5 text-[10px] text-white/55 hover:text-white spatial-capsule px-2.5 py-0.5 rounded-full truncate max-w-[260px] transition cursor-pointer"
           >
             <span className="truncate font-medium text-white/75">{activeServer.name}</span>
             {activeChannel && (
@@ -114,7 +160,7 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
                 <span className="truncate text-white/90 font-semibold">#{activeChannel.name}</span>
               </>
             )}
-          </div>
+          </button>
         )}
         {isAuthenticated &&
           connectedVoiceChannelId &&
@@ -194,6 +240,20 @@ export const WindowTitleBar: React.FC<WindowTitleBarProps> = ({
                 ? 'Çevrimdışı'
                 : `${ping}ms`}
             </span>
+          </button>
+        )}
+        {isAuthenticated && onOpenNotifications && (
+          <button
+            type="button"
+            onClick={onOpenNotifications}
+            className="relative hidden sm:flex w-6 h-6 mr-0.5 rounded-lg hover:bg-white/10 text-white/55 hover:text-white items-center justify-center transition"
+            title="Bildirim Geçmişi"
+            aria-label="Bildirim Geçmişi"
+          >
+            <Bell className="w-3.5 h-3.5" />
+            {unreadNotifs > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-400" />
+            )}
           </button>
         )}
         {isAuthenticated && onOpenShortcuts && (

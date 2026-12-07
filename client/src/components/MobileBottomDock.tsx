@@ -1,5 +1,6 @@
 import React from 'react';
-import { Compass, Layers, MessageCircle, Mic, MicOff, PhoneOff } from 'lucide-react';
+import { Compass, Headphones, Layers, MessageCircle, Mic, MicOff, PhoneOff, VolumeX } from 'lucide-react';
+import { AudioSpectrumBar } from './voice/AudioSpectrumBar';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
 import { useVoice } from '../context/VoiceContext';
@@ -23,7 +24,7 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const { activeServer, selectServer, selectChannel, servers, groupDms, unreadCounts, mentionCounts } = useChat();
-  const { connectedVoiceChannelId, isMuted, toggleMute, leaveVoiceChannel } = useVoice();
+  const { connectedVoiceChannelId, isMuted, isDeafened, isSpeaking, toggleMute, toggleDeafen, leaveVoiceChannel } = useVoice();
   const { unreadDMByUser } = useSocial();
 
   const isDMActive = activeServer?.id === 'direct-messages';
@@ -74,6 +75,7 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
             <span className="text-xs font-semibold text-emerald-200 truncate">
               {voiceRoomName}
             </span>
+            <AudioSpectrumBar isSpeaking={isSpeaking} isMuted={isMuted} />
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
@@ -90,6 +92,21 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
               }`}
             >
               {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleDeafen();
+              }}
+              aria-label={isDeafened ? 'Sağırlaştırmayı Kaldır' : 'Kulaklığı Kapat'}
+              className={`w-8 h-8 rounded-xl flex items-center justify-center transition ${
+                isDeafened
+                  ? 'bg-rose-500/25 text-rose-300 border border-rose-500/35'
+                  : 'bg-white/10 text-white/85'
+              }`}
+            >
+              {isDeafened ? <VolumeX className="w-4 h-4" /> : <Headphones className="w-4 h-4" />}
             </button>
             <button
               type="button"
