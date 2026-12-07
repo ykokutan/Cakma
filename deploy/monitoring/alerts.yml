@@ -1,0 +1,38 @@
+groups:
+  - name: cakma-runtime-alerts
+    rules:
+      - alert: CakmaTargetDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Çakma sunucu hedefi erişilemiyor ({{ $labels.instance }})"
+          description: "{{ $labels.job }} hedefi 1 dakikadan uzun süredir /metrics yanıtı vermiyor."
+
+      - alert: CakmaHighMemoryRss
+        expr: cakma_memory_rss_mb > 1024
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Yüksek bellek kullanımı ({{ $labels.job }})"
+          description: "RSS bellek kullanımı 5 dakikadır {{ $value }} MiB üzerinde."
+
+      - alert: CakmaDegradedVoiceMos
+        expr: cakma_voice_mos_avg > 0 and cakma_voice_mos_avg < 3.5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ses kalitesi (ITU-T MOS) düşük ({{ $labels.instance }})"
+          description: "Ortalama Voice MOS skoru {{ $value }} seviyesine düştü (eşik < 3.5)."
+
+      - alert: CakmaPendingStorageWritesBacklog
+        expr: cakma_pending_storage_writes > 50
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Depolama yazma kuyruğu birikti ({{ $labels.instance }})"
+          description: "Bekleyen SQLite/JSON yazma sayısı {{ $value }}."

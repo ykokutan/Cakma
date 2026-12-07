@@ -55,12 +55,14 @@ import {
   createMasterHeartbeatController,
   registerDedicatedAdminAndMasterHandlers,
 } from './app/socketAdminAndMaster.js';
+import { logger } from './utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const configPath = path.resolve(__dirname, '../server.config.json');
 if (!fs.existsSync(configPath)) {
+  logger.error('DEDICATED_CONFIG_MISSING', { configPath });
   console.error('\n❌ [HATA]: server.config.json dosyası bulunamadı!');
   process.exit(1);
 }
@@ -319,6 +321,7 @@ io.on('connection', (socket: Socket) => {
 const masterCtrl = createMasterHeartbeatController(ctx);
 
 process.on('SIGINT', async () => {
+  logger.info('DEDICATED_SERVER_SHUTDOWN', { signal: 'SIGINT' });
   console.log('\n🛑 Sunucu kapatılıyor...');
   flushDedicatedStateSync();
   await masterCtrl.notifyMasterShutdown();
@@ -326,12 +329,19 @@ process.on('SIGINT', async () => {
 });
 
 process.on('SIGTERM', async () => {
+  logger.info('DEDICATED_SERVER_SHUTDOWN', { signal: 'SIGTERM' });
   flushDedicatedStateSync();
   await masterCtrl.notifyMasterShutdown();
   process.exit(0);
 });
 
 server.listen(PORT, '0.0.0.0', () => {
+  logger.info('DEDICATED_SERVER_STARTED', {
+    serverName: config.serverName,
+    port: PORT,
+    maxSlots: license.maxSlots,
+    tier: license.tier,
+  });
   console.log(`🚀 [LİSANSLI SUNUCU AKTİF]: ${config.serverName}`);
   console.log(`🌐 Port: ${PORT} | Kapasite: ${license.maxSlots} Slot | WebRTC HD Ses Hazır!\n`);
 

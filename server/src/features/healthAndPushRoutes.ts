@@ -363,7 +363,7 @@ export function registerHealthAndPushRoutes(app: Express, deps: HealthAndPushDep
         return res.status(400).json({ ok: false, error: 'Hata mesajı boş.' });
       }
       const stack = sanitizeErrorField(body.componentStack, 100);
-      const version = sanitizeErrorField(body.version || '4.0.4', 24);
+      const version = sanitizeErrorField(body.version || '4.0.5', 24);
       const platform = sanitizeErrorField(body.platform || 'web', 24);
       deps.addAuditLog?.(
         'ISTEMCI_HATA_RAPORU',

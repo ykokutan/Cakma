@@ -1,0 +1,28 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: 'cakma-main-server'
+    metrics_path: /metrics
+    scheme: http
+    # Opsiyonel: METRICS_BEARER_TOKEN ortam değişkeni ile eşleşen token
+    # bearer_token: '<METRICS_BEARER_TOKEN>'
+    static_configs:
+      - targets: ['127.0.0.1:4000']
+        labels:
+          service: 'cakma-server'
+          env: 'production'
+
+  - job_name: 'cakma-dedicated-server'
+    metrics_path: /metrics
+    scheme: http
+    # bearer_token: '<METRICS_BEARER_TOKEN>'
+    static_configs:
+      - targets: ['127.0.0.1:4001']
+        labels:
+          service: 'cakma-dedicated'
+          env: 'production'

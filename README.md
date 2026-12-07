@@ -1,6 +1,6 @@
-# Çakma — Discord & TeamSpeak Hibrit İletişim Platformu (`v4.0.4`)
+# Çakma — Discord & TeamSpeak Hibrit İletişim Platformu (`v4.0.5`)
 
-![Version](https://img.shields.io/badge/version-4.0.4-red?style=flat-square)
+![Version](https://img.shields.io/badge/version-4.0.5-red?style=flat-square)
 ![Platforms](https://img.shields.io/badge/platforms-Web%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-0ea5e9?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Tauri%20v2%20%7C%20Capacitor%208%20%7C%20Node.js%20%7C%20SQLite%20WAL%20%7C%20LiveKit%20SFU-indigo?style=flat-square)
 ![Languages](https://img.shields.io/badge/i18n-TR%20%7C%20EN%20%7C%20DE%20%7C%20RU%20%7C%20FR-emerald?style=flat-square)
@@ -11,7 +11,7 @@
 
 ## 📑 İçindekiler
 - [🏗️ Mimari Genel Bakış](#️-mimari-genel-bakış)
-- [✨ Güncel Özellikler (`v4.0.4`)](#-güncel-özellikler-v404)
+- [✨ Güncel Özellikler (`v4.0.5`)](#-güncel-özellikler-v405)
   - [🪟 Spatial Glass 2.0 Arayüz & Pro UX](#-spatial-glass-20-arayüz--pro-ux)
   - [💬 Sohbet, Pro Lightbox & Verimlilik Kanalları](#-sohbet-pro-lightbox--verimlilik-kanalları)
   - [🎙️ Hibrit Ses, LiveKit SFU, Yayın Stüdyosu & DJ Botu](#️-hibrit-ses-livekit-sfu-yayın-stüdyosu--dj-botu)
@@ -35,11 +35,16 @@
 | **Ana Sunucu (Backend)** | Node.js 20/22+, Express 4, Socket.io 4, birleşik **SQLite WAL + FTS5** (`kv_store`), opsiyonel **Redis** küme olayları & dağıtık hız sınırlayıcı, **LiveKit** token/proxy, HMAC-SHA1 dinamik **TURN** |
 | **Dedicated Sunucu** | `voice-dedicated-server` — lisanslı bağımsız ses & sohbet düğümü; ana sunucu ile **SQLite WAL**, **LiveKit**, **MOS** ve parity rota uyumluluğu |
 | **Masaüstü (Desktop)** | **Rust / Tauri v2** (`client/src-tauri/`) — sistem tepsisi, Windows görev çubuğu okunmamış rozeti, Global PTT, cam Konuşanlar Overlay'i, 40+ oyun algılama, **WASAPI** yakalama, imzalı OTA güncelleme |
-| **Mobil (Android & iOS)** | **Capacitor 8 Android** (`versionCode 404`) — yerel **CallStyle** bildirimleri, **PiP**, **FCM HTTP v1**, App Links (`assetlinks.json`), imzalı APK güncelleyici; **iOS** TestFlight & PushKit hazırlığı ([deploy/ios](deploy/ios)) |
+| **Mobil (Android & iOS)** | **Capacitor 8 Android** (`versionCode 405`) — yerel **CallStyle** bildirimleri, **PiP**, **FCM HTTP v1**, App Links (`assetlinks.json`), imzalı APK/AAB güncelleyici; **iOS** TestFlight & PushKit hazırlığı ([deploy/ios](deploy/ios)) |
 
 ---
 
-## ✨ Güncel Özellikler (`v4.0.4`)
+## ✨ Güncel Özellikler (`v4.0.5`)
+
+### 🛡️ Mimari Sertleştirme, Güvenlik & Erişilebilirlik (`v4.0.5`)
+- **%100 Modüler Kaynak & Katı Tip Güvenliği:** İstemci, sunucu ve dedicated tarafındaki tüm non-test `.ts`/`.tsx` dosyaları `< 800` satır modüllere bölündü; `@typescript-eslint/no-explicit-any: error` ile tüm kaynak & testlerde **sıfır `any`** ve **Zod v4** doğrulama şemaları (`VALIDATION_ERROR`) devrede.
+- **Lazy 5-Dil i18n & WCAG 2.1 AA:** TR/EN/DE/RU/FR sözlükleri dinamik `import()` chunk'larına ayrıldı; `@axe-core/playwright` ile Auth, Workspace, Ayarlar ve Sunucu Merkezi WCAG 2.1 AA denetimlerinden **0 kritik/ciddi ihlal** ile geçildi.
+- **Ölçeklenebilirlik, İzleme & Release Otomasyonu:** 500+ üyeli `MemberList` sanallaştırması, `scripts/load-test.mjs` yük testi (`110` eşzamanlı istemci), `npm run check:budget` (`<= 380 kB` ana paket), `LOG_FORMAT=json` yapılandırılmış loglama, [Prometheus/Grafana izleme yığını](deploy/monitoring/README.md), [Sürüm Operasyon Rehberi](deploy/RELEASE_RUNBOOK.md) ve Android `-BundleAab` desteği eklendi.
 
 ### 🪟 Spatial Glass 2.0 Arayüz & Pro UX
 - **Esnek Çalışma Alanı (`v4.0.3`):** Sürüklenebilir kanal ve üye kenar çubukları (`dblclick` ve klavye oklarıyla sıfırlama/ayarlama), `1280px+` masaüstünde yan yana **Split-View** alt konu/ses sohbeti ve `Ctrl + \` (veya komut paletinden `>zen`) **Zen / Odak Modu**.
@@ -68,7 +73,7 @@
 ### 🖥️ Masaüstü (`Tauri v2`) & 📱 Mobil (`Android Capacitor 8` / `iOS`)
 - **Windows & macOS Masaüstü:** Özel cam pencere başlık çubuğu, okunmamış görev çubuğu/tepsi rozeti, `single-instance` kilidi, `cakma://` özel protokol bağlantıları, oyun içi **Global Bas-Konuş (PTT)** & kısayollar, Tauri imza doğrulamalı canlı `%`/`MB` **OTA güncelleme** (`downloads/latest.json`).
 - **Oyun İçi Konuşanlar Overlay'i:** DLL enjeksiyonu olmadan anti-cheat dostu ayrı şeffaf cam pencere (`%20–%100`), köşe/boyut seçimi, canlı ping, hızlı kontrol barı, `Ctrl + Shift + O` tıklama geçirgenliği kilidi ve **40+ popüler oyun** otomatik algılama.
-- **Android APK (`versionCode 404`):** Android 12+ yerel **CallStyle** gelen arama bildirimi, **PiP** desteği, **FCM HTTP v1** push köprüsü, `/.well-known/assetlinks.json` App Links (`/invite/:code`), uygulama içi imzalı APK güncelleyici ve dokunsal geri bildirim (haptics).
+- **Android APK / AAB (`versionCode 405`):** Android 12+ yerel **CallStyle** gelen arama bildirimi, **PiP** desteği, **FCM HTTP v1** push köprüsü, `/.well-known/assetlinks.json` App Links (`/invite/:code`), uygulama içi imzalı APK güncelleyici, Play Store `-BundleAab` imzalama ve dokunsal geri bildirim (haptics).
 
 ### 💰 Üretici Ekonomisi, Sanal POS & Sponsorluk
 - **Çok Sağlayıcılı Sanal POS & Cüzdan:** `iyzico`, `PayTR`, `Shopier` ve `Stripe` canlı/sandbox adaptörleri, uygulama içi cüzdan yükleme, kupon kodları, Admin iade işlemi, cüzdandan otomatik yenilenen **Dedicated Sunucu Lisansları** (+3 gün kala hatırlatma) ve yazdırılabilir makbuz.
@@ -141,21 +146,24 @@ npm --prefix dedicated-server test
 npm --prefix client test
 cargo test --manifest-path client/src-tauri/Cargo.toml
 
-# Derleme & Lint
+# Derleme, Bütçe & Lint
 npm run build:all
+npm run check:budget
 npm run lint -- --quiet
 
-# Uçtan Uca (Playwright Chromium) E2E Suite
+# Uçtan Uca (Playwright Chromium) & Yük Testi
 npm run test:e2e
+node scripts/load-test.mjs
 ```
 
-**`v4.0.4` doğrulanmış test kapsamı:**
-- `server`: **179** (`node:test`)
-- `dedicated-server`: **6** (`node:test`)
-- `client`: **66 dosya / 201** (`Vitest`)
-- `client/src-tauri`: **23** (`cargo test` — `app_lib`)
-- `tests/e2e`: **18** Playwright uçtan uca senaryosu (`app.spec.ts` → `v404-pro-ux-suite.spec.ts`)
-- `eslint server/src dedicated-server/src client/src shared --quiet`: **0** hata
+**`v4.0.5` doğrulanmış test ve bütçe kapsamı:**
+- `server`: `node --test` (birim, SQLite WAL, POS, Zod, güvenlik & yapılandırılmış log tatbikatları)
+- `dedicated-server`: `node --test` (parity, SQLite WAL, Zod)
+- `client`: `Vitest` (yardımcı modüller, i18n paritesi, sanallaştırılmış `MemberList` vb.)
+- `client/src-tauri`: `cargo test` (`app_lib`)
+- `tests/e2e`: Playwright + `@axe-core/playwright` WCAG 2.1 AA uçtan uca senaryoları (`app.spec.ts` → `v405-hardening-suite.spec.ts`)
+- `eslint server/src dedicated-server/src client/src shared --quiet`: **0** hata (`no-explicit-any: error`)
+- `npm audit --omit=dev --audit-level=high`: Tüm çalışma alanlarında **0** yüksek/kritik üretim açığı
 
 ---
 
@@ -166,9 +174,11 @@ npm run test:e2e
   powershell -ExecutionPolicy Bypass -File "scripts/release-desktop.ps1"
   ```
   *(OTA güncelleme imzası için `TAURI_SIGNING_PRIVATE_KEY` ortam değişkeni gerekir.)*
-- **Android İmzalı APK (`downloads/Cakma.apk`):**
+- **Android İmzalı APK & AAB (`downloads/Cakma.apk` / `downloads/Cakma.aab`):**
   ```powershell
   powershell -ExecutionPolicy Bypass -File "scripts/release-android.ps1"
+  # Play Store AAB dahil derlemek için:
+  powershell -ExecutionPolicy Bypass -File "scripts/release-android.ps1" -BundleAab
   ```
 - **macOS Universal `.dmg`:**
   ```bash
@@ -185,7 +195,7 @@ discord-cakma/
 │   ├── src/
 │   │   ├── components/
 │   │   │   ├── chat/                      # Forum, Wiki, Kanban, BentoMediaGrid, RichPreview, E2eeSafety vb.
-│   │   │   ├── settings/                  # 8 kategorili Ayarlar 2.0 + ChangelogTab (v4.0.4 -> v1.0.0)
+│   │   │   ├── settings/                  # 8 kategorili Ayarlar 2.0 + ChangelogTab (v4.0.5 -> v1.0.0)
 │   │   │   ├── ui/                        # BottomSheet, EmptyState, SegmentedControl, ToggleSwitch vb.
 │   │   │   ├── voice/                     # AudioSpectrumBar, DockableMiniVoicePill, sahne bileşenleri
 │   │   │   ├── ChatArea.tsx               # 5-dk gruplama, Canlı Önizleme, Kod Algılama, Sanallaştırma
@@ -201,7 +211,7 @@ discord-cakma/
 │   │   ├── context/                       # 5 Ayrık Bağlam + PresenceStore + VoiceMetricsContext
 │   │   ├── utils/                         # proUxHelpers, i18n (5 dil), sqlite/outbox, androidUpdater, testler
 │   │   └── index.css                      # Spatial Glass 2.0 koyu/açık semantik tokenlar
-│   ├── android/                           # Capacitor 8 Android projesi (versionCode 404)
+│   ├── android/                           # Capacitor 8 Android projesi (versionCode 405)
 │   └── src-tauri/                         # Rust Tauri v2 (Tray, Global Shortcut, Overlay, Game Detect)
 ├── server/                                # Node.js + Express + Socket.io + SQLite WAL + LiveKit Proxy
 │   └── src/
@@ -213,10 +223,10 @@ discord-cakma/
 │       └── index.ts                       # Ana sunucu giriş noktası
 ├── dedicated-server/                      # Lisanslı bağımsız ses & sohbet sunucusu (SQLite WAL/MOS parity)
 ├── shared/                                # İstemci & sunucu ortak sözleşmeleri (contracts.ts)
-├── deploy/                                # Coturn, Dedicated ve iOS dağıtım yapılandırmaları
+├── deploy/                                # Coturn, Dedicated, iOS, Release Runbook & Prometheus/Grafana
 ├── downloads/                             # İmzalı Cakma-Setup.exe, Cakma.apk, .sha256 ve latest.json
-├── scripts/                               # Masaüstü, macOS ve Android sürüm paketleme betikleri
-├── tests/e2e/                             # 18 Playwright E2E test senaryosu (app.spec.ts .. v404)
+├── scripts/                               # Release, check-bundle-budget, load-test & publish-forgejo-release
+├── tests/e2e/                             # Playwright E2E + Axe WCAG 2.1 AA test senaryoları (v405)
 ├── start.sh                               # Linux / Pelican üretim başlatıcısı (LiveKit + server)
 └── update.sh                              # Sunucu güncelleme & yeniden başlatma betiği
 ```
@@ -227,6 +237,7 @@ discord-cakma/
 
 | Sürüm | Odak Alanı |
 | :--- | :--- |
+| **`v4.0.5`** | **Uçtan Uca Mimari Sertleştirme, Güvenlik & Erişilebilirlik:** Tüm non-test `.ts`/`.tsx` dosyalarının `<800` satır modülerleştirilmesi, sıfır `any` + `no-explicit-any: error`, Zod v4 `VALIDATION_ERROR`, lazy 5-dil i18n, Axe WCAG 2.1 AA, sanallaştırılmış `MemberList`, 110-istemcili `load-test.mjs`, AES-256-GCM/SSRF tatbikatı, `check:budget`, `LOG_FORMAT=json`, Prometheus/Grafana izleme ve Android `-BundleAab` |
 | **`v4.0.4`** | **Pro UX, Medya & Etkileşim Cilası:** Next-gen Pause/Undo/Swipe toast'lar, `NotificationCenterDrawer`, `#/@/>/*` + son ziyaretlerli `Ctrl+K`, `Alt+←/→` kanal geçmişi + breadcrumb, birleşik mobil ses kapsülü, 4x zoom/pan/rotate/filmstrip Lightbox, 5-dk gruplama, canlı Markdown önizleme & kod yapıştırma algılama, Kanban/Wiki/Forum yükseltmeleri ve mobil BottomSheet profil kartı |
 | **`v4.0.3`** | **Spatial Glass UX Yenilemesi:** Sürüklenebilir kenar çubukları, `Ctrl+\` Zen Modu, Split-View, sadeleştirilmiş header araç menüsü, Yüzen Markdown Toolbar, Bento medya + Spoiler, Spotlight/Filmstrip/Gallery ses sahnesi, canlı ses spektrumu ve `Otomatik (Sistem)` teması |
 | **`v4.0.2`** | **Tam SQLite WAL, SFU E2EE & 5-Bağlam:** Tüm depoların SQLite WAL birleşimi, Dedicated sunucu parity, LiveKit SFU E2EE, WASAPI, VIP Rol Mağazası, OpenAPI 3.1 `/api/docs`, SIEM JSONL, IndexedDB Outbox v2 ve 5-bağlam mimarisi |

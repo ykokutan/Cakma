@@ -1,0 +1,55 @@
+{
+  "title": "Çakma Platform Observability Overview",
+  "uid": "cakma-v405-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "tags": ["cakma", "webrtc", "nodejs"],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Online Users",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [{ "expr": "cakma_online_users", "legendFormat": "{{job}}" }]
+    },
+    {
+      "id": 2,
+      "title": "Active Voice Rooms",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [{ "expr": "cakma_active_voice_rooms", "legendFormat": "{{job}}" }]
+    },
+    {
+      "id": 3,
+      "title": "Voice Participants",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [{ "expr": "cakma_voice_participants", "legendFormat": "{{job}}" }]
+    },
+    {
+      "id": 4,
+      "title": "Average Voice MOS (ITU-T)",
+      "type": "gauge",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [{ "expr": "cakma_voice_mos_avg", "legendFormat": "MOS" }]
+    },
+    {
+      "id": 5,
+      "title": "Memory Usage (RSS & Heap MiB)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        { "expr": "cakma_memory_rss_mb", "legendFormat": "RSS ({{job}})" },
+        { "expr": "cakma_memory_heap_used_mb", "legendFormat": "Heap ({{job}})" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Server Uptime (seconds)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [{ "expr": "cakma_uptime_seconds", "legendFormat": "{{job}}" }]
+    }
+  ]
+}

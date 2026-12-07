@@ -21,7 +21,9 @@ jobs:
       - name: Install Workspace Lint Dependencies
         run: npm ci
       - name: Run Workspace ESLint
-        run: npm run lint
+        run: npm run lint -- --quiet
+      - name: Security Audit (Root Deps)
+        run: npm audit --omit=dev --audit-level=high
 
   server:
     runs-on: ubuntu-latest
@@ -60,6 +62,8 @@ jobs:
       - name: TypeScript & Vite Production Build
         working-directory: client
         run: npm run build
+      - name: Verify Bundle & File-Size Budgets
+        run: npm run check:budget
       - name: Security Audit (Client Prod Deps)
         working-directory: client
         run: npm audit --omit=dev --audit-level=high

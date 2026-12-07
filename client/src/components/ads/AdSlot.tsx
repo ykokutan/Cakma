@@ -32,7 +32,7 @@ const ACCENT_STYLES: Record<
     border: 'border-indigo-400/25 hover:border-indigo-400/45',
     bg: 'from-indigo-500/[0.11] via-slate-900/60 to-cyan-500/[0.06]',
     badge: 'bg-indigo-500/20 border-indigo-400/35 text-indigo-200',
-    button: 'bg-indigo-500 hover:bg-indigo-400 text-white shadow-indigo-500/25',
+    button: 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-500/25',
     iconBg: 'bg-indigo-500/15 border-indigo-400/30 text-indigo-300',
   },
   emerald: {
@@ -53,7 +53,7 @@ const ACCENT_STYLES: Record<
     border: 'border-rose-400/25 hover:border-rose-400/45',
     bg: 'from-rose-500/[0.11] via-slate-900/60 to-pink-500/[0.06]',
     badge: 'bg-rose-500/20 border-rose-400/35 text-rose-200',
-    button: 'bg-rose-500 hover:bg-rose-400 text-white shadow-rose-500/25',
+    button: 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-500/25',
     iconBg: 'bg-rose-500/15 border-rose-400/30 text-rose-300',
   },
   cyan: {

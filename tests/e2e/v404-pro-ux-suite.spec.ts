@@ -5,9 +5,9 @@ test.describe('Çakma v4.0.4 Pro UX, Media & Productivity Suite', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    // 1. Live v4.0.4 Version Badge & Auth Login
+    // 1. Live v4.0.x Version Badge & Auth Login
     await page.goto('/');
-    await expect(page.getByText('v4.0.4').first()).toBeVisible();
+    await expect(page.getByText(/^v4\.0\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

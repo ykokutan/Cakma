@@ -235,7 +235,7 @@ export function registerAllHttpAndBackgroundFeatures(ctx: FeatureModulesContext)
     requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
     addAuditLog: ctx.addAuditLog,
   });
-  registerOpenApiDocsRoutes(app, { getVersion: () => '4.0.4' });
+  registerOpenApiDocsRoutes(app, { getVersion: () => '4.0.5' });
 
   const paymentHubStore = new PaymentHubStore(path.join(persistentDir, 'payment_hub.json'));
   registerPaymentHubRoutes(app, {

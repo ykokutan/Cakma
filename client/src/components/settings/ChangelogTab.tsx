@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v4.0.4 - Latest */}
-        <div className="p-3.5 rounded-xl bg-gradient-to-br from-sky-500/[0.14] via-emerald-500/[0.10] to-indigo-500/[0.06] border border-sky-400/35 space-y-2">
+        {/* v4.0.5 - Latest */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-emerald-500/[0.14] via-sky-500/[0.10] to-indigo-500/[0.06] border border-emerald-400/35 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-emerald-200">v4.0.5 — Uçtan Uca Mimari Sertleştirme, Güvenlik &amp; Erişilebilirlik</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-100 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
+            <li><span className="text-emerald-300 font-medium">Modüler Mimari &amp; Sıfır `any`:</span> İstemci, sunucu ve dedicated kaynaklarının tamamı &lt;800 satır modüllere bölündü; Zod v4 istek/soket doğrulama şemaları (`VALIDATION_ERROR`) ve katı ESLint `no-explicit-any: error` devreye alındı.</li>
+            <li><span className="text-sky-300 font-medium">Lazy 5-Dil i18n &amp; WCAG 2.1 AA:</span> TR/EN/DE/RU/FR sözlükleri dinamik `import()` parçalarına bölündü (`347 kB` ana paket); Axe WCAG 2.1 AA denetiminden 0 kritik/ciddi ihlal ile geçildi.</li>
+            <li><span className="text-violet-300 font-medium">Üye Listesi Sanallaştırma &amp; Ölçek:</span> 500+ üyeli sunucular için kaydırmalı DOM sanallaştırma, 110 eşzamanlı istemci yük testi ve AES-256-GCM/SSRF/CSP güvenlik tatbikatı eklendi.</li>
+            <li><span className="text-amber-300 font-medium">CI Bütçesi, İzleme &amp; AAB:</span> Otomatik `check:budget` (`&lt;=380 kB`), yapılandırılmış `LOG_FORMAT=json` loglama, Prometheus/Grafana panosu, Android `-BundleAab` ve sıfır yüksek/kritik üretim bağımlılığı açığı sağlandı.</li>
+          </ul>
+        </div>
+
+        {/* v4.0.4 */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-sky-500/[0.10] via-emerald-500/[0.06] to-indigo-500/[0.04] border border-white/10 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-sky-200">v4.0.4 — Pro UX, Medya &amp; Etkileşim Cilası</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/30 text-sky-100 font-semibold">Yeni</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
             <li><span className="text-emerald-300 font-medium">Gelişmiş Komut Paleti &amp; Geçmiş Çubuğu:</span> `Ctrl+K` akıllı `#/@/&gt;/*` ön ek çipleri, son ziyaret edilenler, vurgulanan eşleşmeler, Alt+Sol/Sağ kanal geçmişi düğmeleri ve tıklanabilir breadcrumb eklendi.</li>
