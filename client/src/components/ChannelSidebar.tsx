@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useRef, useEffect, useCallback, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
@@ -53,7 +53,13 @@ import {
   MessagesSquare,
   FolderPlus,
   GripVertical,
+  Search,
+  Star,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
+import { EmptyState } from './ui/EmptyState';
+import { loadFavoriteChannels, toggleFavoriteChannel } from '../utils/uiLayoutPrefs';
 import { useChannelDrafts } from '../utils/channelDrafts';
 import type { NotificationLevel } from '../utils/notificationPrefs';
 import { ActivitySelectorModal } from './ActivitySelectorModal';
@@ -148,6 +154,52 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   const { moveVoiceUser, updateUserActivity, openDiagnostics, fetchChannelStreamThumbnails, unlockedChannelIds, unlockChannel, voicePasswordError, clearVoicePasswordError, createServerInvite, storeSettings, reorderChannel, reorderChannelsBatch, createCategory, renameCategory, deleteCategory, adminDeleteChannel, updateProfileDetails, updateChannelSettings, notificationPrefs, setTargetNotificationPref, leaveServer, updateServerNickname } = useWorkspace();
   const ping = useNetworkPing();
   const drafts = useChannelDrafts();
+  const [channelFilter, setChannelFilter] = useState('');
+  const [favoriteChannelIds, setFavoriteChannelIds] = useState<string[]>(() =>
+    loadFavoriteChannels(activeServer?.id || '')
+  );
+  const channelScrollRef = useRef<HTMLDivElement | null>(null);
+  const [offscreenUnread, setOffscreenUnread] = useState<{ topId: string | null; bottomId: string | null }>({
+    topId: null,
+    bottomId: null,
+  });
+
+  useEffect(() => {
+    setChannelFilter('');
+    setFavoriteChannelIds(loadFavoriteChannels(activeServer?.id || ''));
+  }, [activeServer?.id]);
+
+  const recomputeOffscreenUnreads = useCallback(() => {
+    const container = channelScrollRef.current;
+    if (!container) {
+      setOffscreenUnread({ topId: null, bottomId: null });
+      return;
+    }
+    const scrollTop = container.scrollTop;
+    const viewBottom = scrollTop + container.clientHeight;
+    let topId: string | null = null;
+    let bottomId: string | null = null;
+    const els = container.querySelectorAll<HTMLElement>('[data-unread-channel]');
+    els.forEach((el) => {
+      const chId = el.getAttribute('data-unread-channel');
+      if (!chId) return;
+      const top = el.offsetTop;
+      const bottom = top + el.offsetHeight;
+      if (bottom < scrollTop + 6 && !topId) {
+        topId = chId;
+      } else if (top > viewBottom - 6 && !bottomId) {
+        bottomId = chId;
+      }
+    });
+    setOffscreenUnread((prev) =>
+      prev.topId === topId && prev.bottomId === bottomId ? prev : { topId, bottomId }
+    );
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(recomputeOffscreenUnreads, 60);
+    return () => window.clearTimeout(timer);
+  }, [recomputeOffscreenUnreads, activeServer?.id, unreadCounts, channelFilter, favoriteChannelIds]);
 
   useEffect(() => {
     const chId = hoveredStreamPreview?.channelId;
@@ -365,6 +417,10 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
     );
   }
 
+  const normalizedFilter = channelFilter.trim().toLowerCase();
+  const filterChannelMatch = (ch: Channel) =>
+    !normalizedFilter || ch.name.toLowerCase().includes(normalizedFilter);
+
   const sortedCategories = [...(activeServer.categories || [])].sort(
     (a, b) => a.position - b.position
   );
@@ -372,8 +428,23 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   const sortedChannels = [...activeServer.channels].sort(
     (a, b) => (a.position ?? 0) - (b.position ?? 0)
   );
-  const textChannels = sortedChannels.filter((c) => c.type !== 'voice' && c.type !== 'stage');
-  const voiceChannels = sortedChannels.filter((c) => c.type === 'voice' || c.type === 'stage');
+  const visibleChannels = sortedChannels.filter(filterChannelMatch);
+  const textChannels = visibleChannels.filter((c) => c.type !== 'voice' && c.type !== 'stage');
+  const voiceChannels = visibleChannels.filter((c) => c.type === 'voice' || c.type === 'stage');
+  const favoriteChannels = visibleChannels.filter((c) => favoriteChannelIds.includes(c.id));
+
+  const handleToggleFavorite = (chId: string) => {
+    if (!activeServer) return;
+    setFavoriteChannelIds(toggleFavoriteChannel(activeServer.id, chId));
+  };
+
+  const scrollToUnreadChannel = (channelId: string | null) => {
+    if (!channelId || !channelScrollRef.current) return;
+    const el = channelScrollRef.current.querySelector<HTMLElement>(`[data-unread-channel="${channelId}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   const connectedVoiceChannel = activeServer.channels.find(
     (c) => c.id === connectedVoiceChannelId
@@ -389,10 +460,12 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
     const mentions = !isActive ? (mentionCounts[channel.id] || 0) : 0;
     const isMutedPref = notificationPrefs[channel.id] === 'muted';
     const isDropTarget = dragOverChannelTargetId === channel.id && draggingChannelId !== channel.id;
+    const isFavorite = favoriteChannelIds.includes(channel.id);
 
     return (
       <React.Fragment key={channel.id}>
       <div
+        data-unread-channel={unread > 0 ? channel.id : undefined}
         draggable={canManageChannels && !channel.isTempCreatorChannel}
         onDragStart={(e) => {
           if (!canManageChannels || channel.isTempCreatorChannel) return;
@@ -468,6 +541,20 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
               <Pencil className="w-3 h-3" />
             </span>
           )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleToggleFavorite(channel.id);
+            }}
+            className={`w-5 h-5 rounded-md hover:bg-white/10 items-center justify-center transition ${
+              isFavorite ? 'flex text-amber-300' : 'hidden group-hover:flex text-white/40 hover:text-amber-300'
+            }`}
+            title={isFavorite ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}
+            aria-label={isFavorite ? `${channel.name} favorilerden çıkar` : `${channel.name} favorilere ekle`}
+          >
+            <Star className={`w-3 h-3 ${isFavorite ? 'fill-amber-300' : ''}`} />
+          </button>
           {canManageChannels && (
             <button
               type="button"
@@ -699,6 +786,24 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {!isTempCreator && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleToggleFavorite(channel.id);
+                }}
+                className={`w-5 h-5 rounded-md hover:bg-white/10 items-center justify-center transition ${
+                  favoriteChannelIds.includes(channel.id)
+                    ? 'flex text-amber-300'
+                    : 'hidden group-hover:flex text-white/40 hover:text-amber-300'
+                }`}
+                title={favoriteChannelIds.includes(channel.id) ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}
+                aria-label={favoriteChannelIds.includes(channel.id) ? `${channel.name} favorilerden çıkar` : `${channel.name} favorilere ekle`}
+              >
+                <Star className={`w-3 h-3 ${favoriteChannelIds.includes(channel.id) ? 'fill-amber-300' : ''}`} />
+              </button>
+            )}
             {canManageChannels && (
             <button
               type="button"
@@ -1318,7 +1423,73 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
           </div>
         </div>
       ) : (
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        {offscreenUnread.topId && (
+          <button
+            type="button"
+            onClick={() => scrollToUnreadChannel(offscreenUnread.topId)}
+            className="absolute top-2 left-1/2 -translate-x-1/2 z-20 px-2.5 py-1 rounded-full spatial-capsule border border-cyan-400/40 text-[10px] font-bold text-cyan-200 flex items-center gap-1 shadow-xl animate-capsule-pop"
+          >
+            <ArrowUp className="w-3 h-3" />
+            <span>Okunmamış</span>
+          </button>
+        )}
+        <div
+          ref={channelScrollRef}
+          onScroll={recomputeOffscreenUnreads}
+          className="flex-1 overflow-y-auto px-3 py-3 space-y-4"
+        >
+        {/* Quick Channel Filter */}
+        <div className="relative flex items-center">
+          <Search className="w-3.5 h-3.5 text-white/40 absolute left-2.5 pointer-events-none" />
+          <input
+            type="text"
+            value={channelFilter}
+            onChange={(e) => setChannelFilter(e.target.value)}
+            placeholder="Kanal ara..."
+            aria-label="Kanallarda filtrele"
+            className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] focus:bg-white/[0.08] border border-white/[0.08] focus:border-white/20 text-xs text-white placeholder-white/40 outline-none transition"
+          />
+          {channelFilter && (
+            <button
+              type="button"
+              onClick={() => setChannelFilter('')}
+              aria-label="Kanal filtresini temizle"
+              className="absolute right-2 p-0.5 rounded-md text-white/45 hover:text-white hover:bg-white/10 transition"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+
+        {/* Favorite Channels Section */}
+        {favoriteChannels.length > 0 && (
+          <div className="space-y-1">
+            <div className="px-2 text-[11px] font-semibold text-amber-300/80 uppercase tracking-wider flex items-center gap-1.5">
+              <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
+              <span>Favori Kanallar</span>
+            </div>
+            <div className="space-y-0.5">
+              {favoriteChannels.map((ch, idx) =>
+                ch.type === 'voice' || ch.type === 'stage'
+                  ? renderVoiceRow(ch, favoriteChannels, idx)
+                  : renderNonVoiceRow(ch, favoriteChannels, idx)
+              )}
+            </div>
+          </div>
+        )}
+
+        {normalizedFilter && visibleChannels.length === 0 && (
+          <EmptyState
+            compact
+            icon={<Search className="w-4 h-4 text-white/60" />}
+            title="Kanal bulunamadı"
+            description={`"${channelFilter.trim()}" ile eşleşen kanal yok.`}
+            actionLabel="Filtreyi Temizle"
+            onAction={() => setChannelFilter('')}
+          />
+        )}
+
         {/* Server Events Button */}
         {activeServer && (
           <button
@@ -1402,7 +1573,8 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
 
             {/* Custom Channel Categories */}
             {sortedCategories.map((cat) => {
-              const catChannels = sortedChannels.filter((c) => c.categoryId === cat.id);
+              const catChannels = visibleChannels.filter((c) => c.categoryId === cat.id);
+              if (normalizedFilter && catChannels.length === 0) return null;
               const isCatCollapsed = Boolean(collapsedCategories[cat.id]);
               return (
                 <div key={cat.id} className="space-y-1">
@@ -1568,6 +1740,17 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
               )}
             </div>
           </>
+        )}
+        </div>
+        {offscreenUnread.bottomId && (
+          <button
+            type="button"
+            onClick={() => scrollToUnreadChannel(offscreenUnread.bottomId)}
+            className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 px-2.5 py-1 rounded-full spatial-capsule border border-cyan-400/40 text-[10px] font-bold text-cyan-200 flex items-center gap-1 shadow-xl animate-capsule-pop"
+          >
+            <ArrowDown className="w-3 h-3" />
+            <span>Okunmamış</span>
+          </button>
         )}
       </div>
       )}

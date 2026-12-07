@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   BellOff,
@@ -16,9 +16,11 @@ import {
   LayoutGrid,
   Lock,
   LogOut,
+  Maximize2,
   Megaphone,
   Menu,
   MessagesSquare,
+  Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
   Phone,
@@ -35,6 +37,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { BottomSheet } from '../ui/BottomSheet';
 import { AvatarView } from '../AvatarView';
 import { t, type AppLanguage } from '../../utils/i18n';
 import { appConfirm } from '../../utils/appDialogs';
@@ -191,7 +194,243 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
   onChangeSearchQuery,
   onShowSmartFilters,
   onToggleSmartFilters,
+  isZenMode = false,
+  onToggleZenMode,
 }) => {
+  const [isTopicOpen, setIsTopicOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    setIsTopicOpen(false);
+  }, [activeChannel?.id]);
+
+  const handleSummarizeClick = async () => {
+    if (isSummarizing || messages.length === 0) return;
+    onSetIsSummarizing(true);
+    const e2eeLocalOnly = Boolean(isDM || activeGroupDm?.e2eeEnabled);
+    const entries = messages.slice(-100).map((m) => ({
+      author: m.author.username,
+      content: decryptedDmMap[m.id] || m.content || '',
+      timestamp: m.timestamp,
+    }));
+    try {
+      if (e2eeLocalOnly) {
+        const localDigest = summarizeConversationLocally(entries, { channelName: activeChannel.name });
+        onOpenSummaryModal({ digest: localDigest, isE2eeLocalOnly: true });
+      } else {
+        const resp = await authFetch(currentServerHost, '/api/chat/summarize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channelName: activeChannel.name, entries }),
+        });
+        const data = await resp.json().catch(() => null);
+        if (resp.ok && data?.ok && data.digest) {
+          onOpenSummaryModal({ digest: data.digest, isE2eeLocalOnly: false });
+        } else {
+          const localDigest = summarizeConversationLocally(entries, { channelName: activeChannel.name });
+          onOpenSummaryModal({ digest: localDigest, isE2eeLocalOnly: false });
+        }
+      }
+    } catch {
+      const localDigest = summarizeConversationLocally(entries, { channelName: activeChannel.name });
+      onOpenSummaryModal({ digest: localDigest, isE2eeLocalOnly: e2eeLocalOnly });
+    } finally {
+      onSetIsSummarizing(false);
+    }
+  };
+
+  const toolsMenuContent = (
+    <div className="space-y-2.5 text-xs text-white">
+      <div className="space-y-0.5">
+        <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/45">
+          Görünüm &amp; Akıllı Araçlar
+        </div>
+        {onToggleZenMode && (
+          <button
+            type="button"
+            onClick={() => {
+              onToggleZenMode();
+              onCloseToolsMenu();
+            }}
+            className="w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+          >
+            <span className="flex items-center gap-2.5">
+              {isZenMode ? (
+                <Minimize2 className="w-4 h-4 text-cyan-300 shrink-0" />
+              ) : (
+                <Maximize2 className="w-4 h-4 text-cyan-300 shrink-0" />
+              )}
+              <span>Zen / Odak Modu</span>
+            </span>
+            <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white/60 font-mono">Ctrl+\</kbd>
+          </button>
+        )}
+        {activeChannel.type !== 'wiki' && activeChannel.type !== 'kanban' && (
+          <button
+            type="button"
+            disabled={isSummarizing || messages.length === 0}
+            onClick={() => {
+              void handleSummarizeClick();
+              onCloseToolsMenu();
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left disabled:opacity-40"
+          >
+            <Sparkles className={`w-4 h-4 text-indigo-300 shrink-0 ${isSummarizing ? 'animate-spin' : ''}`} />
+            <span>{isSummarizing ? 'Özetleniyor...' : 'Özetle (Ben yokken ne oldu?)'}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            onOpenGlobalInbox();
+            onCloseToolsMenu();
+          }}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+        >
+          <Inbox className="w-4 h-4 text-cyan-400 shrink-0" />
+          <span>Gelen Kutusu &amp; Global Arama</span>
+        </button>
+        {canBulkDelete && (
+          <button
+            type="button"
+            onClick={() => {
+              onToggleBulkSelect();
+              onCloseToolsMenu();
+            }}
+            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl transition text-left ${
+              bulkSelectMode ? 'bg-rose-500/20 text-rose-200' : 'hover:bg-white/10'
+            }`}
+          >
+            <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{bulkSelectMode ? 'Toplu Silmeyi Kapat' : 'Mesajları Toplu Seç ve Sil'}</span>
+          </button>
+        )}
+      </div>
+
+      <div className="border-t border-white/10 pt-2 space-y-0.5">
+        <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/45">
+          Topluluk &amp; Medya
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            onOpenMediaModal();
+            onCloseToolsMenu();
+          }}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+        >
+          <ImageIcon className="w-4 h-4 text-pink-400 shrink-0" />
+          <span>Medya &amp; Dosya Galerisi</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onOpenBookmarksModal();
+            onCloseToolsMenu();
+          }}
+          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+        >
+          <span className="flex items-center gap-2.5">
+            <Bookmark className="w-4 h-4 text-cyan-400 shrink-0" />
+            <span>Kaydedilen Mesajlar</span>
+          </span>
+          {bookmarkedMessages.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-bold">
+              {bookmarkedMessages.length}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onOpenChatMiniGames();
+            onCloseToolsMenu();
+          }}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+        >
+          <Gamepad2 className="w-4 h-4 text-purple-400 shrink-0" />
+          <span>Aktiviteler &amp; Mini Oyunlar</span>
+        </button>
+        {onOpenCollabPad && (
+          <button
+            type="button"
+            onClick={() => {
+              onOpenCollabPad();
+              onCloseToolsMenu();
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+          >
+            <FileText className="w-4 h-4 text-sky-400 shrink-0" />
+            <span>Ortak Kod &amp; Not Defteri</span>
+          </button>
+        )}
+        {activeServer && !isDirectSpace && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenLeaderboard();
+                onCloseToolsMenu();
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+            >
+              <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>Sunucu Liderlik Tablosu</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenEventsModal();
+                onCloseToolsMenu();
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+            >
+              <Calendar className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Sunucu Etkinlikleri</span>
+            </button>
+          </>
+        )}
+      </div>
+
+      <div className="border-t border-white/10 pt-2 space-y-0.5">
+        <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/45">
+          Dışa Aktarım
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            onExportTranscript('md');
+            onCloseToolsMenu();
+          }}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+        >
+          <Download className="w-4 h-4 text-cyan-400 shrink-0" />
+          <span>{t(language, 'exportTranscript')} (.md)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onExportTranscript('json');
+            onCloseToolsMenu();
+          }}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
+        >
+          <FileText className="w-4 h-4 text-indigo-400 shrink-0" />
+          <span>{t(language, 'exportTranscript')} (.json)</span>
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <header className="relative z-30 h-14 px-3 sm:px-5 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0 bg-white/[0.02] backdrop-blur-2xl select-none">
       <div className="flex items-center gap-2 sm:gap-2.5 min-w-[110px] flex-1">
@@ -307,9 +546,44 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
                   </span>
                 )}
               </div>
-              <span className="text-[11px] text-white/40 hidden sm:block truncate">
-                {activeServer.name}
-              </span>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[11px] text-white/40 hidden sm:inline truncate shrink-0">
+                  {activeServer.name}
+                </span>
+                {activeChannel.topic && (
+                  <div className="relative hidden md:block min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsTopicOpen((v) => !v)}
+                      className="text-[11px] text-white/55 hover:text-white/90 truncate max-w-[200px] pl-2 border-l border-white/15 transition text-left"
+                      title={activeChannel.topic}
+                    >
+                      {activeChannel.topic}
+                    </button>
+                    {isTopicOpen && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute left-0 top-7 z-50 w-72 p-3 rounded-2xl spatial-popover shadow-2xl text-xs text-white/85 leading-relaxed animate-capsule-pop"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-white/45">
+                            Kanal Konusu
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setIsTopicOpen(false)}
+                            className="text-white/45 hover:text-white"
+                            aria-label="Konuyu kapat"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <p className="break-words">{activeChannel.topic}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -505,6 +779,31 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
           )
         )}
 
+        <button
+          type="button"
+          onClick={onOpenSearchModal}
+          className="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center transition text-blue-400"
+          title="Gelişmiş Sohbet Araması & Işınlanma"
+          aria-label="Gelişmiş Sohbet Araması"
+        >
+          <Search className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenPinModal}
+          className="relative w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center transition"
+          title="Sabitlenmiş Mesajlar"
+          aria-label="Sabitlenmiş Mesajlar"
+        >
+          <Pin className={`w-4 h-4 ${messages.some((m) => m.isPinned) ? 'text-amber-400' : ''}`} />
+          {messages.filter((m) => m.isPinned).length > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-amber-500 text-black text-[10px] font-bold flex items-center justify-center">
+              {messages.filter((m) => m.isPinned).length}
+            </span>
+          )}
+        </button>
+
         {/* Working Channel Notification Popover */}
         <div className="relative" onClick={(e) => e.stopPropagation()}>
           <button
@@ -562,101 +861,6 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
           )}
         </div>
 
-        {activeChannel.type !== 'wiki' && activeChannel.type !== 'kanban' && (
-          <button
-            type="button"
-            disabled={isSummarizing || messages.length === 0}
-            onClick={async () => {
-              if (isSummarizing || messages.length === 0) return;
-              onSetIsSummarizing(true);
-              const e2eeLocalOnly = Boolean(isDM || activeGroupDm?.e2eeEnabled);
-              const entries = messages.slice(-100).map((m) => ({
-                author: m.author.username,
-                content: decryptedDmMap[m.id] || m.content || '',
-                timestamp: m.timestamp,
-              }));
-              try {
-                if (e2eeLocalOnly) {
-                  const localDigest = summarizeConversationLocally(entries, { channelName: activeChannel.name });
-                  onOpenSummaryModal({ digest: localDigest, isE2eeLocalOnly: true });
-                } else {
-                  const resp = await authFetch(currentServerHost, '/api/chat/summarize', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ channelName: activeChannel.name, entries }),
-                  });
-                  const data = await resp.json().catch(() => null);
-                  if (resp.ok && data?.ok && data.digest) {
-                    onOpenSummaryModal({ digest: data.digest, isE2eeLocalOnly: false });
-                  } else {
-                    const localDigest = summarizeConversationLocally(entries, { channelName: activeChannel.name });
-                    onOpenSummaryModal({ digest: localDigest, isE2eeLocalOnly: false });
-                  }
-                }
-              } catch {
-                const localDigest = summarizeConversationLocally(entries, { channelName: activeChannel.name });
-                onOpenSummaryModal({ digest: localDigest, isE2eeLocalOnly: e2eeLocalOnly });
-              } finally {
-                onSetIsSummarizing(false);
-              }
-            }}
-            className="px-2.5 h-8 rounded-full bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-indigo-200 text-[11px] font-semibold flex items-center gap-1.5 transition disabled:opacity-40"
-            title="Ben yokken ne oldu? Son konuşmaları özetle"
-          >
-            <Sparkles className={`w-3.5 h-3.5 ${isSummarizing ? 'animate-spin' : ''}`} />
-            <span className="hidden md:inline">{isSummarizing ? 'Özetleniyor...' : 'Özetle'}</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={onOpenPinModal}
-          className="relative w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center transition"
-          title="Sabitlenmiş Mesajlar"
-          aria-label="Sabitlenmiş Mesajlar"
-        >
-          <Pin className={`w-4 h-4 ${messages.some((m) => m.isPinned) ? 'text-amber-400' : ''}`} />
-          {messages.filter((m) => m.isPinned).length > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-amber-500 text-black text-[10px] font-bold flex items-center justify-center">
-              {messages.filter((m) => m.isPinned).length}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenGlobalInbox}
-          className="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center transition text-cyan-400"
-          title="Gelen Kutusu & Global Arama"
-          aria-label="Gelen Kutusu ve Global Arama"
-        >
-          <Inbox className="w-4 h-4" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenSearchModal}
-          className="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center transition text-blue-400"
-          title="Gelişmiş Sohbet Araması & Işınlanma"
-          aria-label="Gelişmiş Sohbet Araması"
-        >
-          <Search className="w-4 h-4" />
-        </button>
-
-        {canBulkDelete && (
-          <button
-            type="button"
-            onClick={onToggleBulkSelect}
-            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
-              bulkSelectMode ? 'bg-rose-500/25 text-rose-300 border border-rose-400/40' : 'hover:bg-white/10 text-white/75'
-            }`}
-            title={bulkSelectMode ? 'Toplu Silmeyi Kapat' : 'Mesajları Toplu Seç ve Sil'}
-            aria-label="Mesajları Toplu Sil"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        )}
-
         <button
           type="button"
           onClick={onToggleMembers}
@@ -669,7 +873,7 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
           <Users className="w-4 h-4" />
         </button>
 
-        {/* Secondary Channel Tools Overflow Popover */}
+        {/* Secondary Channel Tools Overflow Popover / Mobile Bottom Sheet */}
         <div className="relative" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
@@ -681,120 +885,22 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
             aria-label={t(language, 'channelTools')}
           >
             <LayoutGrid className="w-4 h-4" />
-            {bookmarkedMessages.length > 0 && (
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-cyan-400" />
+            {(bookmarkedMessages.length > 0 || bulkSelectMode) && (
+              <span className={`absolute top-1 right-1 w-2 h-2 rounded-full ${bulkSelectMode ? 'bg-rose-400' : 'bg-cyan-400'}`} />
             )}
           </button>
-          {isToolsMenuOpen && (
-            <div className="absolute right-0 top-11 z-50 w-56 rounded-2xl ios-glass border border-white/15 shadow-2xl p-1.5 text-xs text-white animate-fade-in">
-              <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/55 border-b border-white/10 mb-1">
-                {t(language, 'channelTools')}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenMediaModal();
-                  onCloseToolsMenu();
-                }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
-              >
-                <ImageIcon className="w-4 h-4 text-pink-400 shrink-0" />
-                <span>Medya &amp; Dosya Galerisi</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenBookmarksModal();
-                  onCloseToolsMenu();
-                }}
-                className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Bookmark className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>Kaydedilen Mesajlar</span>
-                </span>
-                {bookmarkedMessages.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-bold">
-                    {bookmarkedMessages.length}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenChatMiniGames();
-                  onCloseToolsMenu();
-                }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
-              >
-                <Gamepad2 className="w-4 h-4 text-purple-400 shrink-0" />
-                <span>Aktiviteler &amp; Mini Oyunlar</span>
-              </button>
-              {onOpenCollabPad && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenCollabPad();
-                    onCloseToolsMenu();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
-                >
-                  <FileText className="w-4 h-4 text-sky-400 shrink-0" />
-                  <span>Ortak Kod &amp; Not Defteri</span>
-                </button>
-              )}
-              {activeServer && !isDirectSpace && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onOpenLeaderboard();
-                      onCloseToolsMenu();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
-                  >
-                    <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>Sunucu Liderlik Tablosu</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onOpenEventsModal();
-                      onCloseToolsMenu();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
-                  >
-                    <Calendar className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Sunucu Etkinlikleri</span>
-                  </button>
-                </>
-              )}
-              <div className="my-1 border-t border-white/10 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onExportTranscript('md');
-                    onCloseToolsMenu();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
-                >
-                  <Download className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>{t(language, 'exportTranscript')} (.md)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onExportTranscript('json');
-                    onCloseToolsMenu();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/10 transition text-left"
-                >
-                  <FileText className="w-4 h-4 text-indigo-400 shrink-0" />
-                  <span>{t(language, 'exportTranscript')} (.json)</span>
-                </button>
-              </div>
+          {isToolsMenuOpen && !isMobileViewport && (
+            <div className="absolute right-0 top-11 z-50 w-64 max-h-[75vh] overflow-y-auto rounded-2xl spatial-popover border border-white/15 shadow-2xl p-2 animate-capsule-pop">
+              {toolsMenuContent}
             </div>
           )}
+          <BottomSheet
+            isOpen={isToolsMenuOpen && isMobileViewport}
+            onClose={onCloseToolsMenu}
+            title={t(language, 'channelTools')}
+          >
+            {toolsMenuContent}
+          </BottomSheet>
         </div>
 
         <div className="relative hidden xl:flex items-center gap-1 ml-1">
