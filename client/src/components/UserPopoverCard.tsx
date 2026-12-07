@@ -26,6 +26,7 @@ import { formatElapsedPlaytime } from '../utils/gameDetectionRules';
 import { getNameGradientClass } from '../utils/cosmeticsCatalog';
 import { formatConnectionSummary, getProviderDisplayMeta } from '../utils/oauthClient';
 import { ACHIEVEMENTS_CATALOG } from '../utils/achievementsCatalog';
+import { BottomSheet } from './ui/BottomSheet';
 
 interface UserPopoverCardProps {
   user: User;
@@ -52,10 +53,19 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
   onClose,
   onOpenFullProfile,
 }) => {
-  const { openDirectMessage } = useChat();
+  const { openDirectMessage, servers } = useChat();
   const { startDirectCall } = useSocial();
   const { userVolumes, setUserVolume, socket, userNotes, setUserNote, showcaseBadges } = useWorkspace();
   const [quickDmText, setQuickDmText] = useState('');
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 768
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const noteKey = user.username.toLowerCase();
   const [noteDraft, setNoteDraft] = useState(() => userNotes?.[noteKey] || '');
   useEffect(() => {
@@ -94,6 +104,16 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
   const displayName = nickname || user.username;
   const localVol = userVolumes[user.id] ?? 100;
   const isOffline = user.status === 'offline';
+  const mutualServerCount = !isMe
+    ? servers.filter((s) =>
+        (s.members || []).some(
+          (m) =>
+            m.username.toLowerCase() === user.username.toLowerCase() ||
+            (user.accountId && m.userId === user.accountId) ||
+            (user.id && m.userId === user.id)
+        )
+      ).length
+    : 0;
 
   const handleSendQuickDm = (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,14 +129,9 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
     onClose();
   };
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-label={`${displayName} Hızlı Profil`}
-      onClick={(e) => e.stopPropagation()}
-      style={{ left: safeLeft, top: safeTop, width: cardWidth }}
-      className="fixed z-[9998] rounded-[24px] spatial-popover overflow-hidden text-white animate-capsule-pop"
-    >
+  const cardContent = (
+    <>
+      <div className="pointer-events-none absolute -top-8 inset-x-4 h-20 rounded-full bg-gradient-to-r from-sky-500/25 via-indigo-500/20 to-fuchsia-500/25 blur-2xl" />
       {/* Banner Strip */}
       <div className="relative h-20 overflow-hidden">
         {user.bannerImage ? (
@@ -133,14 +148,16 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
           />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-[#121520] via-transparent to-black/25" />
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 text-white/80 hover:text-white flex items-center justify-center transition"
-          title="Kapat (Esc)"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+        {!isMobileViewport && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 text-white/80 hover:text-white flex items-center justify-center transition"
+            title="Kapat (Esc)"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Avatar Row */}
@@ -190,7 +207,7 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
               </span>
             )}
           </div>
-          <div className="text-[11px] text-white/45 flex items-center gap-2 mt-0.5">
+          <div className="text-[11px] text-white/45 flex flex-wrap items-center gap-2 mt-0.5">
             <span>@{user.username}</span>
             {role && (
               <span
@@ -203,6 +220,11 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
               >
                 {role.icon && <span>{role.icon}</span>}
                 <span>{role.name}</span>
+              </span>
+            )}
+            {!isMe && mutualServerCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-white/[0.06] border border-white/10 text-[10px] text-white/70 font-medium">
+                {mutualServerCount} Ortak Sunucu
               </span>
             )}
           </div>
@@ -386,6 +408,28 @@ export const UserPopoverCard: React.FC<UserPopoverCardProps> = ({
           </div>
         )}
       </div>
+    </>
+  );
+
+  if (isMobileViewport) {
+    return (
+      <BottomSheet isOpen onClose={onClose} title={displayName}>
+        <div className="relative rounded-2xl overflow-hidden text-white">
+          {cardContent}
+        </div>
+      </BottomSheet>
+    );
+  }
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-label={`${displayName} Hızlı Profil`}
+      onClick={(e) => e.stopPropagation()}
+      style={{ left: safeLeft, top: safeTop, width: cardWidth }}
+      className="fixed z-[9998] rounded-[24px] spatial-popover overflow-hidden text-white animate-capsule-pop"
+    >
+      {cardContent}
     </div>,
     document.body
   );

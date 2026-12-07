@@ -169,7 +169,9 @@ import {
   Flag,
   Eye,
   EyeOff,
+  Code2,
 } from 'lucide-react';
+import { shouldGroupConsecutiveMessages, detectPastedCodeLanguage } from '../utils/proUxHelpers';
 
 interface ChatAreaProps {
   onToggleMembers: () => void;
@@ -577,6 +579,14 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   >([]);
   const [bulkSelectMode, setBulkSelectMode] = useState(false);
   const [selectedBulkIds, setSelectedBulkIds] = useState<Set<string>>(new Set());
+  const [showMarkdownPreview, setShowMarkdownPreview] = useState(false);
+  const [pastedCodeSuggestion, setPastedCodeSuggestion] = useState<{ language: string; snippet: string } | null>(null);
+
+  useEffect(() => {
+    if (!inputText.trim()) {
+      setPastedCodeSuggestion(null);
+    }
+  }, [inputText]);
 
   const measuredHeightsRef = useRef<Map<string, number>>(new Map());
   const rowElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -2454,11 +2464,9 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 const showDateDivider =
                   epochMs !== null &&
                   (prevEpochMs === null || getLocalDayKey(epochMs) !== getLocalDayKey(prevEpochMs));
-                const isSameAuthorAsPrev =
-                  prevMsg &&
-                  !showDateDivider &&
-                  prevMsg.author.id === msg.author.id &&
-                  prevMsg.timestamp === msg.timestamp;
+                const isSameAuthorAsPrev = Boolean(
+                  prevMsg && !showDateDivider && shouldGroupConsecutiveMessages(prevMsg, msg, 5 * 60 * 1000)
+                );
 
                 const isNewMessagesStart =
                   initialUnreadDividerCount > 0 &&
@@ -3931,6 +3939,56 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                   {composerSelection && composerSelection.end > composerSelection.start && (
                     <FloatingMarkdownToolbar onFormat={handleApplyMarkdownFormat} />
                   )}
+                  {pastedCodeSuggestion && (
+                    <div className="mb-2 px-3 py-1.5 rounded-xl bg-cyan-500/12 border border-cyan-400/30 flex items-center justify-between gap-2 text-xs text-cyan-100 animate-fade-in">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Code2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                        <span className="truncate">
+                          Çok satırlı <strong className="text-cyan-200">{pastedCodeSuggestion.language}</strong> kodu algılandı
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const { language: lang, snippet } = pastedCodeSuggestion;
+                            const fenced = `\`\`\`${lang}\n${snippet}\n\`\`\``;
+                            const next = inputText.includes(snippet)
+                              ? inputText.replace(snippet, fenced)
+                              : fenced;
+                            setInputText(next);
+                            if (activeDraftKey) setDraft(activeDraftKey, next);
+                            setPastedCodeSuggestion(null);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/40 text-[11px] font-semibold text-cyan-100 transition"
+                        >
+                          Kod bloğu olarak sar ({pastedCodeSuggestion.language})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPastedCodeSuggestion(null)}
+                          className="p-1 rounded-lg hover:bg-white/10 text-white/60 hover:text-white transition"
+                          aria-label="Kod önerisini kapat"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {showMarkdownPreview && inputText.trim().length > 0 && (
+                    <div
+                      data-testid="composer-markdown-preview"
+                      className="mb-2 px-3.5 py-2.5 rounded-2xl bg-[#131620]/95 border border-white/15 backdrop-blur-xl shadow-xl space-y-1 animate-fade-in"
+                    >
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/80 flex items-center gap-1.5">
+                        <Eye className="w-3 h-3" />
+                        <span>Canlı Markdown Önizleme</span>
+                      </div>
+                      <div className="text-sm text-white/90 break-words leading-relaxed">
+                        <InlineMarkdown text={inputText} customEmojis={activeServer?.customEmojis} />
+                      </div>
+                    </div>
+                  )}
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -4095,6 +4153,14 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                   onMouseUp={syncComposerSelection}
                   onKeyUp={syncComposerSelection}
                   onBlur={() => setComposerSelection(null)}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData?.getData('text/plain') || '';
+                    if (!pasted || pasted.includes('```')) return;
+                    const detected = detectPastedCodeLanguage(pasted);
+                    if (detected) {
+                      setPastedCodeSuggestion({ language: detected, snippet: pasted.trim() });
+                    }
+                  }}
                   onKeyDown={(e) => {
                     if (mentionCandidates.length > 0) {
                       if (e.key === 'ArrowDown') {
@@ -4172,6 +4238,21 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                   setChannelTtlMap((prev) => ({ ...prev, [activeDraftKey]: sec }));
                 }}
               />
+
+              <button
+                type="button"
+                onClick={() => setShowMarkdownPreview((prev) => !prev)}
+                aria-pressed={showMarkdownPreview}
+                aria-label="Mesaj önizlemesini aç/kapat"
+                title="Canlı Markdown Önizleme"
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition shrink-0 ${
+                  showMarkdownPreview
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40'
+                    : 'hover:bg-white/10 text-white/60 hover:text-cyan-300'
+                }`}
+              >
+                <Eye className="w-4 h-4" />
+              </button>
 
               <button
                 type="button"

@@ -10,7 +10,10 @@ import {
   Save,
   Lock,
   CheckCircle,
+  Clock,
+  List,
 } from 'lucide-react';
+import { estimateReadingMinutes, extractMarkdownHeadings } from '../../utils/proUxHelpers';
 import type { Channel, Server, WikiPage } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -252,10 +255,15 @@ export const WikiChannelView: React.FC<WikiChannelViewProps> = ({ server, channe
             <div className="px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 bg-white/[0.02]">
               <div>
                 <h2 className="text-lg font-extrabold text-white tracking-tight">{activePage.title}</h2>
-                <div className="text-[11px] text-white/45 flex items-center gap-2">
+                <div className="text-[11px] text-white/45 flex flex-wrap items-center gap-2">
                   <span>Son düzenleyen: <strong className="text-white/75">{activePage.updatedBy}</strong></span>
                   <span>·</span>
                   <span>{new Date(activePage.updatedAt).toLocaleString('tr-TR')}</span>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1 text-emerald-300/85 font-medium">
+                    <Clock className="w-3 h-3" />
+                    ~{estimateReadingMinutes(activePage.content)} dk okuma
+                  </span>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -329,32 +337,78 @@ export const WikiChannelView: React.FC<WikiChannelViewProps> = ({ server, channe
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-3 text-sm text-white/85 leading-relaxed">
-              {activePage.content.split(/\r?\n/).map((line, idx) => {
-                if (line.startsWith('### ')) {
-                  return <h4 key={idx} className="text-sm font-bold text-emerald-300 pt-2">{line.slice(4)}</h4>;
-                }
-                if (line.startsWith('## ')) {
-                  return <h3 key={idx} className="text-base font-bold text-white pt-3">{line.slice(3)}</h3>;
-                }
-                if (line.startsWith('# ')) {
-                  return <h2 key={idx} className="text-xl font-extrabold text-white border-b border-white/10 pb-1.5">{line.slice(2)}</h2>;
-                }
-                if (line.startsWith('- ') || line.startsWith('* ')) {
-                  return (
-                    <div key={idx} className="flex items-start gap-2 pl-2">
-                      <CheckCircle className="w-3.5 h-3.5 text-emerald-400 mt-1 shrink-0" />
-                      <span><InlineMarkdown text={line.slice(2)} customEmojis={server.customEmojis} /></span>
-                    </div>
-                  );
-                }
-                if (!line.trim()) return <div key={idx} className="h-2" />;
+            <div className="flex-1 min-h-0 flex overflow-hidden">
+              <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-3 text-sm text-white/85 leading-relaxed">
+                {(() => {
+                  const headings = extractMarkdownHeadings(activePage.content);
+                  const headingIdByLine = new Map<number, string>();
+                  for (const h of headings) {
+                    const m = h.id.match(/^h-(\d+)-/);
+                    if (m) headingIdByLine.set(Number(m[1]), h.id);
+                  }
+                  let inCode = false;
+                  return activePage.content.split(/\r?\n/).map((line, idx) => {
+                    if (/^\s*```/.test(line)) {
+                      inCode = !inCode;
+                    }
+                    const headingId = !inCode ? headingIdByLine.get(idx) : undefined;
+                    if (line.startsWith('### ')) {
+                      return <h4 id={headingId} key={idx} className="text-sm font-bold text-emerald-300 pt-2 scroll-mt-4">{line.slice(4)}</h4>;
+                    }
+                    if (line.startsWith('## ')) {
+                      return <h3 id={headingId} key={idx} className="text-base font-bold text-white pt-3 scroll-mt-4">{line.slice(3)}</h3>;
+                    }
+                    if (line.startsWith('# ')) {
+                      return <h2 id={headingId} key={idx} className="text-xl font-extrabold text-white border-b border-white/10 pb-1.5 scroll-mt-4">{line.slice(2)}</h2>;
+                    }
+                    if (line.startsWith('- ') || line.startsWith('* ')) {
+                      return (
+                        <div key={idx} className="flex items-start gap-2 pl-2">
+                          <CheckCircle className="w-3.5 h-3.5 text-emerald-400 mt-1 shrink-0" />
+                          <span><InlineMarkdown text={line.slice(2)} customEmojis={server.customEmojis} /></span>
+                        </div>
+                      );
+                    }
+                    if (!line.trim()) return <div key={idx} className="h-2" />;
+                    return (
+                      <p key={idx}>
+                        <InlineMarkdown text={line} customEmojis={server.customEmojis} />
+                      </p>
+                    );
+                  });
+                })()}
+              </div>
+
+              {(() => {
+                const headings = extractMarkdownHeadings(activePage.content);
+                if (headings.length === 0) return null;
                 return (
-                  <p key={idx}>
-                    <InlineMarkdown text={line} customEmojis={server.customEmojis} />
-                  </p>
+                  <aside
+                    aria-label="İçindekiler"
+                    className="hidden xl:flex flex-col w-52 shrink-0 border-l border-white/10 bg-black/15 p-4 overflow-y-auto gap-1.5"
+                  >
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-white/45 mb-1">
+                      <List className="w-3 h-3" />
+                      <span>İçindekiler</span>
+                    </div>
+                    {headings.map((h) => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        onClick={() => {
+                          document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                        className={`text-left text-xs text-white/65 hover:text-emerald-300 truncate transition py-0.5 ${
+                          h.level === 1 ? 'font-semibold' : h.level === 2 ? 'pl-2' : 'pl-4 text-[11px] text-white/50'
+                        }`}
+                        title={h.text}
+                      >
+                        {h.text}
+                      </button>
+                    ))}
+                  </aside>
                 );
-              })}
+              })()}
             </div>
           </div>
         ) : (

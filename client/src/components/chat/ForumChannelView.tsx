@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, CircleDot, MessageSquare, MessagesSquare, Paperclip, Plus, RotateCcw, Search, Send, Tag, X } from 'lucide-react';
+import { CheckCircle2, CircleDot, LayoutGrid, List, MessageSquare, MessagesSquare, Paperclip, Plus, RotateCcw, Search, Send, Tag, X } from 'lucide-react';
+import { SegmentedControl } from '../ui/SegmentedControl';
 import { useAuth } from '../../context/AuthContext';
 import { useChat } from '../../context/ChatContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -31,6 +32,7 @@ export const ForumChannelView: React.FC<ForumChannelViewProps> = ({
   const [searchText, setSearchText] = useState('');
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'solved'>('all');
+  const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
 
   const { solvedCount, openCount } = useMemo(() => {
     let solved = 0;
@@ -130,14 +132,26 @@ export const ForumChannelView: React.FC<ForumChannelViewProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsComposing((v) => !v)}
-            className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/20"
-          >
-            {isComposing ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            <span>{isComposing ? 'Kapat' : t(language, 'newForumPost')}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <SegmentedControl<'card' | 'list'>
+              ariaLabel="Forum görünüm modu"
+              size="sm"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { id: 'card', label: 'Kart', icon: <LayoutGrid className="w-3 h-3" /> },
+                { id: 'list', label: 'Liste', icon: <List className="w-3 h-3" /> },
+              ]}
+            />
+            <button
+              type="button"
+              onClick={() => setIsComposing((v) => !v)}
+              className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/20"
+            >
+              {isComposing ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              <span>{isComposing ? 'Kapat' : t(language, 'newForumPost')}</span>
+            </button>
+          </div>
         </div>
 
         {(messages.length > 0 || allTags.length > 0) && (
@@ -301,6 +315,47 @@ export const ForumChannelView: React.FC<ForumChannelViewProps> = ({
                   hasServerPermission('manage_channels') ||
                   hasServerPermission('manage_server'))
             );
+
+            if (viewMode === 'list') {
+              return (
+                <div
+                  key={msg.id}
+                  onClick={() => onOpenThread(msg.id)}
+                  data-testid="forum-list-row"
+                  className={`group px-3.5 py-2.5 rounded-xl ios-glass border transition cursor-pointer flex items-center justify-between gap-3 ${
+                    isSolved
+                      ? 'border-emerald-400/30 hover:border-emerald-400/60 bg-emerald-500/[0.04]'
+                      : 'border-white/10 hover:border-cyan-400/40 bg-white/[0.03] hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    {isSolved ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                    ) : (
+                      <CircleDot className="w-3.5 h-3.5 text-cyan-300/75 shrink-0" />
+                    )}
+                    <h3 className="text-xs sm:text-sm font-semibold text-white group-hover:text-cyan-200 transition truncate">
+                      {title}
+                    </h3>
+                    {tags.slice(0, 2).map((tag) => (
+                      <span
+                        key={tag}
+                        className="hidden sm:inline-block px-1.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-[10px] font-semibold text-cyan-200 shrink-0"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2.5 shrink-0 text-[11px] text-white/55">
+                    <span className="hidden md:inline truncate max-w-[110px]">@{msg.author.username}</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/10 border border-cyan-400/20 text-cyan-200 font-semibold">
+                      <MessageSquare className="w-3 h-3" />
+                      {replyCount}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
 
             return (
               <div
