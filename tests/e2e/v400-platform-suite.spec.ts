@@ -17,9 +17,9 @@ test.describe('Çakma v4.0.0 Tam Platform Suite (Ödeme Hub, HMAC TURN, App Link
     expect(Array.isArray(assetLinksJson)).toBe(true);
     expect(assetLinksJson[0]?.target?.package_name).toBe('com.cakma.app');
 
-    // 2. Auth v4.0.0 version check + Admin Login
+    // 2. Auth version check + Admin Login
     await page.goto('/');
-    await expect(page.getByText('v4.0.0').first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

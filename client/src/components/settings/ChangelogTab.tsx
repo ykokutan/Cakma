@@ -15,11 +15,26 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v4.0.0 - Latest */}
-        <div className="p-3.5 rounded-xl bg-gradient-to-br from-emerald-500/[0.14] via-indigo-500/[0.10] to-cyan-500/[0.06] border border-emerald-400/35 space-y-2">
+        {/* v4.0.1 - Latest */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-sky-500/[0.14] via-emerald-500/[0.10] to-indigo-500/[0.06] border border-sky-400/35 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-sky-200">v4.0.1 — SQLite Migrasyon, Canlı POS, MOS Telemetri &amp; Kurumsal Güvenlik</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/30 text-sky-100 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-[11px] text-zinc-200 space-y-1 list-disc list-inside leading-relaxed">
+            <li><span className="text-white font-semibold">Birleşik SQLite WAL &amp; Sürümlü Migrasyonlar:</span> Tüm ödeme, reklam, yer imi, cevapsız arama, FCM ve çekiliş depoları sıfır veri kaybıyla <code className="text-sky-200">kv_store</code> tablosuna taşındı; Redis küme olayları genişletildi.</li>
+            <li><span className="text-white font-semibold">Canlı POS API&apos;leri, Kuponlar, İade &amp; Otomatik Yenileme:</span> Stripe / PayTR / iyzico canlı checkout adaptörleri, yüzde/tutar kupon kodları, Admin iade işlemi ve cüzdandan otomatik lisans yenileme (+3 gün kala hatırlatma) eklendi.</li>
+            <li><span className="text-white font-semibold">LiveKit Simulcast ABR &amp; ITU-T MOS Ses Kalitesi:</span> İzleyici çözünürlük katman geçişi, gerçek zamanlı MOS kalitesi raporu, Prometheus ölçütleri ve Admin Paneli MOS grafiği geldi.</li>
+            <li><span className="text-white font-semibold">Android CallStyle / PiP &amp; Ses Odası Tepkileri:</span> Android 12+ yerel <code className="text-sky-200">CallStyle</code> gelen arama bildirimi, PiP durum dinleyicisi, ses odasında canlı emoji patlaması ve iOS TestFlight/PushKit hazırlığı eklendi.</li>
+            <li><span className="text-white font-semibold">Step-Up Admin Auth, Proaktif Alarm &amp; Gelişmiş Arama:</span> Kritik işlemler için 10 dk Step-Up token, sıkı CSP başlıkları, Watchdog Telegram/Webhook alarmları, <code className="text-sky-200">in:</code> / <code className="text-sky-200">before:</code> / <code className="text-sky-200">after:</code> arama filtreleri ve ana paket küçültme tamamlandı.</li>
+          </ul>
+        </div>
+
+        {/* v4.0.0 */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-emerald-500/[0.08] via-indigo-500/[0.05] to-transparent border border-emerald-400/25 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-emerald-200">v4.0.0 — Tam Platform, Sanal POS, HMAC TURN &amp; Büyüme Paketi</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-100 font-semibold">Yeni</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-zinc-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-[11px] text-zinc-200 space-y-1 list-disc list-inside leading-relaxed">
             <li><span className="text-white font-semibold">Çok Sağlayıcılı Ödeme Hub &amp; Cüzdan Yükleme:</span> <code className="text-emerald-200">iyzico</code>, <code className="text-emerald-200">PayTR</code>, <code className="text-emerald-200">Shopier</code> ve <code className="text-emerald-200">Stripe</code> adaptörleri, Lisans Mağazası içi Bakiye Yükleme, Sandbox 3DS simülasyonu, HMAC webhook bakiye işleme ve yazdırılabilir makbuz HTML eklendi.</li>
