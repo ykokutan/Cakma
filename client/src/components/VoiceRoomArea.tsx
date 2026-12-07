@@ -35,6 +35,9 @@ import { VOICE_FX_PRESETS } from '../utils/voiceFxChain';
 import { requestAndroidPip, syncAndroidStreamWatchState } from '../utils/mobileVoiceBridge';
 import { InlineMarkdown } from './chat/MessageTextRenderer';
 import { shouldDimStageControls } from '../utils/spatialGlass';
+import { SegmentedControl } from './ui/SegmentedControl';
+import { AudioSpectrumBar } from './voice/AudioSpectrumBar';
+import { loadVoiceStageMode, saveVoiceStageMode, type VoiceStageMode } from '../utils/uiLayoutPrefs';
 import { isAllowedVoiceReactionEmoji, VOICE_ROOM_REACTION_EMOJIS } from '../utils/swipeToReply';
 import { uploadAttachmentFile } from '../utils/uploadAttachment';
 import { resolveMediaUrl } from '../utils/authFetch';
@@ -525,8 +528,12 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
   const { activeChannel, activeServer, onlineUsers, messagesMap, sendMessage, addReaction } = useChat();
   const { connectedVoiceChannelId, joinVoiceChannel, leaveVoiceChannel, isMuted, isDeafened, isSpeaking, toggleMute, toggleDeafen, isScreenSharing, startScreenShare, stopScreenShare, screenStream, remoteScreenStreams, inputMode, pttKey, isPttActive, isWebcamActive, toggleWebcam, webcamStream, spatialAudioEnabled, setSpatialAudioEnabled, spatialPositions, setPeerSpatialPosition, autoArrangeSpatialPositions, voiceFxPreset, setVoiceFxPreset, activeMeetingNotesBanner, isPrioritySpeakerActive, prioritySpeakerUsername, togglePrioritySpeaker, toggleRaiseHand, voiceE2eeEnabled, sfuE2eeActive, voiceE2eeFingerprint, setVoiceE2eeConfig, voiceTransportMode } = useVoice();
   const { socket, playSoundboard, activeSoundboardEffect, radioBotState, syncRadioState, userVolumes, setUserVolume, userLocalMutes, toggleUserLocalMute, isVoiceRecording, voiceRecordingSeconds, startVoiceRecording, stopVoiceRecording, webcamBlurEnabled, toggleWebcamBlur, webcamBgMode, setWebcamBgMode, activeWhisperFrom, sendWhisper, toggleOverlayWindow, requestScreenShareQuality, updateLiveScreenShareSettings, getScreenShareStats, laserPoints, sendScreenShareLaser, muteAllVoiceChannel, hasServerPermission } = useWorkspace();
-  const [isSpotlightMode, setIsSpotlightMode] = useState(false);
+  const [stageMode, setStageMode] = useState<VoiceStageMode>(() => loadVoiceStageMode());
   const [spotlightUserId, setSpotlightUserId] = useState<string | null>(null);
+  const handleChangeStageMode = (next: VoiceStageMode) => {
+    setStageMode(next);
+    saveVoiceStageMode(next);
+  };
 
   const [isSoundboardOpen, setIsSoundboardOpen] = useState(false);
 
@@ -908,21 +915,19 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
         </div>
 
         <div className="flex items-center gap-1.5 text-[11px] text-white/60 overflow-x-auto no-scrollbar py-1 max-w-[56vw] sm:max-w-[72vw] shrink-0">
-          {/* Spotlight / Grid View Switcher */}
-          {!hasAnyScreenShare && usersInRoom.length > 1 && (
-            <button
-              type="button"
-              onClick={() => setIsSpotlightMode((p) => !p)}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full border transition-all text-xs font-medium shrink-0 ${
-                isSpotlightMode
-                  ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-                  : 'bg-white/5 border-white/10 hover:bg-white/10 text-white/80'
-              }`}
-              title={isSpotlightMode ? 'Izgara Görünümüne Geç' : 'Konuşanı Öne Çıkar (Spotlight)'}
-            >
-              {isSpotlightMode ? <LayoutGrid className="w-3.5 h-3.5" /> : <Focus className="w-3.5 h-3.5" />}
-              <span>{isSpotlightMode ? 'Izgara' : 'Spotlight'}</span>
-            </button>
+          {/* Spotlight / Filmstrip / Gallery Switcher */}
+          {!hasAnyScreenShare && usersInRoom.length > 0 && (
+            <SegmentedControl<VoiceStageMode>
+              ariaLabel="Ses sahnesi düzeni"
+              value={stageMode}
+              onChange={handleChangeStageMode}
+              className="shrink-0"
+              options={[
+                { id: 'spotlight', label: 'Spotlight', icon: <Focus className="w-3 h-3" /> },
+                { id: 'filmstrip', label: 'Filmstrip', icon: <Layers className="w-3 h-3" /> },
+                { id: 'gallery', label: 'Gallery', icon: <LayoutGrid className="w-3 h-3" /> },
+              ]}
+            />
           )}
           {/* Moderator Meeting Mode: Mute / Unmute All */}
           {(currentUser?.role === 'admin' || isUserServerOwner(currentUser, activeServer)) && usersInRoom.length > 1 && (
@@ -1367,8 +1372,11 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
         </div>
       )}
 
+      {/* Split-View Container: Voice Stage + Side-by-Side Room Chat Rail */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
       {/* Main Grid or Screen Share Stage */}
-      <div className="flex-1 min-h-0 p-3 sm:p-5 overflow-y-auto flex flex-col items-center justify-center">
+      <div className="flex-1 min-w-0 min-h-0 p-3 sm:p-5 overflow-y-auto flex flex-col items-center justify-center">
         {activeChannel.type === 'stage' && activeServer && !hasAnyScreenShare ? (
           <StageChannelView
             server={activeServer}
@@ -1761,7 +1769,10 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                             Yayında
                           </span>
                         ) : speaking ? (
-                          <span className="text-[10px] text-emerald-400 font-medium">Konuşuyor</span>
+                          <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 font-medium">
+                            <AudioSpectrumBar isSpeaking={true} isMuted={muted} />
+                            <span>Konuşuyor</span>
+                          </span>
                         ) : muted ? (
                           <span className="text-[10px] text-rose-400/80">Mikrofon Kapalı</span>
                         ) : (
@@ -1775,7 +1786,7 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
             </div>
             )}
           </div>
-        ) : isSpotlightMode && usersInRoom.length > 0 ? (() => {
+        ) : (stageMode === 'spotlight' || stageMode === 'filmstrip') && usersInRoom.length > 0 ? (() => {
           const focalUser =
             (spotlightUserId ? usersInRoom.find((u) => u.id === spotlightUserId) : undefined) ||
             usersInRoom.find((u) => (u.id === currentUser?.id ? isSpeaking : u.isSpeaking)) ||
@@ -1785,17 +1796,24 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
           const isFocalMe = focalUser.id === currentUser?.id;
           const focalSpeaking = isFocalMe ? isSpeaking : focalUser.isSpeaking;
           const focalMuted = isFocalMe ? isMuted : focalUser.isMuted;
+          const isFilmstrip = stageMode === 'filmstrip';
           return (
-            <div className="w-full max-w-5xl h-full min-h-0 flex flex-col gap-3 items-center justify-center">
+            <div
+              className={`w-full max-w-6xl h-full min-h-0 flex gap-3 ${
+                isFilmstrip ? 'flex-col lg:flex-row items-stretch' : 'flex-col items-center justify-center'
+              }`}
+            >
               <div
                 onContextMenu={(e) => handleOpenUserContextMenu(e, focalUser)}
-                className={`relative w-full max-w-2xl flex-1 min-h-[220px] max-h-[420px] rounded-3xl ios-glass-card flex flex-col items-center justify-center p-6 shadow-2xl transition-all duration-300 ${
+                className={`relative w-full ${
+                  isFilmstrip ? 'flex-1 min-h-[240px]' : 'max-w-2xl flex-1 min-h-[220px] max-h-[420px]'
+                } rounded-3xl ios-glass-card flex flex-col items-center justify-center p-6 shadow-2xl transition-all duration-300 ${
                   focalSpeaking ? 'border-emerald-500/60 bg-emerald-500/[0.08] shadow-emerald-500/20' : ''
                 }`}
               >
                 <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/35 text-[10px] font-bold text-amber-200 flex items-center gap-1">
-                  <Focus className="w-3 h-3" />
-                  <span>Spotlight</span>
+                  {isFilmstrip ? <Layers className="w-3 h-3" /> : <Focus className="w-3 h-3" />}
+                  <span>{isFilmstrip ? 'Filmstrip' : 'Spotlight'}</span>
                 </div>
                 {isFocalMe && isWebcamActive && webcamStream ? (
                   <div className="w-64 h-48 rounded-2xl overflow-hidden border-2 border-emerald-500 shadow-2xl bg-black mb-3">
@@ -1817,29 +1835,44 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                   {isFocalMe && <span className="text-white/40 text-xs">(Sen)</span>}
                   {focalMuted && <MicOff className="w-4 h-4 text-red-400" />}
                 </div>
-                <div className="text-xs text-white/50 mt-0.5">
-                  {focalSpeaking ? 'Konuşuyor' : focalMuted ? 'Sessize Alındı' : 'Dinliyor'}
+                <div className="flex items-center gap-1.5 text-xs text-white/60 mt-1">
+                  <AudioSpectrumBar
+                    isSpeaking={focalSpeaking}
+                    isMuted={focalMuted}
+                    mediaStream={isFocalMe && !focalMuted ? webcamStream : undefined}
+                  />
+                  <span>{focalSpeaking ? 'Konuşuyor' : focalMuted ? 'Sessize Alındı' : 'Dinliyor'}</span>
                 </div>
               </div>
               {others.length > 0 && (
-                <div className="shrink-0 w-full flex items-center justify-center gap-2.5 overflow-x-auto no-scrollbar py-1">
+                <div
+                  className={
+                    isFilmstrip
+                      ? 'shrink-0 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-y-auto lg:w-56 no-scrollbar py-1'
+                      : 'shrink-0 w-full flex items-center justify-center gap-2.5 overflow-x-auto no-scrollbar py-1'
+                  }
+                >
                   {others.map((u) => {
                     const isMe = u.id === currentUser?.id;
                     const spk = isMe ? isSpeaking : u.isSpeaking;
+                    const mtd = isMe ? isMuted : u.isMuted;
                     return (
                       <button
                         key={u.id}
                         type="button"
                         onClick={() => setSpotlightUserId(u.id)}
-                        className={`px-3 py-2 rounded-2xl ios-glass-card border flex items-center gap-2 text-xs transition shrink-0 ${
+                        className={`px-3 py-2 rounded-2xl ios-glass-card border flex items-center justify-between gap-2 text-xs transition shrink-0 ${
                           spk ? 'border-emerald-400/60 bg-emerald-500/10' : 'border-white/10 hover:bg-white/10'
                         }`}
-                        title="Spotlight odağına al"
+                        title="Odağa al"
                       >
-                        <div className={`w-7 h-7 rounded-full overflow-hidden bg-white/10 ${spk ? 'ring-2 ring-emerald-400' : ''}`}>
-                          <AvatarView avatar={u.avatar} alt={u.username} fallback="🎮" />
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className={`w-7 h-7 rounded-full overflow-hidden bg-white/10 shrink-0 ${spk ? 'ring-2 ring-emerald-400' : ''}`}>
+                            <AvatarView avatar={u.avatar} alt={u.username} fallback="🎮" />
+                          </div>
+                          <span className="font-semibold text-white truncate max-w-[110px]">{u.username}</span>
                         </div>
-                        <span className="font-semibold text-white truncate max-w-[110px]">{u.username}</span>
+                        <AudioSpectrumBar isSpeaking={spk} isMuted={mtd} />
                       </button>
                     );
                   })}
@@ -2004,8 +2037,8 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
                     <div>
                       {speaking ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[11px] font-semibold border border-emerald-500/30">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                          Konuşuyor
+                          <AudioSpectrumBar isSpeaking={true} isMuted={muted} />
+                          <span>Konuşuyor</span>
                         </span>
                       ) : muted ? (
                         <span className="text-[11px] text-red-400/90 font-medium">Sessize Alındı</span>
@@ -2055,7 +2088,11 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
 
       {/* Quick Voice Room Reaction Bar */}
       {isConnected && (
-        <div className="flex items-center justify-center gap-1.5 pb-1 z-30">
+        <div
+          className={`flex items-center justify-center gap-1.5 pb-1 z-30 transition-opacity duration-500 ${
+            dimControls ? 'opacity-15 hover:opacity-100' : 'opacity-100'
+          }`}
+        >
           <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/10 backdrop-blur-md">
             {VOICE_ROOM_REACTION_EMOJIS.map((em) => (
               <button
@@ -2073,11 +2110,13 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
         </div>
       )}
 
-      {/* Spatial Glass 2.0 Floating Control Dock */}
+      {/* Spatial Glass 2.0 Floating Control Dock (Cinema Auto-Hide on Idle Stream) */}
       <footer className="min-h-[4.5rem] py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-center px-2 sm:px-6 shrink-0 z-30">
         <div
           className={`spatial-capsule bg-[#0b101c]/82 border border-white/15 backdrop-blur-2xl shadow-[0_18px_50px_rgba(0,0,0,0.65)] px-3 sm:px-6 py-2 rounded-3xl sm:rounded-full flex flex-wrap sm:flex-nowrap items-center justify-center gap-1.5 sm:gap-3 max-w-[calc(100vw-16px)] transition-all duration-500 ${
-            dimControls ? 'opacity-35 hover:opacity-100 scale-[0.98] hover:scale-100' : 'opacity-100'
+            dimControls
+              ? 'opacity-20 translate-y-2 hover:opacity-100 hover:translate-y-0 focus-within:opacity-100 focus-within:translate-y-0 scale-[0.98] hover:scale-100'
+              : 'opacity-100 translate-y-0'
           }`}
         >
           {!isConnected ? (
@@ -2366,80 +2405,11 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
           )}
         </div>
       </footer>
+        </div>
 
-      {/* Soundboard Modal */}
-      <SoundboardModal
-        isOpen={isSoundboardOpen}
-        onClose={() => setIsSoundboardOpen(false)}
-        onPlaySound={(soundId) => playSoundboard(soundId)}
-        connectedVoiceChannelName={activeChannel.name}
-      />
-
-      {/* Whiteboard Live Canvas Modal */}
-      <WhiteboardModal
-        isOpen={isWhiteboardOpen}
-        onClose={() => setIsWhiteboardOpen(false)}
-        channelName={activeChannel.name}
-      />
-
-      {/* Watch Together YouTube Cinema Modal */}
-      {isWatchTogetherOpen && (
-        <WatchTogetherModal
-          channelId={activeChannel.id}
-          onClose={() => setIsWatchTogetherOpen(false)}
-        />
-      )}
-
-      {/* 3D Spatial Audio Modal */}
-      {isSpatialAudioOpen && (
-        <SpatialAudioModal
-          participants={usersInRoom}
-          onClose={() => setIsSpatialAudioOpen(false)}
-        />
-      )}
-
-      {/* Mini Games Modal */}
-      {isMiniGamesOpen && (
-        <MiniGamesModal
-          channelId={activeChannel.id}
-          onClose={() => setIsMiniGamesOpen(false)}
-        />
-      )}
-
-      {/* TeamSpeak-style Go Live Screen Share Settings Modal */}
-      {isGoLiveOpen && (
-        <Suspense fallback={null}>
-          <GoLiveModal
-            isOpen={isGoLiveOpen}
-            onClose={() => setIsGoLiveOpen(false)}
-            onGoLive={startScreenShare}
-          />
-        </Suspense>
-      )}
-
-      {/* Whisper Lists Modal */}
-      {isWhisperListsOpen && (
-        <WhisperListsModal onClose={() => setIsWhisperListsOpen(false)} />
-      )}
-
-      <MeetingNotesModal
-        isOpen={isMeetingNotesOpen}
-        onClose={() => setIsMeetingNotesOpen(false)}
-        channelId={activeChannel.id}
-        channelName={activeChannel.name}
-        participants={usersInRoom}
-      />
-
-      {/* Voice User Right-Click Context Menu (Portal to body for exact cursor positioning) */}
-      <VoiceUserContextMenu
-        menu={userContextMenu}
-        onClose={() => setUserContextMenu(null)}
-        onOpenSpatialAudio={() => setIsSpatialAudioOpen(true)}
-      />
-
-      {/* Voice Channel Side Chat Drawer */}
+      {/* Voice Channel Split-View Chat Rail (Side-by-Side on xl:, Drawer on <xl) */}
       {showVoiceChat && (
-        <aside className="fixed top-14 right-0 bottom-0 w-80 max-w-[90vw] z-40 bg-[#14151c]/95 backdrop-blur-2xl border-l border-white/10 flex flex-col shadow-2xl animate-fade-in">
+        <aside className="fixed top-14 right-0 bottom-0 w-80 max-w-[90vw] xl:static xl:w-80 xl:z-auto z-40 bg-[#14151c]/95 xl:bg-black/20 backdrop-blur-2xl border-l border-white/10 flex flex-col shrink-0 shadow-2xl xl:shadow-none animate-fade-in">
           <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
             <div className="flex items-center gap-2 min-w-0">
               <MessageSquare className="w-4 h-4 text-blue-400 shrink-0" />
@@ -2599,6 +2569,77 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
           </form>
         </aside>
       )}
+      </div>
+
+      {/* Soundboard Modal */}
+      <SoundboardModal
+        isOpen={isSoundboardOpen}
+        onClose={() => setIsSoundboardOpen(false)}
+        onPlaySound={(soundId) => playSoundboard(soundId)}
+        connectedVoiceChannelName={activeChannel.name}
+      />
+
+      {/* Whiteboard Live Canvas Modal */}
+      <WhiteboardModal
+        isOpen={isWhiteboardOpen}
+        onClose={() => setIsWhiteboardOpen(false)}
+        channelName={activeChannel.name}
+      />
+
+      {/* Watch Together YouTube Cinema Modal */}
+      {isWatchTogetherOpen && (
+        <WatchTogetherModal
+          channelId={activeChannel.id}
+          onClose={() => setIsWatchTogetherOpen(false)}
+        />
+      )}
+
+      {/* 3D Spatial Audio Modal */}
+      {isSpatialAudioOpen && (
+        <SpatialAudioModal
+          participants={usersInRoom}
+          onClose={() => setIsSpatialAudioOpen(false)}
+        />
+      )}
+
+      {/* Mini Games Modal */}
+      {isMiniGamesOpen && (
+        <MiniGamesModal
+          channelId={activeChannel.id}
+          onClose={() => setIsMiniGamesOpen(false)}
+        />
+      )}
+
+      {/* TeamSpeak-style Go Live Screen Share Settings Modal */}
+      {isGoLiveOpen && (
+        <Suspense fallback={null}>
+          <GoLiveModal
+            isOpen={isGoLiveOpen}
+            onClose={() => setIsGoLiveOpen(false)}
+            onGoLive={startScreenShare}
+          />
+        </Suspense>
+      )}
+
+      {/* Whisper Lists Modal */}
+      {isWhisperListsOpen && (
+        <WhisperListsModal onClose={() => setIsWhisperListsOpen(false)} />
+      )}
+
+      <MeetingNotesModal
+        isOpen={isMeetingNotesOpen}
+        onClose={() => setIsMeetingNotesOpen(false)}
+        channelId={activeChannel.id}
+        channelName={activeChannel.name}
+        participants={usersInRoom}
+      />
+
+      {/* Voice User Right-Click Context Menu (Portal to body for exact cursor positioning) */}
+      <VoiceUserContextMenu
+        menu={userContextMenu}
+        onClose={() => setUserContextMenu(null)}
+        onOpenSpatialAudio={() => setIsSpatialAudioOpen(true)}
+      />
       <LiveCaptionsOverlay
         enabled={liveCaptionsEnabled}
         channelId={activeChannel.id}

@@ -13,6 +13,9 @@ const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ def
 const AutoUpdater = lazy(() => import('./components/AutoUpdater').then((m) => ({ default: m.AutoUpdater })));
 const SpeakersOverlay = lazy(() => import('./components/SpeakersOverlay').then((m) => ({ default: m.SpeakersOverlay })));
 const MiniScreenSharePiP = lazy(() => import('./components/MiniScreenSharePiP').then((m) => ({ default: m.MiniScreenSharePiP })));
+const DockableMiniVoicePill = lazy(() =>
+  import('./components/voice/DockableMiniVoicePill').then((m) => ({ default: m.DockableMiniVoicePill }))
+);
 import { WindowTitleBar } from './components/WindowTitleBar';
 import { FloatingUserPod } from './components/FloatingUserPod';
 import { MobileBottomDock } from './components/MobileBottomDock';
@@ -687,6 +690,7 @@ const MainLayout: React.FC = () => {
 
       <Suspense fallback={null}>
         <MiniScreenSharePiP />
+        <DockableMiniVoicePill />
       </Suspense>
       <MobileBottomDock
         isMobileNavOpen={isMobileNavOpen}
