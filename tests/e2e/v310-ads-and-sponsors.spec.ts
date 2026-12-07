@@ -132,13 +132,22 @@ test.describe('Çakma v3.1.0 Yerli Sponsorluk & AdSense/AdMob Altyapısı', () =
         timeout: 15_000,
       });
 
+      // Brand-new users auto-open Keşfet & Sunucu Merkezi (Slot 3: HubDiscoverTab spotlight)
+      const autoOpenedHubDialog = viewerPage.getByRole('dialog', { name: 'Keşfet & Sunucu Merkezi' });
+      await expect(autoOpenedHubDialog).toBeVisible({ timeout: 15_000 });
+      await expect(autoOpenedHubDialog.getByText('E2E Bulut Sunucu Sponsoru').first()).toBeVisible({
+        timeout: 10_000,
+      });
+      await autoOpenedHubDialog.locator('button[title="Kapat (Esc)"]').click();
+      await expect(autoOpenedHubDialog).not.toBeVisible();
+
       // Slot 2: FriendsDashboard right sidebar
       await viewerPage.locator('button[aria-label="Direkt Mesajlar"]:visible').first().click();
       await expect(viewerPage.getByText('E2E Bulut Sunucu Sponsoru').first()).toBeVisible({
         timeout: 10_000,
       });
 
-      // Slot 3: HubDiscoverTab spotlight
+      // Slot 3: Manual reopen of HubDiscoverTab spotlight
       await viewerPage.locator('button[aria-label="Keşfet & Dedicated Sunucular"]:visible').first().click();
       const hubDialog = viewerPage.getByRole('dialog', { name: 'Keşfet & Sunucu Merkezi' });
       await expect(hubDialog).toBeVisible({ timeout: 10_000 });
