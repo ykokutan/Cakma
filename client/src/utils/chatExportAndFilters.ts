@@ -1,4 +1,5 @@
 import type { Message } from '../types';
+import { extractMessageEpochMs } from './chatDateHelpers';
 
 export interface ParsedSearchQuery {
   text: string;
@@ -12,6 +13,9 @@ export interface ParsedSearchQuery {
   extensions: string[];
   codeLanguages: string[];
   fromUser?: string;
+  inChannel?: string;
+  beforeEpochMs?: number;
+  afterEpochMs?: number;
 }
 
 const URL_REGEX = /(https?:\/\/[^\s]+|www\.[^\s]+)/i;
@@ -45,6 +49,9 @@ export function parseSmartSearchQuery(rawQuery: string): ParsedSearchQuery {
   const extensions: string[] = [];
   const codeLanguages: string[] = [];
   let fromUser: string | undefined;
+  let inChannel: string | undefined;
+  let beforeEpochMs: number | undefined;
+  let afterEpochMs: number | undefined;
 
   for (const token of parts) {
     const lower = token.toLowerCase();
@@ -65,6 +72,17 @@ export function parseSmartSearchQuery(rawQuery: string): ParsedSearchQuery {
     } else if (lower.startsWith('from:')) {
       const candidate = token.slice(5).replace(/^@/, '').trim().toLowerCase();
       if (candidate) fromUser = candidate;
+    } else if (lower.startsWith('in:')) {
+      const candidate = token.slice(3).replace(/^#/, '').trim().toLowerCase();
+      if (candidate) inChannel = candidate;
+    } else if (lower.startsWith('before:')) {
+      const rawDate = token.slice(7).trim();
+      const ms = Date.parse(`${rawDate}T23:59:59.999Z`);
+      if (Number.isFinite(ms)) beforeEpochMs = ms;
+    } else if (lower.startsWith('after:')) {
+      const rawDate = token.slice(6).trim();
+      const ms = Date.parse(`${rawDate}T00:00:00.000Z`);
+      if (Number.isFinite(ms)) afterEpochMs = ms;
     } else if (lower.startsWith('ext:')) {
       const ext = lower.slice(4).replace(/^\./, '').trim();
       if (ext && !extensions.includes(ext)) extensions.push(ext);
@@ -88,13 +106,17 @@ export function parseSmartSearchQuery(rawQuery: string): ParsedSearchQuery {
     extensions,
     codeLanguages,
     ...(fromUser ? { fromUser } : {}),
+    ...(inChannel ? { inChannel } : {}),
+    ...(beforeEpochMs !== undefined ? { beforeEpochMs } : {}),
+    ...(afterEpochMs !== undefined ? { afterEpochMs } : {}),
   };
 }
 
 export function matchesSmartSearch(
   msg: Message,
   parsed: ParsedSearchQuery,
-  resolvedContent?: string
+  resolvedContent?: string,
+  channelName?: string
 ): boolean {
   const content = String(resolvedContent ?? msg.content ?? '');
   const attachments = msg.attachments || [];
@@ -103,6 +125,16 @@ export function matchesSmartSearch(
   if (parsed.fromUser) {
     const authorLower = (msg.author?.username || '').toLowerCase();
     if (!authorLower.includes(parsed.fromUser)) return false;
+  }
+  if (parsed.inChannel) {
+    const chCandidate = `${msg.channelId || ''} ${channelName || ''}`.toLowerCase();
+    if (!chCandidate.includes(parsed.inChannel)) return false;
+  }
+  if (parsed.beforeEpochMs !== undefined || parsed.afterEpochMs !== undefined) {
+    const createdMs = extractMessageEpochMs(msg);
+    if (createdMs === null || !Number.isFinite(createdMs)) return false;
+    if (parsed.beforeEpochMs !== undefined && createdMs > parsed.beforeEpochMs) return false;
+    if (parsed.afterEpochMs !== undefined && createdMs < parsed.afterEpochMs) return false;
   }
   if (parsed.hasImage) {
     const imgMatch = attachments.some(

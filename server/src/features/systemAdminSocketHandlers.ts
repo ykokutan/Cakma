@@ -474,6 +474,14 @@ export function registerSystemAdminSocketHandlers(
     if (typeof nextCfg.fcmProjectId === 'string') systemConfig.fcmProjectId = nextCfg.fcmProjectId.trim().slice(0, 128);
     if (typeof nextCfg.fcmClientEmail === 'string') systemConfig.fcmClientEmail = nextCfg.fcmClientEmail.trim().slice(0, 180);
     if (typeof nextCfg.fcmPrivateKey === 'string') systemConfig.fcmPrivateKey = nextCfg.fcmPrivateKey.trim().slice(0, 4096);
+    if (typeof nextCfg.requireAdminStepUp === 'boolean') systemConfig.requireAdminStepUp = nextCfg.requireAdminStepUp;
+    if (typeof nextCfg.alertWebhookUrl === 'string') systemConfig.alertWebhookUrl = nextCfg.alertWebhookUrl.trim().slice(0, 300);
+    if (typeof nextCfg.alertTelegramBotToken === 'string') {
+      systemConfig.alertTelegramBotToken = nextCfg.alertTelegramBotToken.trim().slice(0, 180);
+    }
+    if (typeof nextCfg.alertTelegramChatId === 'string') {
+      systemConfig.alertTelegramChatId = nextCfg.alertTelegramChatId.trim().slice(0, 64);
+    }
     resetLiveKitHealthyCache();
     io.emit('ice_servers', getEffectiveIceServers());
     if (nextCfg.webhookEvents && typeof nextCfg.webhookEvents === 'object') {

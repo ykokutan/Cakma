@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { AdminDashboardData } from '../adminTypes';
 import type { AdminSystemFormController } from '../useAdminSystemForm';
 import { WorkspaceCard, WorkspaceStatusBadge } from '../../ui/WorkspaceShell';
+import { authFetch, getStoredServerHost } from '../../../utils/authFetch';
 
 interface SystemSecuritySectionProps {
   adminData: AdminDashboardData | null;
@@ -25,6 +26,24 @@ export const SystemSecuritySection: React.FC<SystemSecuritySectionProps> = ({
   const [showSteamKey, setShowSteamKey] = useState(false);
   const [showGithubSecret, setShowGithubSecret] = useState(false);
   const [showGoogleSecret, setShowGoogleSecret] = useState(false);
+  const [alertTestStatus, setAlertTestStatus] = useState<string | null>(null);
+
+  const handleTestProactiveAlert = async () => {
+    setAlertTestStatus('Gönderiliyor...');
+    try {
+      const res = await authFetch(getStoredServerHost(), '/api/admin/alerts/test', {
+        method: 'POST',
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string; webhookSent?: boolean; telegramSent?: boolean };
+      if (!res.ok || !json.ok) {
+        setAlertTestStatus(json.error || 'Alarm gönderilemedi.');
+        return;
+      }
+      setAlertTestStatus(`Gönderildi (Webhook=${Boolean(json.webhookSent)}, Telegram=${Boolean(json.telegramSent)})`);
+    } catch {
+      setAlertTestStatus('Bağlantı hatası oluştu.');
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -138,6 +157,27 @@ export const SystemSecuritySection: React.FC<SystemSecuritySectionProps> = ({
                 }`}
               />
             </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 pt-3 border-t border-white/[0.06]">
+            <div>
+              <div className="text-sm font-semibold text-white">Kritik İşlemlerde Step-Up Auth</div>
+              <div className="text-xs text-white/45">
+                İade ve yüksek riskli admin işlemlerinde ek X-Step-Up-Token doğrulaması ister.
+              </div>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs text-white/85 cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={fields.sysRequireAdminStepUp}
+                onChange={(e) => {
+                  fields.setSysRequireAdminStepUp(e.target.checked);
+                  setIsSystemDirty(true);
+                }}
+                className="accent-rose-500 w-4 h-4"
+              />
+              <span>{fields.sysRequireAdminStepUp ? 'Zorunlu' : 'İsteğe Bağlı'}</span>
+            </label>
           </div>
 
           <div>
@@ -372,6 +412,59 @@ export const SystemSecuritySection: React.FC<SystemSecuritySectionProps> = ({
               ))}
             </div>
           )}
+        </div>
+      </WorkspaceCard>
+
+      <WorkspaceCard
+        title="Proaktif İzleme & Alarm Bildirimleri (Webhook / Telegram)"
+        subtitle="Yüksek RAM, SQLite WAL şişmesi veya ardışık hata uyarılarını otomatik admin kanalına iletir."
+        tone="amber"
+      >
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="url"
+              value={fields.sysAlertWebhookUrl}
+              onChange={(e) => {
+                fields.setSysAlertWebhookUrl(e.target.value);
+                setIsSystemDirty(true);
+              }}
+              placeholder="Alarm Webhook URL (https://...)"
+              className="px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-white font-mono outline-none focus:border-amber-400"
+            />
+            <input
+              type="password"
+              value={fields.sysAlertTelegramBotToken}
+              onChange={(e) => {
+                fields.setSysAlertTelegramBotToken(e.target.value);
+                setIsSystemDirty(true);
+              }}
+              placeholder="Telegram Bot Token"
+              className="px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-white font-mono outline-none focus:border-amber-400"
+            />
+            <input
+              type="text"
+              value={fields.sysAlertTelegramChatId}
+              onChange={(e) => {
+                fields.setSysAlertTelegramChatId(e.target.value);
+                setIsSystemDirty(true);
+              }}
+              placeholder="Telegram Chat ID"
+              className="px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-white font-mono outline-none focus:border-amber-400"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-white/50">
+              {alertTestStatus || 'Kaydettikten sonra "Test Uyarısı Gönder" ile bağlantıyı doğrulayın.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleTestProactiveAlert()}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/35 text-amber-200 font-bold text-[11px] transition"
+            >
+              Test Uyarısı Gönder
+            </button>
+          </div>
         </div>
       </WorkspaceCard>
     </div>

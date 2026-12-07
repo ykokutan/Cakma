@@ -27,6 +27,22 @@ export default defineConfig({
           if (norm.includes('/src/data/legalDocuments.ts')) {
             return 'legal-docs';
           }
+          if (
+            norm.includes('/src/utils/e2ee.ts') ||
+            norm.includes('/src/utils/groupE2ee.ts') ||
+            norm.includes('/src/utils/voiceMediaE2ee.ts')
+          ) {
+            return 'e2ee-crypto';
+          }
+          if (
+            norm.includes('/src/utils/cameraBlur.ts') ||
+            norm.includes('/src/utils/voiceFxChain.ts') ||
+            norm.includes('/src/utils/streamThumbnailCapture.ts') ||
+            norm.includes('/src/utils/audioLoudnessNormalizer.ts') ||
+            norm.includes('/src/utils/spatialAudioEngine.ts')
+          ) {
+            return 'audio-media-utils';
+          }
           if (!norm.includes('/node_modules/')) return undefined;
           if (
             norm.includes('/node_modules/react/') ||

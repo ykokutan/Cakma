@@ -71,6 +71,10 @@ const SYSTEM_DIFF_LABELS: Record<string, string> = {
   turnCredential: 'TURN Kimlik Anahtarı',
   turnSecret: 'TURN Shared Secret (HMAC)',
   turnCredentialTtlSeconds: 'TURN TTL (sn)',
+  requireAdminStepUp: 'Yönetici Step-Up Doğrulaması',
+  alertWebhookUrl: 'Proaktif Alarm Webhook URL',
+  alertTelegramBotToken: 'Telegram Alarm Bot Token',
+  alertTelegramChatId: 'Telegram Alarm Chat ID',
   webhookEvents: 'Webhook Olay Filtreleri',
 };
 
@@ -145,6 +149,8 @@ function normalizeBaselineValue(
       return baseline.sfuThreshold || 6;
     case 'requireEmailVerification':
       return Boolean(baseline.requireEmailVerification);
+    case 'requireAdminStepUp':
+      return Boolean(baseline.requireAdminStepUp);
     case 'smtpPort':
       return baseline.smtpPort ?? 587;
     case 'smtpSecure':
@@ -257,6 +263,10 @@ export interface SystemConfigUpdatePayload {
   turnCredential?: string;
   turnSecret?: string;
   turnCredentialTtlSeconds?: number;
+  requireAdminStepUp?: boolean;
+  alertWebhookUrl?: string;
+  alertTelegramBotToken?: string;
+  alertTelegramChatId?: string;
   webhookEvents?: {
     security?: boolean;
     bans?: boolean;
@@ -336,6 +346,10 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
   const [sysSmtpFrom, setSysSmtpFrom] = useState<string>('');
   const [sysMailRelayUrl, setSysMailRelayUrl] = useState<string>('');
   const [sysMailRelaySecret, setSysMailRelaySecret] = useState<string>('');
+  const [sysRequireAdminStepUp, setSysRequireAdminStepUp] = useState<boolean>(false);
+  const [sysAlertWebhookUrl, setSysAlertWebhookUrl] = useState<string>('');
+  const [sysAlertTelegramBotToken, setSysAlertTelegramBotToken] = useState<string>('');
+  const [sysAlertTelegramChatId, setSysAlertTelegramChatId] = useState<string>('');
   const [sysWebhookEvents, setSysWebhookEvents] = useState<{
     security: boolean;
     bans: boolean;
@@ -430,6 +444,10 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
     setSysSmtpFrom(cfg.smtpFrom || '');
     setSysMailRelayUrl(cfg.mailRelayUrl || '');
     setSysMailRelaySecret(cfg.mailRelaySecret || '');
+    setSysRequireAdminStepUp(Boolean(cfg.requireAdminStepUp));
+    setSysAlertWebhookUrl(cfg.alertWebhookUrl || '');
+    setSysAlertTelegramBotToken(cfg.alertTelegramBotToken || '');
+    setSysAlertTelegramChatId(cfg.alertTelegramChatId || '');
     setSysWebhookEvents({
       security: cfg.webhookEvents?.security ?? true,
       bans: cfg.webhookEvents?.bans ?? true,
@@ -528,6 +546,10 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
       smtpFrom: sysSmtpFrom,
       mailRelayUrl: sysMailRelayUrl,
       mailRelaySecret: sysMailRelaySecret,
+      requireAdminStepUp: sysRequireAdminStepUp,
+      alertWebhookUrl: sysAlertWebhookUrl,
+      alertTelegramBotToken: sysAlertTelegramBotToken,
+      alertTelegramChatId: sysAlertTelegramChatId,
       webhookEvents: sysWebhookEvents,
     };
   }, [
@@ -599,6 +621,10 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
     sysSmtpFrom,
     sysMailRelayUrl,
     sysMailRelaySecret,
+    sysRequireAdminStepUp,
+    sysAlertWebhookUrl,
+    sysAlertTelegramBotToken,
+    sysAlertTelegramChatId,
     sysWebhookEvents,
   ]);
 
@@ -750,6 +776,14 @@ export function useAdminSystemForm(systemConfig?: AdminDashboardData['systemConf
       setSysMailRelayUrl,
       sysMailRelaySecret,
       setSysMailRelaySecret,
+      sysRequireAdminStepUp,
+      setSysRequireAdminStepUp,
+      sysAlertWebhookUrl,
+      setSysAlertWebhookUrl,
+      sysAlertTelegramBotToken,
+      setSysAlertTelegramBotToken,
+      sysAlertTelegramChatId,
+      setSysAlertTelegramChatId,
       sysWebhookEvents,
       setSysWebhookEvents,
     },

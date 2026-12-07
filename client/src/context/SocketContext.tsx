@@ -21,7 +21,6 @@ import {
 } from './NetworkMetricsContext';
 import { setChannelTypingState, clearAllTypingUsers, setDirectCallQualitySnapshot } from './PresenceStore';
 import { isUserServerOwner } from '../utils/serverIdentity';
-import { CustomThemeConfig, DEFAULT_CUSTOM_THEME, applyCustomThemeVariables } from '../utils/themeBuilder';
 import { NotificationLevel, getTargetNotificationPref, shouldNotifyForMessage, shouldShowUnreadForChannel } from '../utils/notificationPrefs';
 import { parseDeepLinkUrl } from '../utils/deepLink';
 import {
@@ -111,10 +110,10 @@ import { VoiceContext, type AudioWorkletTelemetry } from './VoiceContext';
 
 import type { RadioBotState, SocketContextType, UiThemeId } from './socketContextTypes';
 import { LIGHT_THEMES } from './socketContextTypes';
+import { useAppearancePrefs } from './hooks/useAppearancePrefs';
 import {
   applyAudioBitrate,
   playServerOrSynthSound,
-  readLiteralFromStorage,
   setOpusBitrateInSdp,
 } from '../utils/voiceSoundAndBitrate';
 export type { AudioWorkletTelemetry };
@@ -293,58 +292,28 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     ttlSeconds?: number;
   }>>([]);
   const [adminFeedback, setAdminFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [uiTheme, setUiThemeState] = useState<UiThemeId>(() => {
-    return (localStorage.getItem('dc_ui_theme') as UiThemeId) || 'vision-dark';
-  });
-  const [customTheme, setCustomThemeState] = useState<CustomThemeConfig>(() => {
-    try {
-      const raw = localStorage.getItem('dc_custom_theme');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && (parsed.mode === 'dark' || parsed.mode === 'light') && parsed.bgColor && parsed.accentColor) {
-          return parsed;
-        }
-      }
-    } catch {}
-    return DEFAULT_CUSTOM_THEME;
-  });
-  const [chatFontSize, setChatFontSizeState] = useState<'sm' | 'base' | 'lg'>(() =>
-    readLiteralFromStorage('dc_chat_font_size', ['sm', 'base', 'lg'] as const, 'base')
-  );
-  const [glassIntensity, setGlassIntensityState] = useState<'low' | 'normal' | 'high'>(() =>
-    readLiteralFromStorage('dc_glass_intensity', ['low', 'normal', 'high'] as const, 'normal')
-  );
-  const [messageDensity, setMessageDensityState] = useState<'cozy' | 'compact'>(() =>
-    readLiteralFromStorage('dc_message_density', ['cozy', 'compact'] as const, 'cozy')
-  );
-  const [chatLayout, setChatLayoutState] = useState<ChatLayoutMode>(() =>
-    readLiteralFromStorage('dc_chat_layout', ['auto', 'classic', 'bubble'] as const, 'auto')
-  );
-  const [cornerStyle, setCornerStyleState] = useState<'rounded' | 'sharp'>(() =>
-    readLiteralFromStorage('dc_corner_style', ['rounded', 'sharp'] as const, 'rounded')
-  );
-  const [bgPattern, setBgPatternState] = useState<'grid' | 'dots' | 'clean'>(() =>
-    readLiteralFromStorage('dc_bg_pattern', ['grid', 'dots', 'clean'] as const, 'grid')
-  );
-  const [reduceMotion, setReduceMotionState] = useState<boolean>(() => {
-    return localStorage.getItem('dc_reduce_motion') === 'true';
-  });
-  const [language, setLanguageState] = useState<'tr' | 'en' | 'de' | 'ru' | 'fr'>(() =>
-    readLiteralFromStorage('dc_app_language', ['tr', 'en', 'de', 'ru', 'fr'] as const, 'tr')
-  );
-  const setLanguage = (lang: 'tr' | 'en' | 'de' | 'ru' | 'fr') => {
-    setLanguageState(lang);
-    try { localStorage.setItem('dc_app_language', lang); } catch {}
-    document.documentElement.lang = lang;
-  };
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', uiTheme);
-    const mode = uiTheme === 'custom' ? customTheme.mode : (LIGHT_THEMES.has(uiTheme) ? 'light' : 'dark');
-    document.documentElement.setAttribute('data-theme-mode', mode);
-    applyCustomThemeVariables(document.documentElement, customTheme);
-    try { localStorage.setItem('dc_ui_theme', uiTheme); } catch {}
-  }, [uiTheme, customTheme]);
+  const {
+    uiTheme,
+    setUiTheme,
+    customTheme,
+    setCustomTheme,
+    chatFontSize,
+    setChatFontSizeState,
+    glassIntensity,
+    setGlassIntensity,
+    messageDensity,
+    setMessageDensity,
+    chatLayout,
+    setChatLayout,
+    cornerStyle,
+    setCornerStyle,
+    bgPattern,
+    setBgPattern,
+    reduceMotion,
+    setReduceMotion,
+    language,
+    setLanguage,
+  } = useAppearancePrefs();
 
   useEffect(() => {
     const total = Object.values(unreadCounts).reduce((sum, n) => sum + (Number(n) || 0), 0);
@@ -362,78 +331,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         .catch(() => {});
     }
   }, [unreadCounts]);
-
-  const setCustomTheme = (patch: Partial<CustomThemeConfig>) => {
-    setCustomThemeState((prev) => {
-      const next: CustomThemeConfig = { ...prev, ...patch };
-      try { localStorage.setItem('dc_custom_theme', JSON.stringify(next)); } catch {}
-      applyCustomThemeVariables(document.documentElement, next);
-      return next;
-    });
-  };
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-glass', glassIntensity);
-    try { localStorage.setItem('dc_glass_intensity', glassIntensity); } catch {}
-  }, [glassIntensity]);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-density', messageDensity);
-    try { localStorage.setItem('dc_message_density', messageDensity); } catch {}
-  }, [messageDensity]);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-chat-layout', chatLayout);
-    try { localStorage.setItem('dc_chat_layout', chatLayout); } catch {}
-  }, [chatLayout]);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-corners', cornerStyle);
-    try { localStorage.setItem('dc_corner_style', cornerStyle); } catch {}
-  }, [cornerStyle]);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-pattern', bgPattern);
-    try { localStorage.setItem('dc_bg_pattern', bgPattern); } catch {}
-  }, [bgPattern]);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-reduce-motion', reduceMotion ? 'true' : 'false');
-    try { localStorage.setItem('dc_reduce_motion', reduceMotion ? 'true' : 'false'); } catch {}
-  }, [reduceMotion]);
-
-  const setUiTheme = (theme: UiThemeId) => {
-    setUiThemeState(theme);
-  };
-
-  useEffect(() => {
-    const onSharedTheme = (e: Event) => {
-      const detail = (e as CustomEvent<{ name?: string; config?: CustomThemeConfig }>).detail;
-      if (detail?.config) {
-        setUiThemeState('custom');
-        try {
-          localStorage.setItem('dc_ui_theme', 'custom');
-        } catch {}
-        setCustomThemeState((prev) => {
-          const next = { ...prev, ...detail.config };
-          try {
-            localStorage.setItem('dc_custom_theme', JSON.stringify(next));
-          } catch {}
-          return next;
-        });
-        appToast(`"${detail.name || 'Özel Tema'}" teması uygulandı!`, 'success');
-      }
-    };
-    window.addEventListener('cakma-apply-shared-theme', onSharedTheme);
-    return () => window.removeEventListener('cakma-apply-shared-theme', onSharedTheme);
-  }, []);
-
-  const setGlassIntensity = (v: 'low' | 'normal' | 'high') => setGlassIntensityState(v);
-  const setMessageDensity = (v: 'cozy' | 'compact') => setMessageDensityState(v);
-  const setChatLayout = useCallback((v: ChatLayoutMode) => setChatLayoutState(v), []);
-  const setCornerStyle = (v: 'rounded' | 'sharp') => setCornerStyleState(v);
-  const setBgPattern = (v: 'grid' | 'dots' | 'clean') => setBgPatternState(v);
-  const setReduceMotion = (v: boolean) => setReduceMotionState(v);
 
   const {
     overlayCorner,

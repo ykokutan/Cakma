@@ -643,6 +643,10 @@ export interface SystemConfig {
   fcmProjectId?: string;
   fcmClientEmail?: string;
   fcmPrivateKey?: string;
+  requireAdminStepUp?: boolean;
+  alertWebhookUrl?: string;
+  alertTelegramBotToken?: string;
+  alertTelegramChatId?: string;
   webhookEvents?: {
     security?: boolean;
     bans?: boolean;

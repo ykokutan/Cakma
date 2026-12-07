@@ -210,6 +210,14 @@ import {
   registerVoiceTelemetryRoutes,
 } from './features/voiceTelemetryService.js';
 import {
+  createRequireStepUpMiddleware,
+  registerStepUpAuthRoutes,
+} from './features/stepUpAuthService.js';
+import {
+  AlertNotifierService,
+  registerAlertNotifierRoutes,
+} from './features/alertNotifierService.js';
+import {
   buildIceServersResponse,
   registerRtcTurnRoutes,
 } from './features/rtcTurnService.js';
@@ -382,7 +390,7 @@ app.use((_req, res, next) => {
   res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com https://www.youtube.com https://s.ytimg.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; connect-src 'self' data: blob: https: http: wss: ws:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'"
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com https://www.youtube.com https://s.ytimg.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; connect-src 'self' data: blob: https: http: wss: ws:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
   );
   res.setHeader('Permissions-Policy', 'geolocation=(), payment=(), usb=(), camera=(self), microphone=(self)');
   next();
@@ -1444,12 +1452,17 @@ const cpuSamplerTimer = setInterval(() => {
 }, 2500);
 cpuSamplerTimer.unref?.();
 
+const alertNotifier = new AlertNotifierService();
+
 const healthWatchdog = new ServerHealthWatchdog({
   checkIntervalMs: 30_000,
   walThresholdBytes: 32 * 1024 * 1024,
   getWalBytes: () => sqliteStore.getWalBytes(),
   runWalCheckpoint: () => sqliteStore.runWalPassiveCheckpoint(),
   measureEventLoopLagMs: () => cachedEventLoopLagMs,
+  onAlert: (alert) => {
+    void alertNotifier.notify(alert, systemConfig);
+  },
   sweepGhostVoiceMembers: () => {
     const liveSockets = io.sockets?.sockets;
     if (!liveSockets) return 0;
@@ -2039,6 +2052,22 @@ registerAdsRoutes(app, {
   getLicenses: () => issuedLicenses.values(),
   addAuditLog,
 });
+const requireStepUpIfEnabled = createRequireStepUpMiddleware({
+  getSessionSecret: () => SESSION_SECRET,
+  getSystemConfig: () => systemConfig,
+});
+registerStepUpAuthRoutes(app, {
+  requireAdmin: apiAuthMiddlewares.requireAdmin,
+  getSessionSecret: () => SESSION_SECRET,
+  getAccount: (usernameLower) => registeredAccounts.get(usernameLower),
+  addAuditLog,
+});
+registerAlertNotifierRoutes(app, {
+  notifier: alertNotifier,
+  getSystemConfig: () => systemConfig,
+  requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
+  addAuditLog,
+});
 const paymentHubStore = new PaymentHubStore(path.join(getPersistentDir(), 'payment_hub.json'));
 registerPaymentHubRoutes(app, {
   store: paymentHubStore,
@@ -2049,6 +2078,7 @@ registerPaymentHubRoutes(app, {
   emitToUserSockets,
   recordPaymentWebhookEvent: (ev) => sqliteStore.recordPaymentWebhookEvent(ev),
   addAuditLog,
+  verifyStepUpIfRequired: requireStepUpIfEnabled,
 });
 registerSubscriptionLifecycleRoutes(app, {
   issuedLicenses,

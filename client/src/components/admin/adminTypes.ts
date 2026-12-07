@@ -147,6 +147,10 @@ export interface AdminSystemConfig {
   turnCredential?: string;
   turnSecret?: string;
   turnCredentialTtlSeconds?: number;
+  requireAdminStepUp?: boolean;
+  alertWebhookUrl?: string;
+  alertTelegramBotToken?: string;
+  alertTelegramChatId?: string;
 }
 
 export interface AdminDashboardData {
