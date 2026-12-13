@@ -1,6 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Activity,
   Cpu,
   FileText,
   Flag,
@@ -9,13 +8,12 @@ import {
   Megaphone,
   RefreshCw,
   Search,
-  Server,
   Shield,
   ShoppingBag,
-  Sliders,
-  Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { t } from '../utils/i18n';
+import { buildAdminNavGroups, getAdminModuleTitleMap } from './admin/adminDashboardNav';
 import { useChat } from '../context/ChatContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { formatAdminUptime } from '../utils/adminHelpers';
@@ -38,7 +36,6 @@ import {
   WorkspaceSegmentedTabs,
   WorkspaceShell,
   WorkspaceStatusBadge,
-  type WorkspaceNavGroup,
 } from './ui/WorkspaceShell';
 
 const AdminOverviewTab = lazy(() =>
@@ -95,7 +92,7 @@ function formatUptime(seconds?: number): string {
 }
 
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClose }) => {
-  const { currentUser, connectToDedicatedServer, currentServerHost, isDedicatedServer, resetToMainServer } = useAuth();
+  const { currentUser, language, connectToDedicatedServer, currentServerHost, isDedicatedServer, resetToMainServer } = useAuth();
   const { onlineUsers } = useChat();
   const { socket, adminData, fetchAdminData, adminChangeRole, adminSetAdminTier, adminKickUser, adminDeleteChannel, adminBroadcastAnnouncement, adminClearPinnedBanner, generateDedicatedLicense, adminRevokeLicense, adminActivateLicense, adminExtendLicense, adminUpdateStoreSettings, adminUpdateSystemConfig, adminClearConnectionLogs, adminUpdateWallet, adminBanUser, adminUnbanUser, adminResetUser2fa, adminBanIp, adminUnbanIp, adminExportFullBackup, adminRestoreFullBackup, adminTriggerBackupNow, adminRestoreScheduledBackup, adminDeleteScheduledBackup, adminTestWebhook, adminCreateRegInvite, adminDeleteRegInvite, adminTestSmtp, adminPurgeMessages, adminResetUserPassword, adminCreateChannel, adminDeleteServer, adminClearAuditLogs, adminFeedback, storeSettings, generatedLicense, clearGeneratedLicense, serverMuteUser } = useWorkspace();
 
@@ -236,154 +233,41 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
     setSystemFocusRequest({ section: sec, nonce: Date.now() });
   };
 
-  const navGroups: WorkspaceNavGroup[] = [
-    {
-      title: 'Kokpit & Yapılandırma',
-      items: [
-        { id: 'overview', label: 'Genel Bakış & Sağlık', icon: Activity },
-        ...(canManageSystem || adminTier === 'operator'
-          ? [
-              {
-                id: 'system',
-                label: canManageSystem ? 'Sistem Yapılandırma' : 'Sistem (Salt-Okunur)',
-                icon: Sliders,
-                dirty: systemForm.isSystemDirty,
-                badge:
-                  typeof securityScore === 'number'
-                    ? {
-                        text: `${securityScore}/100`,
-                        tone: (securityScore >= 80
-                          ? 'emerald'
-                          : securityScore >= 55
-                          ? 'amber'
-                          : 'rose') as 'emerald' | 'amber' | 'rose',
-                      }
-                    : undefined,
-              },
-            ]
-          : []),
-      ],
-    },
-    {
-      title: 'Topluluk & Güvenlik',
-      items: [
-        ...(canManageUsersMod
-          ? [
-              {
-                id: 'users',
-                label: 'Kullanıcılar & Yetkiler',
-                icon: Users,
-                badge: {
-                  text: `${onlineUsers.length}/${typedAdminData?.registeredUsers.length || 0}`,
-                  tone: 'neutral' as const,
-                },
-              },
-            ]
-          : []),
-        ...(canManageServers
-          ? [{ id: 'servers', label: 'Sunucular & Kanallar', icon: Server }]
-          : []),
-        ...(canViewLogs || canManageReports
-          ? [
-              {
-                id: 'security',
-                label: 'Güvenlik & Denetim',
-                icon: Shield,
-                badge:
-                  openReportsCount > 0
-                    ? { text: String(openReportsCount), tone: 'rose' as const }
-                    : undefined,
-                children: [
-                  ...(canViewLogs
-                    ? [
-                        {
-                          id: 'sec-logs',
-                          label: `Canlı Loglar (${typedAdminData?.auditLogs.length || 0})`,
-                          active: activeTab === 'security' && securitySubTab === 'logs',
-                          onClick: () => {
-                            setActiveTab('security');
-                            setSecuritySubTab('logs');
-                          },
-                        },
-                      ]
-                    : []),
-                  ...(canManageReports
-                    ? [
-                        {
-                          id: 'sec-reports',
-                          label: `Şikayetler 5651 (${openReportsCount})`,
-                          active: activeTab === 'security' && securitySubTab === 'reports',
-                          onClick: () => {
-                            setActiveTab('security');
-                            setSecuritySubTab('reports');
-                          },
-                        },
-                      ]
-                    : []),
-                ],
-              },
-            ]
-          : []),
-      ],
-    },
-    ...(canManageInfra || canManageStore || canManageBroadcast || canManageTools
-      ? [
-          {
-            title: 'Altyapı, Mağaza & Araçlar',
-            items: [
-              ...(canManageInfra || canManageStore
-                ? [
-                    {
-                      id: 'infra',
-                      label: 'Altyapı & Ticaret',
-                      icon: Cpu,
-                      dirty: storeForm.isStoreDirty,
-                      badge: {
-                        text: storeForm.fields.storeIsOpen ? 'Açık' : 'Kapalı',
-                        tone: storeForm.fields.storeIsOpen ? ('emerald' as const) : ('neutral' as const),
-                      },
-                    },
-                  ]
-                : []),
-              ...(canManageBroadcast || canManageTools
-                ? [
-                    {
-                      id: 'ops',
-                      label: 'İletişim & Araçlar',
-                      icon: Megaphone,
-                    },
-                  ]
-                : []),
-            ],
-          },
-        ]
-      : []),
-  ];
+  const navGroups = buildAdminNavGroups({
+    language,
+    canManageSystem,
+    adminTier,
+    isSystemDirty: systemForm.isSystemDirty,
+    securityScore,
+    canManageUsersMod,
+    onlineCount: onlineUsers.length,
+    registeredCount: typedAdminData?.registeredUsers.length || 0,
+    canManageServers,
+    canViewLogs,
+    canManageReports,
+    openReportsCount,
+    auditLogsCount: typedAdminData?.auditLogs.length || 0,
+    activeTab,
+    securitySubTab,
+    setActiveTab,
+    setSecuritySubTab,
+    canManageInfra,
+    canManageStore,
+    canManageBroadcast,
+    canManageTools,
+    isStoreDirty: storeForm.isStoreDirty,
+    storeIsOpen: Boolean(storeForm.fields.storeIsOpen),
+  });
 
-  const moduleTitleMap: Record<AdminModuleTabId, string> = {
-    overview: 'Genel Bakış & Sağlık',
-    system: 'Sistem Yapılandırma',
-    users: 'Kullanıcılar & Yetkiler',
-    servers: 'Sunucular & Kanallar',
-    security: securitySubTab === 'reports' ? 'Şikayetler (5651)' : 'Canlı Akış & Denetim',
-    infra:
-      infraSubTab === 'licenses'
-        ? 'Lisans Yönetimi'
-        : infraSubTab === 'store'
-        ? 'Mağaza & Fiyatlandırma'
-        : infraSubTab === 'ads'
-        ? 'Reklam & Sponsorluk'
-        : 'Dedicated Düğümler',
-    ops: opsSubTab === 'tools' ? 'Raporlar & Disk' : 'Sistem Duyurusu',
-  };
+  const moduleTitleMap = getAdminModuleTitleMap(language, securitySubTab, infraSubTab, opsSubTab);
 
   return (
     <>
       <WorkspaceShell
         modalRef={modalRef}
-        ariaLabel="Sistem Yönetim Konsolu"
+        ariaLabel={t(language, 'adminDashboardTitle')}
         accent="amber"
-        brandTitle="Sistem Yönetim Konsolu"
+        brandTitle={t(language, 'adminDashboardTitle')}
         brandSubtitle={`Çevrimiçi: ${typedAdminData?.stats?.onlineUsersCount ?? onlineUsers.length}`}
         brandIcon={
           <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500 to-teal-500 flex items-center justify-center text-slate-950 shadow-lg shadow-amber-500/25 shrink-0">

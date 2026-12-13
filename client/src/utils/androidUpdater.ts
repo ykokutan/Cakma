@@ -1,7 +1,7 @@
 import pkg from '../../package.json';
 import { isCapacitorRuntime, isTauriRuntime, resolveBackendBaseUrl } from './authFetch';
 
-export const APP_MANIFEST_VERSION: string = pkg.version || '4.0.6';
+export const APP_MANIFEST_VERSION: string = pkg.version || '4.0.7';
 
 export interface AndroidApkUpdateInfo {
   available: boolean;

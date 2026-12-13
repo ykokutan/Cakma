@@ -12,7 +12,7 @@ import { BottomSheet } from '../ui/BottomSheet';
 import { SLASH_COMMANDS } from './MessageTextRenderer';
 import { OfflineQueueBanner } from './OfflineQueueBanner';
 import { EmojiAndStickerPicker } from './EmojiAndStickerPicker';
-import type { MessageAttachment } from '../../types';
+import type { Channel, MessageAttachment } from '../../types';
 
 export interface EmojiGroup {
   label: string;
@@ -35,6 +35,10 @@ export interface ChatComposerPopoversProps {
   mentionIndex: number;
   setMentionIndex: React.Dispatch<React.SetStateAction<number>>;
   applyMention: (username: string) => void;
+  channelCandidates: Channel[];
+  channelIndex: number;
+  setChannelIndex: React.Dispatch<React.SetStateAction<number>>;
+  applyChannel: (channelName: string) => void;
   inputText: string;
   setInputText: React.Dispatch<React.SetStateAction<string>>;
   setPendingAttachments: React.Dispatch<React.SetStateAction<MessageAttachment[]>>;
@@ -56,6 +60,10 @@ export const ChatComposerPopovers: React.FC<ChatComposerPopoversProps> = ({
   mentionIndex,
   setMentionIndex,
   applyMention,
+  channelCandidates,
+  channelIndex,
+  setChannelIndex,
+  applyChannel,
   inputText,
   setInputText,
   setPendingAttachments,
@@ -174,6 +182,31 @@ export const ChatComposerPopovers: React.FC<ChatComposerPopoversProps> = ({
           />
         </div>
       </BottomSheet>
+
+      {channelCandidates.length > 0 && (
+        <div
+          data-testid="channel-autocomplete-popover"
+          className="mb-2 rounded-2xl bg-[#131620]/95 border border-white/15 p-2 shadow-2xl backdrop-blur-xl space-y-0.5"
+        >
+          <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/40">
+            {t(language, 'channelSuggestions')}
+          </div>
+          {channelCandidates.map((ch, idx) => (
+            <button
+              key={ch.id}
+              type="button"
+              onMouseEnter={() => setChannelIndex(idx)}
+              onClick={() => applyChannel(ch.name)}
+              className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-left transition ${
+                idx === channelIndex ? 'bg-indigo-500/25 text-white' : 'hover:bg-white/10 text-white/80'
+              }`}
+            >
+              <span className="text-xs font-bold text-indigo-200">#{ch.name}</span>
+              <span className="text-[10px] text-white/40 uppercase">{ch.type}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {mentionCandidates.length > 0 && (
         <div className="mb-2 rounded-2xl bg-[#131620]/95 border border-white/15 p-2 shadow-2xl backdrop-blur-xl space-y-0.5">

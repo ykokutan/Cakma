@@ -43,32 +43,35 @@ impl Default for TrayPopupState {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct TrayPopupBounds {
+    pub click_x: i32,
+    pub click_y: i32,
+    pub popup_w: i32,
+    pub popup_h: i32,
+    pub mon_x: i32,
+    pub mon_y: i32,
+    pub mon_w: i32,
+    pub mon_h: i32,
+}
+
 /// Computes a clamped logical `(x, y)` origin for the tray popup near the click point,
 /// placing it above a bottom taskbar and flipping downward if near the top edge.
-pub fn compute_tray_popup_position(
-    click_x: i32,
-    click_y: i32,
-    popup_w: i32,
-    popup_h: i32,
-    mon_x: i32,
-    mon_y: i32,
-    mon_w: i32,
-    mon_h: i32,
-) -> (i32, i32) {
+pub fn compute_tray_popup_position(b: TrayPopupBounds) -> (i32, i32) {
     let margin = 10;
-    let max_x = (mon_x + mon_w - popup_w - margin).max(mon_x + margin);
-    let max_y = (mon_y + mon_h - popup_h - margin).max(mon_y + margin);
+    let max_x = (b.mon_x + b.mon_w - b.popup_w - margin).max(b.mon_x + margin);
+    let max_y = (b.mon_y + b.mon_h - b.popup_h - margin).max(b.mon_y + margin);
 
-    let desired_x = click_x - popup_w + 24;
-    let clamped_x = desired_x.clamp(mon_x + margin, max_x);
+    let desired_x = b.click_x - b.popup_w + 24;
+    let clamped_x = desired_x.clamp(b.mon_x + margin, max_x);
 
-    let above_y = click_y - popup_h - 10;
-    let desired_y = if above_y >= mon_y + margin {
+    let above_y = b.click_y - b.popup_h - 10;
+    let desired_y = if above_y >= b.mon_y + margin {
         above_y
     } else {
-        click_y + 12
+        b.click_y + 12
     };
-    let clamped_y = desired_y.clamp(mon_y + margin, max_y);
+    let clamped_y = desired_y.clamp(b.mon_y + margin, max_y);
 
     (clamped_x, clamped_y)
 }
@@ -164,10 +167,7 @@ pub fn show_tray_menu_at(app: &tauri::AppHandle, click_pos: tauri::PhysicalPosit
             list.into_iter().find(|m| {
                 let p = m.position();
                 let s = m.size();
-                cx >= p.x
-                    && cx < p.x + s.width as i32
-                    && cy >= p.y
-                    && cy < p.y + s.height as i32
+                cx >= p.x && cx < p.x + s.width as i32 && cy >= p.y && cy < p.y + s.height as i32
             })
         })
         .or_else(|| app.primary_monitor().ok().flatten());
@@ -195,16 +195,16 @@ pub fn show_tray_menu_at(app: &tauri::AppHandle, click_pos: tauri::PhysicalPosit
         )
     };
 
-    let (target_x, target_y) = compute_tray_popup_position(
-        click_lx,
-        click_ly,
-        TRAY_POPUP_WIDTH,
+    let (target_x, target_y) = compute_tray_popup_position(TrayPopupBounds {
+        click_x: click_lx,
+        click_y: click_ly,
+        popup_w: TRAY_POPUP_WIDTH,
         popup_h,
         mon_x,
         mon_y,
         mon_w,
         mon_h,
-    );
+    });
 
     let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
         TRAY_POPUP_WIDTH as f64,
@@ -305,21 +305,51 @@ mod tests {
 
     #[test]
     fn places_popup_above_bottom_right_windows_taskbar_and_clamps() {
-        let (x, y) = compute_tray_popup_position(1850, 1055, 292, 368, 0, 0, 1920, 1080);
-        assert!(x >= 10 && x + 292 <= 1910, "x={x} should stay within screen");
+        let (x, y) = compute_tray_popup_position(TrayPopupBounds {
+            click_x: 1850,
+            click_y: 1055,
+            popup_w: 292,
+            popup_h: 368,
+            mon_x: 0,
+            mon_y: 0,
+            mon_w: 1920,
+            mon_h: 1080,
+        });
+        assert!(
+            x >= 10 && x + 292 <= 1910,
+            "x={x} should stay within screen"
+        );
         assert_eq!(y, 1055 - 368 - 10);
     }
 
     #[test]
     fn flips_below_when_click_is_near_top_edge() {
-        let (x, y) = compute_tray_popup_position(200, 18, 292, 368, 0, 0, 1920, 1080);
+        let (x, y) = compute_tray_popup_position(TrayPopupBounds {
+            click_x: 200,
+            click_y: 18,
+            popup_w: 292,
+            popup_h: 368,
+            mon_x: 0,
+            mon_y: 0,
+            mon_w: 1920,
+            mon_h: 1080,
+        });
         assert_eq!(x, 10);
         assert_eq!(y, 30);
     }
 
     #[test]
     fn clamps_cleanly_on_secondary_monitor_offset() {
-        let (x, y) = compute_tray_popup_position(-10, 1070, 292, 434, -1920, 0, 1920, 1080);
+        let (x, y) = compute_tray_popup_position(TrayPopupBounds {
+            click_x: -10,
+            click_y: 1070,
+            popup_w: 292,
+            popup_h: 434,
+            mon_x: -1920,
+            mon_y: 0,
+            mon_w: 1920,
+            mon_h: 1080,
+        });
         assert_eq!(x, -1920 + 1920 - 292 - 10);
         assert_eq!(y, 1070 - 434 - 10);
     }

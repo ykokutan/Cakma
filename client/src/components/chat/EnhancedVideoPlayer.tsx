@@ -67,7 +67,7 @@ export const EnhancedVideoPlayer: React.FC<EnhancedVideoPlayerProps> = ({
   };
 
   return (
-    <div className="pt-1 flex flex-col gap-1.5 max-w-sm">
+    <div className="pt-1 inline-flex flex-col gap-1.5 w-fit max-w-full sm:max-w-sm">
       <video
         ref={videoRef}
         controls
@@ -76,8 +76,8 @@ export const EnhancedVideoPlayer: React.FC<EnhancedVideoPlayerProps> = ({
         src={url}
         className={
           isVideoNote
-            ? 'w-56 h-56 rounded-2xl object-cover border-2 border-rose-400/40 shadow-xl bg-black'
-            : 'max-h-72 max-w-full rounded-xl border border-white/10 shadow-lg bg-black'
+            ? 'w-56 h-56 rounded-2xl object-cover border-2 border-rose-400/40 shadow-xl bg-black block'
+            : 'block max-h-72 max-w-full w-auto h-auto rounded-xl border border-white/10 shadow-lg bg-black'
         }
       />
       <div className="flex items-center justify-between gap-2 text-[10px] text-white/60">

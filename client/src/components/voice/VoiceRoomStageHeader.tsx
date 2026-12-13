@@ -123,6 +123,7 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
     setVoiceE2eeConfig,
     voiceTransportMode,
   } = useVoice();
+  const [showDiagnostics, setShowDiagnostics] = React.useState(false);
   const {
     socket,
     radioBotState,
@@ -190,29 +191,92 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
                 )}
               </span>
               {isConnected && (
-                <span
-                  data-testid="voice-quality-badge"
-                  title={`${t(language, 'voiceQualityLabel')}: ${qualityLabel} (MOS ${voiceMos.toFixed(1)} · ${rttMs}ms · loss %${netTelemetry.packetLoss.toFixed(1)})`}
-                  className={`hidden sm:inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
-                    qualityTier === 'excellent'
-                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                      : qualityTier === 'good'
-                        ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
-                        : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
-                  }`}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
+                <div className="relative hidden sm:inline-flex items-center shrink-0">
+                  <button
+                    type="button"
+                    data-testid="voice-quality-badge"
+                    onClick={() => setShowDiagnostics((v) => !v)}
+                    title={`${t(language, 'voiceQualityLabel')}: ${qualityLabel} (MOS ${voiceMos.toFixed(1)} · ${rttMs}ms · loss %${netTelemetry.packetLoss.toFixed(1)})`}
+                    className={`inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border cursor-pointer transition hover:brightness-110 shrink-0 ${
                       qualityTier === 'excellent'
-                        ? 'bg-emerald-400'
+                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
                         : qualityTier === 'good'
-                          ? 'bg-amber-400'
-                          : 'bg-rose-400 animate-pulse'
+                          ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                          : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
                     }`}
-                  />
-                  <span>MOS {voiceMos.toFixed(1)}</span>
-                  <span className="text-white/55">· {rttMs}ms</span>
-                </span>
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        qualityTier === 'excellent'
+                          ? 'bg-emerald-400'
+                          : qualityTier === 'good'
+                            ? 'bg-amber-400'
+                            : 'bg-rose-400 animate-pulse'
+                      }`}
+                    />
+                    <span>MOS {voiceMos.toFixed(1)}</span>
+                    <span className="text-white/55">· {rttMs}ms</span>
+                  </button>
+                  {showDiagnostics && (
+                    <div
+                      data-testid="voice-diagnostics-popover"
+                      className="absolute top-full left-0 mt-2 z-50 w-64 rounded-2xl bg-[#0d1220]/95 border border-white/15 p-3 shadow-2xl backdrop-blur-xl text-left space-y-2"
+                    >
+                      <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                        <span className="text-[11px] font-bold text-white tracking-tight">
+                          {t(language, 'voiceDiagnosticsTitle')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowDiagnostics(false)}
+                          className="text-white/45 hover:text-white transition"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
+                        <div className="text-white/55">{t(language, 'voiceRttLabel')}</div>
+                        <div className="text-right font-semibold text-white">{rttMs} ms</div>
+                        <div className="text-white/55">{t(language, 'voiceJitterLabel')}</div>
+                        <div className="text-right font-semibold text-white">{netTelemetry.jitter.toFixed(1)} ms</div>
+                        <div className="text-white/55">{t(language, 'voicePacketLossLabel')}</div>
+                        <div className="text-right font-semibold text-white">%{netTelemetry.packetLoss.toFixed(1)}</div>
+                        <div className="text-white/55">{t(language, 'voiceTransportLabel')}</div>
+                        <div className="text-right font-semibold text-emerald-300">
+                          {voiceTransportMode === 'sfu' ? 'SFU' : 'P2P'}
+                          {voiceE2eeEnabled || sfuE2eeActive ? ' · E2EE' : ''}
+                        </div>
+                        <div className="text-white/55">{t(language, 'voiceBitrateLabel')}</div>
+                        <div className="text-right font-semibold text-white">
+                          {activeChannel.bitrateKbps || activeServer?.bitrateKbps || 128} kbps
+                        </div>
+                      </div>
+                      <div className="pt-1 border-t border-white/10">
+                        <svg viewBox="0 0 120 28" className="w-full h-7 overflow-visible" aria-hidden="true">
+                          <polyline
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            className="text-emerald-400"
+                            points={(() => {
+                              const pts = netTelemetry.pingHistory.length > 1
+                                ? netTelemetry.pingHistory.slice(-16)
+                                : [rttMs || 15, rttMs || 15];
+                              const maxPing = Math.max(40, ...pts);
+                              return pts
+                                .map((p, idx) => {
+                                  const x = (idx / Math.max(1, pts.length - 1)) * 120;
+                                  const y = 26 - Math.min(24, (p / maxPing) * 22);
+                                  return `${x.toFixed(1)},${y.toFixed(1)}`;
+                                })
+                                .join(' ');
+                            })()}
+                          />
+                        </svg>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </h2>
           </div>

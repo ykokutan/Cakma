@@ -12,6 +12,7 @@ import { getDraftsSnapshot, mergeSyncedDrafts } from '../../utils/channelDrafts'
 import { parseDeepLinkUrl } from '../../utils/deepLink';
 import { loadCustomGameRules, resolveGameAudioProfile, type CustomGameRule } from '../../utils/gameDetectionRules';
 import { upsertSavedAccount } from '../../utils/accountSwitcherStore';
+import { configureGifCloudSync, hydrateGifPrefsFromCloud } from '../../utils/gifFavoritesStore';
 import { getNetworkMetricsSnapshot } from '../NetworkMetricsContext';
 import { useDesktopTrayAndShortcuts } from '../../hooks/useDesktopTrayAndShortcuts';
 
@@ -491,13 +492,19 @@ export function useRealtimeNativeTrayAndCloudPrefs({
 
   useEffect(() => {
     const uname = currentUser?.username?.trim();
-    if (!uname || !isAuthenticated || cloudSyncLoadedUserRef.current === uname) return;
+    if (!uname || !isAuthenticated) {
+      configureGifCloudSync('', null);
+      return;
+    }
+    configureGifCloudSync(currentServerHost, uname);
+    if (cloudSyncLoadedUserRef.current === uname) return;
     cloudSyncLoadedUserRef.current = uname;
     authFetch(currentServerHost, `/api/user-prefs/${encodeURIComponent(uname)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((res) => {
         const prefs = res?.prefs;
         if (!prefs) return;
+        hydrateGifPrefsFromCloud(prefs);
         if (prefs.uiTheme) setUiTheme(prefs.uiTheme);
         if (prefs.customTheme && typeof prefs.customTheme === 'object') setCustomTheme(prefs.customTheme);
         if (prefs.language) setLanguage(prefs.language);

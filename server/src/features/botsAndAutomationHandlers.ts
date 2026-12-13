@@ -21,6 +21,7 @@ import { resolveChannelPermissions } from '../utils/channelPermissions.js';
 import type { SocketEventRateLimiter } from '../utils/socketGuard.js';
 import { PRIVILEGED_ROLE_PERMS, isSafeAutomationRegex } from './automationRulesEngine.js';
 import { dispatchWebhookWithRetry, type WebhookDlqStore } from './webhookDlqService.js';
+import { createAutomationBodySchema, createBotBodySchema, validateBody } from '../validation/index.js';
 
 export interface BotsAndAutomationDeps {
   servers: Server[];
@@ -194,7 +195,7 @@ export function registerBotsAndAutomationRoutes(app: Express, deps: BotsAndAutom
     res.json({ success: true, bots: deps.bots.filter((b) => b.serverId === srv.id).map(redactBot) });
   });
 
-  app.post('/api/servers/:serverId/bots', requireAuth, async (req: Request, res) => {
+  app.post('/api/servers/:serverId/bots', requireAuth, validateBody(createBotBodySchema), async (req: Request, res) => {
     const authReq = req as AuthenticatedRequest;
     const acc = authReq.authUser!.account;
     const srv = deps.servers.find((s) => s.id === req.params.serverId);
@@ -305,7 +306,7 @@ export function registerBotsAndAutomationRoutes(app: Express, deps: BotsAndAutom
     res.json({ success: true, rules: deps.automations.filter((r) => r.serverId === srv.id) });
   });
 
-  app.post('/api/servers/:serverId/automations', requireAuth, async (req: Request, res) => {
+  app.post('/api/servers/:serverId/automations', requireAuth, validateBody(createAutomationBodySchema), async (req: Request, res) => {
     const authReq = req as AuthenticatedRequest;
     const acc = authReq.authUser!.account;
     const srv = deps.servers.find((s) => s.id === req.params.serverId);

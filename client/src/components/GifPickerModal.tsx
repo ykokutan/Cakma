@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { X, Search, Sparkles, Loader2 } from 'lucide-react';
+import { X, Search, Sparkles, Loader2, Star, Clock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { t } from '../utils/i18n';
+import {
+  recordRecentGif,
+  toggleFavoriteGif,
+  useFavoriteGifs,
+  useRecentGifs,
+} from '../utils/gifFavoritesStore';
 
 interface GifPickerModalProps {
   isOpen: boolean;
@@ -39,12 +46,16 @@ export const GifPickerModal: React.FC<GifPickerModalProps> = ({
   onClose,
   onSelectGif,
 }) => {
-  const { currentServerHost } = useAuth();
+  const { currentServerHost, language } = useAuth();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Tümü');
+  const [activeTab, setActiveTab] = useState<'all' | 'favorites' | 'recent'>('all');
   const [liveGifs, setLiveGifs] = useState<GifItem[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isGiphyActive, setIsGiphyActive] = useState(false);
+  const favoriteGifs = useFavoriteGifs();
+  const recentGifs = useRecentGifs();
+  const favoriteUrls = new Set(favoriteGifs.map((g) => g.url));
 
   useEffect(() => {
     if (!isOpen) return;
@@ -104,11 +115,23 @@ export const GifPickerModal: React.FC<GifPickerModalProps> = ({
     return matchesCategory && matchesSearch;
   });
 
-  const displayedGifs = liveGifs !== null ? liveGifs : fallbackGifs;
+  const displayedGifs: GifItem[] =
+    activeTab === 'favorites'
+      ? favoriteGifs
+          .filter((g) => !search.trim() || g.title.toLowerCase().includes(search.toLowerCase()))
+          .map((g) => ({ id: g.id, title: g.title, url: g.url, previewUrl: g.previewUrl, category: 'Favori' }))
+      : activeTab === 'recent'
+        ? recentGifs
+            .filter((g) => !search.trim() || g.title.toLowerCase().includes(search.toLowerCase()))
+            .map((g) => ({ id: g.id, title: g.title, url: g.url, previewUrl: g.previewUrl, category: 'Son' }))
+        : liveGifs !== null
+          ? liveGifs
+          : fallbackGifs;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-fade-in" onClick={onClose}>
       <div
+        data-testid="gif-picker-modal"
         className="relative w-full max-w-lg bg-[#14151b]/95 border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col text-white animate-scale-up"
         onClick={(e) => e.stopPropagation()}
       >
@@ -125,6 +148,7 @@ export const GifPickerModal: React.FC<GifPickerModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            aria-label="Kapat"
             className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition"
           >
             <X className="w-3.5 h-3.5" />
@@ -149,17 +173,46 @@ export const GifPickerModal: React.FC<GifPickerModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              data-testid="gif-tab-favorites"
+              onClick={() => setActiveTab('favorites')}
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition shrink-0 inline-flex items-center gap-1 ${
+                activeTab === 'favorites'
+                  ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                  : 'bg-white/5 text-white/70 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Star className="w-3 h-3 fill-current" />
+              <span>{t(language, 'gifFavoritesTab')} ({favoriteGifs.length})</span>
+            </button>
+            <button
+              type="button"
+              data-testid="gif-tab-recent"
+              onClick={() => setActiveTab('recent')}
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition shrink-0 inline-flex items-center gap-1 ${
+                activeTab === 'recent'
+                  ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
+                  : 'bg-white/5 text-white/70 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Clock className="w-3 h-3" />
+              <span>{t(language, 'gifRecentTab')} ({recentGifs.length})</span>
+            </button>
             {CATEGORIES.map((cat) => (
               <button
                 key={cat}
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => {
+                  setActiveTab('all');
+                  setSelectedCategory(cat);
+                }}
                 className={`px-3 py-1 rounded-full text-xs font-semibold transition shrink-0 ${
-                  selectedCategory === cat
+                  activeTab === 'all' && selectedCategory === cat
                     ? 'bg-pink-500 text-white shadow-md shadow-pink-500/20'
                     : 'bg-white/5 text-white/60 hover:bg-white/10 hover:text-white'
                 }`}
               >
-                {cat}
+                {cat === 'Tümü' ? t(language, 'gifAllTab') : cat}
               </button>
             ))}
           </div>
@@ -167,30 +220,55 @@ export const GifPickerModal: React.FC<GifPickerModalProps> = ({
 
         {/* GIF Grid */}
         <div className="p-4 overflow-y-auto max-h-[380px] grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          {displayedGifs.map((gif) => (
-            <div
-              key={gif.id}
-              onClick={() => {
-                onSelectGif(gif.url, gif.title);
-                onClose();
-              }}
-              className="relative group rounded-xl overflow-hidden aspect-video bg-black/40 border border-white/5 hover:border-pink-500/60 cursor-pointer transition-all hover:scale-[1.02] shadow"
-            >
-              <img
-                src={gif.previewUrl || gif.url}
-                alt={gif.title}
-                loading="lazy"
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition flex items-end p-2">
-                <span className="text-[10px] font-bold text-white truncate">{gif.title}</span>
+          {displayedGifs.map((gif) => {
+            const isFav = favoriteUrls.has(gif.url);
+            return (
+              <div
+                key={gif.id}
+                onClick={() => {
+                  recordRecentGif({ id: gif.id, title: gif.title, url: gif.url, previewUrl: gif.previewUrl });
+                  onSelectGif(gif.url, gif.title);
+                  onClose();
+                }}
+                className="relative group rounded-xl overflow-hidden aspect-video bg-black/40 border border-white/5 hover:border-pink-500/60 cursor-pointer transition-all hover:scale-[1.02] shadow"
+              >
+                <img
+                  src={gif.previewUrl || gif.url}
+                  alt={gif.title}
+                  loading="lazy"
+                  className="w-full h-full object-cover"
+                />
+                <button
+                  type="button"
+                  data-testid="gif-picker-fav-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleFavoriteGif({ id: gif.id, title: gif.title, url: gif.url, previewUrl: gif.previewUrl });
+                  }}
+                  title={isFav ? t(language, 'favoriteGifRemove') : t(language, 'favoriteGifAdd')}
+                  aria-label={isFav ? t(language, 'favoriteGifRemove') : t(language, 'favoriteGifAdd')}
+                  className={`absolute top-1.5 right-1.5 p-1 rounded-lg backdrop-blur-md transition z-10 ${
+                    isFav
+                      ? 'bg-amber-500 text-slate-950 opacity-100 shadow'
+                      : 'bg-black/65 text-white/75 hover:text-amber-300 opacity-0 group-hover:opacity-100 focus:opacity-100'
+                  }`}
+                >
+                  <Star className={`w-3 h-3 ${isFav ? 'fill-current' : ''}`} />
+                </button>
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition flex items-end p-2 pointer-events-none">
+                  <span className="text-[10px] font-bold text-white truncate">{gif.title}</span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {!isLoading && displayedGifs.length === 0 && (
             <div className="col-span-full py-12 text-center text-white/30 text-xs">
-              Eşleşen GIF bulunamadı.
+              {activeTab === 'favorites'
+                ? t(language, 'noFavoriteGifs')
+                : activeTab === 'recent'
+                  ? t(language, 'noRecentGifs')
+                  : 'Eşleşen GIF bulunamadı.'}
             </div>
           )}
         </div>

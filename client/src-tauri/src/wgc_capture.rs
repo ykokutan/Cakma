@@ -3,21 +3,17 @@ mod imp {
     use windows::Graphics::Capture::{
         Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
     };
-    use windows::Graphics::DirectX::DirectXPixelFormat;
     use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
+    use windows::Graphics::DirectX::DirectXPixelFormat;
     use windows::Graphics::SizeInt32;
     use windows::Win32::Foundation::{HWND, POINT};
-    use windows::Win32::Graphics::Direct3D::{
-        D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0,
-    };
+    use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0};
     use windows::Win32::Graphics::Direct3D11::{
         D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ,
         D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
         D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Resource, ID3D11Texture2D,
     };
-    use windows::Win32::Graphics::Dxgi::Common::{
-        DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
-    };
+    use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
     use windows::Win32::Graphics::Dxgi::IDXGIDevice;
     use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
     use windows::Win32::System::WinRT::Direct3D11::{
@@ -42,7 +38,9 @@ mod imp {
     impl WgcCapturer {
         fn init_common(
             ro_initialized: bool,
-            create_item: impl FnOnce(&IGraphicsCaptureItemInterop) -> windows_core::Result<GraphicsCaptureItem>,
+            create_item: impl FnOnce(
+                &IGraphicsCaptureItemInterop,
+            ) -> windows_core::Result<GraphicsCaptureItem>,
         ) -> Result<Self, String> {
             unsafe {
                 let mut device: Option<ID3D11Device> = None;
@@ -73,8 +71,9 @@ mod imp {
                     .cast()
                     .map_err(|e| format!("IDirect3DDevice cast hatası: {}", e))?;
 
-                let interop = windows_core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
-                    .map_err(|e| format!("IGraphicsCaptureItemInterop hatası: {}", e))?;
+                let interop =
+                    windows_core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
+                        .map_err(|e| format!("IGraphicsCaptureItemInterop hatası: {}", e))?;
                 let item = create_item(&interop)
                     .map_err(|e| format!("GraphicsCaptureItem oluşturulamadı: {}", e))?;
 

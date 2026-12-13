@@ -9,6 +9,7 @@ import {
   type ChannelBridgeDeps,
   type ChannelBridgeService,
 } from './channelBridgeService.js';
+import { createChannelBridgeBodySchema, validateBody } from '../validation/index.js';
 
 export function registerChannelBridgeRoutes(
   app: Express,
@@ -59,7 +60,7 @@ export function registerChannelBridgeRoutes(
     return res.json({ ok: true, bridges: list });
   });
 
-  app.post('/api/servers/:serverId/bridges', requireAuth, express.json({ limit: '32kb' }), async (req: Request, res) => {
+  app.post('/api/servers/:serverId/bridges', requireAuth, express.json({ limit: '32kb' }), validateBody(createChannelBridgeBodySchema), async (req: Request, res) => {
     const authReq = req as AuthenticatedRequest;
     const srv = deps.servers.find((s) => s.id === req.params.serverId);
     if (!srv) return res.status(404).json({ ok: false, error: 'Sunucu bulunamadı.' });

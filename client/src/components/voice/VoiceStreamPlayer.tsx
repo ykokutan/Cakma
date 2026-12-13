@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Maximize2, Minimize2, PenTool, Trash2, Volume2, VolumeX } from 'lucide-react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { Maximize2, Minimize2, PenTool, Trash2, Volume2, VolumeX, ZoomIn } from 'lucide-react';
 import type { ScreenShareLaserPoint, ScreenShareStats, ViewerStreamQuality } from '../../types';
+import { AuthContext } from '../../context/AuthContext';
+import { t, type AppLanguage } from '../../utils/i18n';
 import { requestAndroidPip } from '../../utils/mobileVoiceBridge';
 import { ScreenAnnotationOverlay } from './ScreenAnnotationOverlay';
 
@@ -49,6 +51,9 @@ export const VoiceStreamPlayer: React.FC<VoiceStreamPlayerProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const lastLaserSentRef = useRef(0);
   const gainCtxRef = useRef<{ ctx: AudioContext; gain: GainNode } | null>(null);
+  const authCtx = useContext(AuthContext);
+  const language: AppLanguage = authCtx?.language ?? 'tr';
+  const [streamZoom, setStreamZoom] = useState<1 | 1.5 | 2>(1);
   const [hdrBoost, setHdrBoost] = useState(false);
   const [isStreamMuted, setIsStreamMuted] = useState<boolean>(isLocalStream);
   const [streamVolume, setStreamVolume] = useState<number>(() => {
@@ -133,9 +138,14 @@ export const VoiceStreamPlayer: React.FC<VoiceStreamPlayerProps> = ({
   };
 
   const handleFullscreen = () => {
-    if (!videoRef.current) return;
+    const target = containerRef.current || videoRef.current;
+    if (!target) return;
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void videoRef.current.requestFullscreen();
+    else void target.requestFullscreen();
+  };
+
+  const cycleStreamZoom = () => {
+    setStreamZoom((z) => (z === 1 ? 1.5 : z === 1.5 ? 2 : 1));
   };
 
   const handlePip = async () => {
@@ -161,8 +171,11 @@ export const VoiceStreamPlayer: React.FC<VoiceStreamPlayerProps> = ({
         autoPlay
         playsInline
         muted={isLocalStream || isStreamMuted || streamVolume === 0}
-        className="w-full h-full object-contain transition-[filter] duration-200"
-        style={hdrBoost ? { filter: 'contrast(1.12) saturate(1.18) brightness(1.04)' } : undefined}
+        className="w-full h-full object-contain transition-[filter,transform] duration-200 origin-center"
+        style={{
+          filter: hdrBoost ? 'contrast(1.12) saturate(1.18) brightness(1.04)' : undefined,
+          transform: streamZoom > 1 ? `scale(${streamZoom})` : undefined,
+        }}
       />
 
       {channelId && presenterId && (
@@ -233,6 +246,16 @@ export const VoiceStreamPlayer: React.FC<VoiceStreamPlayerProps> = ({
           </button>
         )}
         <button type="button" onClick={() => setHdrBoost((prev) => !prev)} className={`px-3 py-1.5 backdrop-blur-md rounded-full text-xs font-semibold transition border shadow-lg ${hdrBoost ? 'bg-amber-500/80 border-amber-300/60 text-white' : 'bg-black/60 hover:bg-black/90 border-white/10 text-white/80 hover:text-white'}`} title="HDR+ Canlı Renk ve Kontrast İyileştirme">HDR+</button>
+        <button
+          type="button"
+          data-testid="stream-zoom-btn"
+          onClick={(e) => { e.stopPropagation(); cycleStreamZoom(); }}
+          className={`px-2.5 py-1.5 backdrop-blur-md rounded-full text-xs font-mono font-semibold transition border shadow-lg flex items-center gap-1 ${streamZoom > 1 ? 'bg-cyan-500/80 border-cyan-300/60 text-white' : 'bg-black/60 hover:bg-black/90 border-white/10 text-white/80 hover:text-white'}`}
+          title={t(language, 'streamZoomLabel')}
+        >
+          <ZoomIn className="w-3.5 h-3.5" />
+          <span>{streamZoom}x</span>
+        </button>
         <button type="button" onClick={() => void handlePip()} className="px-3 py-1.5 bg-black/60 hover:bg-black/90 backdrop-blur-md rounded-full text-xs font-semibold text-white/80 hover:text-white transition border border-white/10 shadow-lg" title="Resim İçinde Resim (PiP)">PiP</button>
         {onToggleFocus && (
           <button onClick={onToggleFocus} className={`px-3 py-1.5 backdrop-blur-md rounded-full text-xs font-semibold transition border shadow-lg flex items-center gap-1.5 ${isFocused ? 'bg-blue-500/80 hover:bg-blue-500 text-white border-blue-400/50' : 'bg-black/60 hover:bg-black/90 text-white/80 hover:text-white border-white/10'}`} title={isFocused ? 'Odak Modundan Çık' : 'Ekranı Odakla'}>
@@ -240,7 +263,13 @@ export const VoiceStreamPlayer: React.FC<VoiceStreamPlayerProps> = ({
             <span>{isFocused ? 'Odaktan Çık' : 'Odakla'}</span>
           </button>
         )}
-        <button onClick={handleFullscreen} className="p-2 bg-black/60 hover:bg-black/90 backdrop-blur-md rounded-full text-white/80 hover:text-white transition border border-white/10 shadow-lg" title="Tam Ekran Yap">
+        <button
+          type="button"
+          data-testid="stream-fullscreen-btn"
+          onClick={handleFullscreen}
+          className="p-2 bg-black/60 hover:bg-black/90 backdrop-blur-md rounded-full text-white/80 hover:text-white transition border border-white/10 shadow-lg"
+          title={t(language, 'streamFullscreen')}
+        >
           <Maximize2 className="w-4 h-4" />
         </button>
       </div>

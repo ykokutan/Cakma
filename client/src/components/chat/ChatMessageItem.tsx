@@ -27,6 +27,8 @@ import { AvatarView } from '../AvatarView';
 import { CodeBlock } from '../CodeBlock';
 import { InlineMarkdown } from './MessageTextRenderer';
 import { LinkPreviewCard } from './LinkPreviewCard';
+import { MediaEmbedCard } from './MediaEmbedCard';
+import { parseMediaEmbedFromText } from '../../utils/mediaEmbedParser';
 import { PollMessageCard } from './PollMessageCard';
 import { GiveawayMessageCard } from './GiveawayMessageCard';
 import { LfgCardView } from './LfgCardView';
@@ -153,6 +155,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const {
     activeServer,
     activeChannel,
+    selectChannel,
     activeDMUser,
     onlineUsers,
     addReaction,
@@ -189,10 +192,25 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           }
           return <CodeBlock key={idx} code={codeText} language={lang} />;
         }
-        return <InlineMarkdown key={idx} text={part} customEmojis={activeServer?.customEmojis} />;
+        return (
+          <InlineMarkdown
+            key={idx}
+            text={part}
+            customEmojis={activeServer?.customEmojis}
+            channels={activeServer?.channels}
+            onSelectChannel={selectChannel}
+          />
+        );
       });
     }
-    return <InlineMarkdown text={content} customEmojis={activeServer?.customEmojis} />;
+    return (
+      <InlineMarkdown
+        text={content}
+        customEmojis={activeServer?.customEmojis}
+        channels={activeServer?.channels}
+        onSelectChannel={selectChannel}
+      />
+    );
   };
 
   const isMe = msg.author.id === currentUser?.id;
@@ -357,9 +375,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               {showLinkPreviews &&
                 !isE2eeCiphertext(msg.content) &&
                 !isGroupE2eeCiphertext(msg.content) &&
-                (!msg.attachments || msg.attachments.length === 0) && (
+                (!msg.attachments || msg.attachments.length === 0) &&
+                (parseMediaEmbedFromText(msg.content) ? (
+                  <MediaEmbedCard text={msg.content} language={language} />
+                ) : (
                   <LinkPreviewCard text={msg.content} host={currentServerHost} enabled={showLinkPreviews} />
-                )}
+                ))}
               {translationsByMsgId[msg.id] &&
                 !isE2eeCiphertext(msg.content) &&
                 !isGroupE2eeCiphertext(msg.content) && (
@@ -581,7 +602,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     <React.Fragment key={msg.id}>
       {dateDividerNode}
       {isNewMessagesStart && (
-        <div className="flex items-center gap-3 my-3 select-none">
+        <div data-testid="unread-messages-divider" className="flex items-center gap-3 my-3 select-none">
           <div className="flex-1 h-px bg-rose-500/40" />
           <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-[10px] font-bold text-rose-300 uppercase tracking-wider">
             {t(language, 'newMessagesDivider')}

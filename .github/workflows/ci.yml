@@ -108,9 +108,9 @@ jobs:
       - name: Check Rust Formatting
         working-directory: client/src-tauri
         run: cargo fmt --check
-      - name: Run Clippy (-D warnings)
+      - name: Run Clippy (--all-targets -D warnings)
         working-directory: client/src-tauri
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
       - name: Run Rust Unit Tests
         working-directory: client/src-tauri
         run: cargo test

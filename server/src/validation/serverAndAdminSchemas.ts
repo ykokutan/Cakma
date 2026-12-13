@@ -126,38 +126,6 @@ export const screenShareStatusSocketSchema = z.object({
   isSharing: z.boolean(),
 });
 
-export const createBotBodySchema = z.object({
-  name: z.string().trim().min(2).max(48),
-  avatar: z.string().trim().max(64).optional(),
-  description: z.string().trim().max(300).optional(),
-  webhookUrl: z.string().trim().max(512).optional(),
-  events: z.array(z.enum(['message_create', 'member_join', 'reaction_add'])).optional(),
-  commands: z
-    .array(
-      z.object({
-        name: z.string().trim().min(1).max(32),
-        description: z.string().trim().max(120),
-        responseTemplate: z.string().trim().max(1000).optional(),
-      })
-    )
-    .max(25)
-    .optional(),
-});
-
-export const createAutomationBodySchema = z.object({
-  name: z.string().trim().min(2).max(80),
-  enabled: z.boolean().optional(),
-  trigger: z.enum([
-    'message_contains',
-    'member_join',
-    'keyword_spam',
-    'reaction_threshold',
-    'schedule_interval',
-  ]),
-  conditions: z.record(z.string(), z.unknown()).optional(),
-  actions: z.array(z.record(z.string(), z.unknown())).min(1).max(10),
-});
-
 export const bookmarksUpsertBodySchema = z.object({
   message: z.record(z.string(), z.unknown()).optional(),
   note: z.string().max(300).optional(),
@@ -227,4 +195,69 @@ export const deleteServerSocketSchema = z.object({
 
 export const leaveServerSocketSchema = z.object({
   serverId: idString,
+}).passthrough();
+
+export const adsEventBodySchema = z.object({
+  campaignId: idString,
+  type: z.enum(['click', 'impression']),
+}).passthrough();
+
+export const adsSettingsUpdateSchema = z.object({
+  nativeEnabled: z.boolean().optional(),
+  adFreeForAdmins: z.boolean().optional(),
+  adFreeForLicensedUsers: z.boolean().optional(),
+  allowSessionDismiss: z.boolean().optional(),
+  adsense: z.record(z.string(), z.unknown()).optional(),
+  admob: z.record(z.string(), z.unknown()).optional(),
+}).passthrough();
+
+export const adsCampaignUpsertSchema = z.object({
+  title: z.string().trim().min(1).max(160).optional(),
+  description: z.string().max(600).optional(),
+  ctaLabel: z.string().max(64).optional(),
+  targetUrl: z.string().trim().min(1).max(1024).optional(),
+  imageUrl: z.string().max(1024).optional(),
+  accentColor: z.enum(['indigo', 'emerald', 'amber', 'rose', 'cyan']).optional(),
+  badgeLabel: z.enum(['Sponsorlu', 'Reklam']).optional(),
+  slots: z.array(z.enum(['discover_spotlight', 'friends_sidebar', 'auth_showcase'])).optional(),
+  platforms: z.array(z.enum(['web', 'desktop', 'android'])).optional(),
+  weight: z.number().min(0).max(1000).optional(),
+  enabled: z.boolean().optional(),
+}).passthrough();
+
+export const quickReplyBodySchema = z.object({
+  channelId: idString.optional(),
+  targetId: idString.optional(),
+  content: z.string().trim().min(1).max(4000),
+}).passthrough().refine((v) => Boolean(v.channelId || v.targetId), {
+  message: 'Hedef kanal gerekli.',
+});
+
+export const transcriptSaveBodySchema = z.object({
+  transcript: z.string().trim().max(4000),
+}).passthrough();
+
+export const createChannelBridgeBodySchema = z.object({
+  channelId: idString,
+  platform: z.enum(['telegram', 'discord']).optional(),
+  direction: z.enum(['inbound', 'outbound', 'both']).optional(),
+  name: z.string().trim().max(80).optional(),
+  discordWebhookUrl: z.string().max(1024).optional(),
+}).passthrough();
+
+export const createBotBodySchema = z.object({
+  name: z.string().trim().min(1).max(64),
+  avatar: z.string().max(32).optional(),
+  webhookUrl: z.string().max(1024).optional(),
+  events: z.array(z.string()).optional(),
+  slashCommands: z.array(z.unknown()).optional(),
+  enabled: z.boolean().optional(),
+}).passthrough();
+
+export const createAutomationBodySchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  triggerType: z.string().trim().min(1).max(64),
+  actionType: z.string().trim().min(1).max(64),
+  conditions: z.record(z.string(), z.unknown()).optional(),
+  actions: z.array(z.record(z.string(), z.unknown())).optional(),
 }).passthrough();

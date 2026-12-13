@@ -28,8 +28,13 @@ import { ChatComposerBar } from './chat/ChatComposerBar';
 import { useChatAreaUiState } from '../hooks/useChatAreaUiState';
 import { useChatAreaMediaAndTranslate } from '../hooks/useChatAreaMediaAndTranslate';
 import { useChatAreaVirtualAndJump } from '../hooks/useChatAreaVirtualAndJump';
+import {
+  applyChannelAutocomplete,
+  CHAT_EMOJI_GROUPS,
+  findChannelAutocompleteMatches,
+} from '../utils/channelMentionHelper';
+import { ChatNoServerEmptyState } from './chat/ChatNoServerEmptyState';
 import type { User } from '../types';
-import { Compass, Plus } from 'lucide-react';
 
 const VoiceRoomArea = lazy(() => import('./VoiceRoomArea').then((m) => ({ default: m.VoiceRoomArea })));
 const FriendsDashboard = lazy(() => import('./FriendsDashboard').then((m) => ({ default: m.FriendsDashboard })));
@@ -40,11 +45,7 @@ const KanbanChannelView = lazy(() => import('./chat/KanbanChannelView').then((m)
 const ChatModalsHost = lazy(() => import('./chat/ChatModalsHost').then((m) => ({ default: m.ChatModalsHost })));
 const DirectCallStageBanner = lazy(() => import('./chat/DirectCallStageBanner').then((m) => ({ default: m.DirectCallStageBanner })));
 
-const EMOJI_GROUPS = [
-  { label: 'Popüler', emojis: ['😊', '😂', '❤️', '🔥', '👍', '🎉', '🙌', '😎', '🤔', '👀', '💀', '💯'] },
-  { label: 'İfadeler', emojis: ['😁', '😅', '🤣', '😍', '🥰', '🤩', '🥳', '😭', '😡', '🤯', '😴', '🙏'] },
-  { label: 'Oyun & Teknoloji', emojis: ['🎮', '🎧', '🎤', '💻', '🚀', '⚡', '🏆', '🥇', '💎', '🛡️', '⚔️', '🎲'] },
-];
+const ChatNoServer = ChatNoServerEmptyState;
 
 interface ChatAreaProps {
   onToggleMembers: () => void;
@@ -187,27 +188,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
   }
 
   if (!activeServer || !activeChannel) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
-          <Compass className="w-6 h-6" />
-        </div>
-        <div className="text-sm font-bold text-white">Henüz bir kanal veya sunucu seçili değil</div>
-        <p className="text-xs text-white/50 max-w-sm">Sunucuları Keşfet üzerinden topluluklara katılabilir veya kendi sunucunu oluşturabilirsin.</p>
-        <div className="flex items-center gap-2">
-          {onOpenExplore && (
-            <button type="button" onClick={onOpenExplore} className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold flex items-center gap-1.5">
-              <Compass className="w-3.5 h-3.5" /> Sunucuları Keşfet
-            </button>
-          )}
-          {onOpenCreateServer && (
-            <button type="button" onClick={onOpenCreateServer} className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5">
-              <Plus className="w-3.5 h-3.5" /> Sunucu Oluştur
-            </button>
-          )}
-        </div>
-      </div>
-    );
+    return <ChatNoServer onOpenExplore={onOpenExplore} onOpenCreateServer={onOpenCreateServer} />;
   }
 
   if (activeChannel.type === 'voice' || activeChannel.type === 'stage') {
@@ -258,6 +239,15 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
     if (!mentionMatch) return;
     ui.setInputText(`${ui.inputText.slice(0, ui.inputText.length - mentionMatch[1].length - 1)}@${username} `);
     ui.setMentionIndex(0);
+  };
+
+  const channelCandidates = !isDirectSpace
+    ? (findChannelAutocompleteMatches(ui.inputText, activeServer?.channels, 6)?.matches || [])
+    : [];
+
+  const applyChannel = (channelName: string) => {
+    ui.setInputText(applyChannelAutocomplete(ui.inputText, channelName));
+    ui.setChannelIndex(0);
   };
 
   const exportCurrentTranscript = (format: 'md' | 'json') => {
@@ -654,11 +644,15 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 setReplyingTo={ui.setReplyingTo}
                 isEmojiPickerOpen={ui.isEmojiPickerOpen}
                 setIsEmojiPickerOpen={ui.setIsEmojiPickerOpen}
-                emojiGroups={EMOJI_GROUPS}
+                emojiGroups={CHAT_EMOJI_GROUPS}
                 mentionCandidates={mentionCandidates}
                 mentionIndex={ui.mentionIndex}
                 setMentionIndex={ui.setMentionIndex}
                 applyMention={applyMention}
+                channelCandidates={channelCandidates}
+                channelIndex={ui.channelIndex}
+                setChannelIndex={ui.setChannelIndex}
+                applyChannel={applyChannel}
                 inputText={ui.inputText}
                 setInputText={ui.setInputText}
                 composerSelection={ui.composerSelection}

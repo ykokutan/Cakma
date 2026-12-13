@@ -84,8 +84,21 @@ export const VoiceRoomControlDock: React.FC<VoiceRoomControlDockProps> = ({
     isPrioritySpeakerActive,
     togglePrioritySpeaker,
     toggleRaiseHand,
+    noiseAggressiveness,
+    setNoiseAggressiveness,
   } = useVoice();
   const { webcamBlurEnabled, toggleWebcamBlur, webcamBgMode, setWebcamBgMode, toggleOverlayWindow } = useWorkspace();
+  const lastNoiseAggRef = React.useRef<number>(noiseAggressiveness > 0.02 ? noiseAggressiveness : 0.72);
+  const isNoiseSuppressionOn = noiseAggressiveness > 0.02;
+
+  const handleToggleNoiseSuppression = () => {
+    if (isNoiseSuppressionOn) {
+      lastNoiseAggRef.current = noiseAggressiveness;
+      setNoiseAggressiveness(0);
+    } else {
+      setNoiseAggressiveness(lastNoiseAggRef.current > 0.02 ? lastNoiseAggRef.current : 0.72);
+    }
+  };
 
   if (!activeChannel) return null;
 
@@ -149,6 +162,17 @@ export const VoiceRoomControlDock: React.FC<VoiceRoomControlDockProps> = ({
 
               <button onClick={toggleDeafen} className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 shadow-md ${isDeafened ? 'bg-red-500 text-white shadow-red-500/30' : 'bg-white/10 hover:bg-white/20 text-white'}`} title={isDeafened ? 'Sağırlaştırmayı Kaldır' : 'Kulaklığı Kapat'}>
                 <Headphones className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="voice-dock-dsp-toggle"
+                onClick={handleToggleNoiseSuppression}
+                className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 shadow-md ${isNoiseSuppressionOn ? 'bg-emerald-500/85 text-white shadow-emerald-500/25 ring-1 ring-emerald-300/50' : 'bg-white/10 hover:bg-white/20 text-white/60 hover:text-white'}`}
+                title={t(language, isNoiseSuppressionOn ? 'noiseSuppressionOn' : 'noiseSuppressionOff')}
+                aria-label={t(language, isNoiseSuppressionOn ? 'noiseSuppressionOn' : 'noiseSuppressionOff')}
+              >
+                <Sparkles className="w-4 h-4" />
               </button>
 
               <button onClick={isScreenSharing ? stopScreenShare : onOpenGoLive} className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 shadow-md ${isScreenSharing ? 'bg-blue-500 text-white shadow-blue-500/30 ring-2 ring-blue-400 animate-pulse' : 'bg-white/10 hover:bg-white/20 text-white'}`} title={isScreenSharing ? 'Ekran Paylaşımını Durdur' : 'Ekranını Canlı Yayınla'}>

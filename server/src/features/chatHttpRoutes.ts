@@ -6,6 +6,7 @@ import { canUserAccessChannel, findServerByChannelId } from '../utils/channelAcc
 import { resolveChannelPermissions } from '../utils/channelPermissions.js';
 import { isServerOwner } from '../utils/serverIdentity.js';
 import { evaluateMemberScreeningGate } from '../utils/chatPrivacyAndScreening.js';
+import { quickReplyBodySchema, transcriptSaveBodySchema, validateBody } from '../validation/index.js';
 
 export interface QuickReplyRouteDeps {
   requireAuth: RequestHandler;
@@ -40,7 +41,7 @@ export function registerQuickReplyRoute(app: Express, deps: QuickReplyRouteDeps)
     onMessageCreated,
   } = deps;
 
-  app.post('/api/chat/quick-reply', requireAuth, express.json({ limit: '64kb' }), (req: Request, res: Response) => {
+  app.post('/api/chat/quick-reply', requireAuth, express.json({ limit: '64kb' }), validateBody(quickReplyBodySchema), (req: Request, res: Response) => {
     const authUser = (req as AuthenticatedRequest).authUser;
     if (!authUser) return res.status(401).json({ ok: false, error: 'Oturum gerekli.' });
     const acc = registeredAccounts.get(authUser.username.toLowerCase());
@@ -155,7 +156,7 @@ export interface VoiceTranscriptRouteDeps {
 export function registerVoiceTranscriptRoute(app: Express, deps: VoiceTranscriptRouteDeps): void {
   const { requireAuth, activeUsers, registeredAccounts, servers, messages, groupDms, sanitizeText, saveChannelMessageUpsert, emitToChannelAudience } = deps;
 
-  app.post('/api/messages/:channelId/:messageId/transcript', requireAuth, express.json({ limit: '32kb' }), (req: Request, res: Response) => {
+  app.post('/api/messages/:channelId/:messageId/transcript', requireAuth, express.json({ limit: '32kb' }), validateBody(transcriptSaveBodySchema), (req: Request, res: Response) => {
     const authUser = (req as AuthenticatedRequest).authUser;
     if (!authUser) return res.status(401).json({ ok: false, error: 'Oturum gerekli.' });
     const channelId = String(req.params.channelId || '').trim();

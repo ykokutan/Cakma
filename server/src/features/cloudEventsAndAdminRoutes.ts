@@ -144,6 +144,36 @@ function sanitizeUserPrefsPatch(raw: Record<string, unknown>): Record<string, un
       )
     ).slice(0, 30);
   }
+  const sanitizeGifList = (arr: unknown, limit: number) => {
+    if (!Array.isArray(arr)) return undefined;
+    const seen = new Set<string>();
+    const items: Array<{ id: string; title: string; url: string; previewUrl?: string; addedAt: string }> = [];
+    for (const item of arr) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const rawUrl = typeof obj.url === 'string' ? obj.url.trim() : '';
+      if (!rawUrl || rawUrl.length > 1024) continue;
+      if (!rawUrl.startsWith('https://') && !rawUrl.startsWith('http://') && !rawUrl.startsWith('/uploads/')) continue;
+      if (seen.has(rawUrl)) continue;
+      seen.add(rawUrl);
+      const rawPreview = typeof obj.previewUrl === 'string' ? obj.previewUrl.trim() : '';
+      items.push({
+        id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 80) : `gif-${seen.size}`,
+        title: typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 80) : 'GIF',
+        url: rawUrl,
+        ...(rawPreview && rawPreview.length <= 1024 ? { previewUrl: rawPreview } : {}),
+        addedAt: typeof obj.addedAt === 'string' ? obj.addedAt.slice(0, 40) : new Date().toISOString(),
+      });
+      if (items.length >= limit) break;
+    }
+    return items;
+  };
+  if (raw.favoriteGifs !== undefined) {
+    out.favoriteGifs = sanitizeGifList(raw.favoriteGifs, 60) || [];
+  }
+  if (raw.recentGifs !== undefined) {
+    out.recentGifs = sanitizeGifList(raw.recentGifs, 30) || [];
+  }
   if (raw.settingsSnapshot && typeof raw.settingsSnapshot === 'object' && !Array.isArray(raw.settingsSnapshot)) {
     const stripForbiddenKeys = (obj: Record<string, unknown>, depth = 0): Record<string, unknown> => {
       if (depth > 4) return {};

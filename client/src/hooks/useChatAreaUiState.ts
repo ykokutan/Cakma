@@ -94,6 +94,7 @@ export function useChatAreaUiState({
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
   const [openActionMsgId, setOpenActionMsgId] = useState<string | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
+  const [channelIndex, setChannelIndex] = useState(0);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -254,6 +255,7 @@ export function useChatAreaUiState({
     isToolsMenuOpen, setIsToolsMenuOpen,
     openActionMsgId, setOpenActionMsgId,
     mentionIndex, setMentionIndex,
+    channelIndex, setChannelIndex,
     handleReactWithLru,
   };
 }

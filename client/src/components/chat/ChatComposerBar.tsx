@@ -20,7 +20,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useChat } from '../../context/ChatContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import type { GroupDmRoom, MessageAttachment, User } from '../../types';
+import type { Channel, GroupDmRoom, MessageAttachment, User } from '../../types';
 import { t } from '../../utils/i18n';
 import { appToast } from '../../utils/appDialogs';
 import { isUserServerOwner } from '../../utils/serverIdentity';
@@ -79,6 +79,10 @@ export interface ChatComposerBarProps {
   mentionIndex: number;
   setMentionIndex: React.Dispatch<React.SetStateAction<number>>;
   applyMention: (username: string) => void;
+  channelCandidates: Channel[];
+  channelIndex: number;
+  setChannelIndex: React.Dispatch<React.SetStateAction<number>>;
+  applyChannel: (channelName: string) => void;
   inputText: string;
   setInputText: React.Dispatch<React.SetStateAction<string>>;
   composerSelection: { start: number; end: number } | null;
@@ -155,6 +159,10 @@ export const ChatComposerBar: React.FC<ChatComposerBarProps> = ({
   mentionIndex,
   setMentionIndex,
   applyMention,
+  channelCandidates,
+  channelIndex,
+  setChannelIndex,
+  applyChannel,
   inputText,
   setInputText,
   composerSelection,
@@ -275,6 +283,10 @@ export const ChatComposerBar: React.FC<ChatComposerBarProps> = ({
               mentionIndex={mentionIndex}
               setMentionIndex={setMentionIndex}
               applyMention={applyMention}
+              channelCandidates={channelCandidates}
+              channelIndex={channelIndex}
+              setChannelIndex={setChannelIndex}
+              applyChannel={applyChannel}
               inputText={inputText}
               setInputText={setInputText}
               setPendingAttachments={setPendingAttachments}
@@ -436,6 +448,12 @@ export const ChatComposerBar: React.FC<ChatComposerBarProps> = ({
                           if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); applyMention(mentionCandidates[mentionIndex]?.username || mentionCandidates[0].username); return; }
                           if (e.key === 'Escape') { e.preventDefault(); setMentionIndex(0); return; }
                         }
+                        if (channelCandidates.length > 0) {
+                          if (e.key === 'ArrowDown') { e.preventDefault(); setChannelIndex((prev) => (prev + 1) % channelCandidates.length); return; }
+                          if (e.key === 'ArrowUp') { e.preventDefault(); setChannelIndex((prev) => (prev - 1 + channelCandidates.length) % channelCandidates.length); return; }
+                          if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); applyChannel(channelCandidates[channelIndex]?.name || channelCandidates[0].name); return; }
+                          if (e.key === 'Escape') { e.preventDefault(); setChannelIndex(0); return; }
+                        }
                         if (e.key === 'Enter' && !e.shiftKey) {
                           e.preventDefault();
                           void submitCurrentMessage();
@@ -455,6 +473,7 @@ export const ChatComposerBar: React.FC<ChatComposerBarProps> = ({
                         setInputText(val);
                         if (activeDraftKey) setDraft(activeDraftKey, val);
                         setMentionIndex(0);
+                        setChannelIndex(0);
                         if (val.trim().length > 0) {
                           if (!isTypingRef.current) { isTypingRef.current = true; sendTyping(true); }
                           if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);

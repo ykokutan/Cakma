@@ -1,9 +1,10 @@
 import React, { useContext, useState } from 'react';
-import { Check, Copy, Download, Eye, EyeOff, Images } from 'lucide-react';
+import { Check, Copy, Download, Eye, EyeOff, Images, Star } from 'lucide-react';
 import { SafeChatImage } from './SafeChatImage';
 import { isSpoilerAttachment, resolveBentoGridLayout } from '../../utils/chatUiHelpers';
 import { AuthContext } from '../../context/AuthContext';
 import { t, type AppLanguage } from '../../utils/i18n';
+import { toggleFavoriteGif, useFavoriteGifs } from '../../utils/gifFavoritesStore';
 
 export interface BentoMediaItem {
   id: string;
@@ -23,6 +24,7 @@ export const BentoMediaGrid: React.FC<BentoMediaGridProps> = ({ items, onOpenLig
   const language: AppLanguage = authCtx?.language ?? languageProp ?? 'tr';
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const favoriteGifs = useFavoriteGifs();
 
   if (items.length === 0) return null;
 
@@ -36,6 +38,7 @@ export const BentoMediaGrid: React.FC<BentoMediaGridProps> = ({ items, onOpenLig
     const isSpoiler = isSpoilerAttachment(single) && !revealedIds[single.id];
     const isGif = /\.gif(\?|#|$)/i.test(single.url) || /\.gif$/i.test(single.name);
     const isCopied = copiedId === single.id;
+    const isFavGif = isGif && favoriteGifs.some((g) => g.url === single.url.trim());
 
     const handleCopyLink = (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -87,6 +90,29 @@ export const BentoMediaGrid: React.FC<BentoMediaGridProps> = ({ items, onOpenLig
         )}
         {!isSpoiler && (
           <div className="absolute top-2 right-2 opacity-0 group-hover/att:opacity-100 focus-within:opacity-100 transition flex items-center gap-1.5">
+            {isGif && (
+              <button
+                type="button"
+                data-testid="chat-media-fav-gif-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFavoriteGif({
+                    id: single.id,
+                    title: single.name.replace(/\.gif$/i, '') || 'GIF',
+                    url: single.url,
+                  });
+                }}
+                className={`p-1.5 rounded-lg text-xs backdrop-blur-md shadow transition ${
+                  isFavGif
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'bg-black/65 hover:bg-black text-white'
+                }`}
+                title={isFavGif ? t(language, 'favoriteGifRemove') : t(language, 'favoriteGifAdd')}
+                aria-label={isFavGif ? t(language, 'favoriteGifRemove') : t(language, 'favoriteGifAdd')}
+              >
+                <Star className={`w-3.5 h-3.5 ${isFavGif ? 'fill-current' : ''}`} />
+              </button>
+            )}
             {isSpoilerAttachment(single) && (
               <button
                 type="button"

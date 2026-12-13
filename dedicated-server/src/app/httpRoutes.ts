@@ -125,7 +125,7 @@ export function registerDedicatedHttpMiddleware(
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' data: blob: ws: wss: http: https: https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://unpkg.com; frame-ancestors 'none';"
+      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' data: blob: ws: wss: http: https: https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://unpkg.com; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com; frame-ancestors 'none';"
     );
     next();
   });
@@ -195,7 +195,7 @@ export function registerDedicatedHttpRoutes(app: express.Express, ctx: Dedicated
     res.json({
       ok: true,
       serverName: config.serverName,
-      version: '4.0.6',
+      version: '4.0.7',
       uptimeSeconds: Math.round(process.uptime()),
       memoryRssMb: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
       memoryHeapMb: Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10,
@@ -275,7 +275,7 @@ export function registerDedicatedHttpRoutes(app: express.Express, ctx: Dedicated
         normalizedSource
       )}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(rawText)}`;
       const upstream = await fetch(gtxUrl, {
-        headers: { 'User-Agent': 'CakmaDedicated/4.0.6' },
+        headers: { 'User-Agent': 'CakmaDedicated/4.0.7' },
         signal: AbortSignal.timeout(5000),
       });
       if (!upstream.ok) {
@@ -491,7 +491,7 @@ export function registerDedicatedHttpRoutes(app: express.Express, ctx: Dedicated
 
   registerDedicatedParityRoutes(app, {
     getServerName: () => String(config.serverName || 'Çakma Dedicated'),
-    getVersion: () => '4.0.6',
+    getVersion: () => '4.0.7',
     getStorageEngine: () => getDedicatedStorageEngineName(),
     getOnlineCount: () => connectedUsers.size,
     getMaxSlots: () => Number(license.maxSlots || 50),

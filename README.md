@@ -1,6 +1,6 @@
-# Çakma — Discord & TeamSpeak Hibrit İletişim Platformu (`v4.0.6`)
+# Çakma — Discord & TeamSpeak Hibrit İletişim Platformu (`v4.0.7`)
 
-![Version](https://img.shields.io/badge/version-4.0.6-red?style=flat-square)
+![Version](https://img.shields.io/badge/version-4.0.7-red?style=flat-square)
 ![Platforms](https://img.shields.io/badge/platforms-Web%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-0ea5e9?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Tauri%20v2%20%7C%20Capacitor%208%20%7C%20Node.js%20%7C%20SQLite%20WAL%20%7C%20LiveKit%20SFU-indigo?style=flat-square)
 ![Languages](https://img.shields.io/badge/i18n-TR%20%7C%20EN%20%7C%20DE%20%7C%20RU%20%7C%20FR-emerald?style=flat-square)
@@ -11,7 +11,7 @@
 
 ## 📑 İçindekiler
 - [🏗️ Mimari Genel Bakış](#️-mimari-genel-bakış)
-- [✨ Güncel Özellikler (`v4.0.6`)](#-güncel-özellikler-v406)
+- [✨ Güncel Özellikler (`v4.0.7`)](#-güncel-özellikler-v407)
   - [🪟 Spatial Glass 2.0 Arayüz & Pro UX](#-spatial-glass-20-arayüz--pro-ux)
   - [💬 Sohbet, Pro Lightbox & Verimlilik Kanalları](#-sohbet-pro-lightbox--verimlilik-kanalları)
   - [🎙️ Hibrit Ses, LiveKit SFU, Yayın Stüdyosu & DJ Botu](#️-hibrit-ses-livekit-sfu-yayın-stüdyosu--dj-botu)
@@ -35,11 +35,17 @@
 | **Ana Sunucu (Backend)** | Node.js 20/22+, Express 4, Socket.io 4, birleşik **SQLite WAL + FTS5** (`kv_store`), opsiyonel **Redis** küme olayları & dağıtık hız sınırlayıcı, **LiveKit** token/proxy, HMAC-SHA1 dinamik **TURN** |
 | **Dedicated Sunucu** | `voice-dedicated-server` — lisanslı bağımsız ses & sohbet düğümü; ana sunucu ile **SQLite WAL**, **LiveKit**, **MOS** ve parity rota uyumluluğu |
 | **Masaüstü (Desktop)** | **Rust / Tauri v2** (`client/src-tauri/`) — sistem tepsisi, Windows görev çubuğu okunmamış rozeti, Global PTT, cam Konuşanlar Overlay'i, 40+ oyun algılama, **WASAPI** yakalama, imzalı OTA güncelleme |
-| **Mobil (Android & iOS)** | **Capacitor 8 Android** (`versionCode 406`) — yerel **CallStyle** bildirimleri, **PiP**, **FCM HTTP v1**, App Links (`assetlinks.json`), R8/ProGuard küçültmeli imzalı APK/AAB; **iOS** TestFlight & PushKit hazırlığı ([deploy/ios](deploy/ios)) |
+| **Mobil (Android & iOS)** | **Capacitor 8 Android** (`versionCode 407`) — yerel **CallStyle** bildirimleri, **PiP**, **FCM HTTP v1**, App Links (`assetlinks.json`), R8/ProGuard küçültmeli imzalı APK/AAB; **iOS** TestFlight & PushKit hazırlığı ([deploy/ios](deploy/ios)) |
 
 ---
 
-## ✨ Güncel Özellikler (`v4.0.6`)
+## ✨ Güncel Özellikler (`v4.0.7`)
+
+### 🚀 Favori GIF, Tıkla-Oynat Medya, `#kanal`, Ses Teşhisi & Rust Clippy (`v4.0.7`)
+- **Favori/Son GIF & Bulut Eşitleme:** GIF Seçiciye `Tümü / Favoriler / Son Kullanılan` sekmeleri ve tekli GIF mesajlarına yıldız düğmesi eklendi; listeler `/api/user-prefs` üzerinden eşitlenir.
+- **Click-to-Play YouTube & Spotify + Dikey Video:** İzinsiz ağ yükü olmadan tıklayınca açılan YouTube (`youtube-nocookie.com`) / Spotify (`open.spotify.com` CSP izni) gömme kartları ve dikey videolarda sıfır sağ boşluklu `w-fit` oynatıcı.
+- **`#kanal` Tamamlama, Ses Teşhisi & Stream Zoom:** `#kanal` otomatik tamamlama ve mesaj içi tıklanabilir kanal bağlantıları, `MOS/RTT` ses teşhis grafiği popover'ı, tek tık DSP gürültü engelleme anahtarı ve yayınlarda `1x / 1.5x / 2x` yakınlaştırma.
+- **Rust Modülerliği & CI Gate:** `platform/`, `remote_assist/` ve `screen_capture/` alt modüllere bölündü; sıfır `.unwrap()`, sıfır Clippy uyarısı (`cargo clippy --all-targets -- -D warnings` CI'da zorunlu), Admin i18n, genişletilmiş Zod uç noktaları ve tavan üstü modül rahatlatması sağlandı.
 
 ### ✨ Sıkı Medya Kartları, Ses Kalitesi Rozeti, 5-Dil i18n, Zod/Logger & R8 (`v4.0.6`)
 - **Sıfır Sağ Boşluklu Medya & Lightbox Cilası:** Tekli resim/GIF ve E2EE görsel kartları `w-fit` + `object-contain` sıkı çerçeveye geçirildi; köşe `GIF` rozeti, tek tıkla bağlantı kopyalama, yükleme shimmer'ı, Lightbox `0` sıfırlama kısayolu ve tam `aria-label` desteği eklendi.
@@ -200,7 +206,7 @@ discord-cakma/
 │   ├── src/
 │   │   ├── components/
 │   │   │   ├── chat/                      # Forum, Wiki, Kanban, BentoMediaGrid, RichPreview, E2eeSafety vb.
-│   │   │   ├── settings/                  # 8 kategorili Ayarlar 2.0 + ChangelogTab (v4.0.6 -> v1.0.0)
+│   │   │   ├── settings/                  # 8 kategorili Ayarlar 2.0 + ChangelogTab (v4.0.7 -> v1.0.0)
 │   │   │   ├── ui/                        # BottomSheet, EmptyState, SegmentedControl, ToggleSwitch vb.
 │   │   │   ├── voice/                     # AudioSpectrumBar, DockableMiniVoicePill, sahne bileşenleri
 │   │   │   ├── ChatArea.tsx               # 5-dk gruplama, Canlı Önizleme, Kod Algılama, Sanallaştırma
@@ -216,7 +222,7 @@ discord-cakma/
 │   │   ├── context/                       # 5 Ayrık Bağlam + PresenceStore + VoiceMetricsContext
 │   │   ├── utils/                         # proUxHelpers, i18n (5 dil), sqlite/outbox, androidUpdater, testler
 │   │   └── index.css                      # Spatial Glass 2.0 koyu/açık semantik tokenlar
-│   ├── android/                           # Capacitor 8 Android projesi (versionCode 406, R8 minify)
+│   ├── android/                           # Capacitor 8 Android projesi (versionCode 407, R8 minify)
 │   └── src-tauri/                         # Rust Tauri v2 (Tray, Global Shortcut, Overlay, Game Detect)
 ├── server/                                # Node.js + Express + Socket.io + SQLite WAL + LiveKit Proxy
 │   └── src/
@@ -242,6 +248,7 @@ discord-cakma/
 
 | Sürüm | Odak Alanı |
 | :--- | :--- |
+| **`v4.0.7`** | **Favori GIF, YouTube/Spotify Gömme, `#kanal`, Ses Teşhisi & Rust Clippy:** Favori/Son GIF sekmeleri + bulut eşitleme, tıkla-oynat YouTube/Spotify kartları + `open.spotify.com` CSP, `w-fit` dikey video, `#kanal` tamamlama/bağlantıları, `MOS/RTT` teşhis popover'ı, tek tık DSP anahtarı, `1x–2x` yayın zoom, Rust alt modülleri + sıfır `.unwrap()` + CI `clippy --all-targets -- -D warnings` |
 | **`v4.0.6`** | **Medya/GIF Cilası, Ses Kalitesi Rozeti, i18n, Zod/Logger & Android R8:** `w-fit` sıkı resim/GIF kartları + `GIF` rozeti + tek tık kopyalama + Lightbox `0` sıfırlama, canlı `MOS` + `RTT ms` ses rozeti, tembel `ChatArea`/`VoiceRoomArea` chunk'ları, +35 5-dil i18n anahtarı, genişletilmiş Zod doğrulama + `%100` yapısal `logger`, R8/ProGuard Android APK ve yeni bileşen/dedicated testleri |
 | **`v4.0.5`** | **Uçtan Uca Mimari Sertleştirme, Güvenlik & Erişilebilirlik:** Tüm non-test `.ts`/`.tsx` dosyalarının `<800` satır modülerleştirilmesi, sıfır `any` + `no-explicit-any: error`, Zod v4 `VALIDATION_ERROR`, lazy 5-dil i18n, Axe WCAG 2.1 AA, sanallaştırılmış `MemberList`, 110-istemcili `load-test.mjs`, AES-256-GCM/SSRF tatbikatı, `check:budget`, `LOG_FORMAT=json`, Prometheus/Grafana izleme ve Android `-BundleAab` |
 | **`v4.0.4`** | **Pro UX, Medya & Etkileşim Cilası:** Next-gen Pause/Undo/Swipe toast'lar, `NotificationCenterDrawer`, `#/@/>/*` + son ziyaretlerli `Ctrl+K`, `Alt+←/→` kanal geçmişi + breadcrumb, birleşik mobil ses kapsülü, 4x zoom/pan/rotate/filmstrip Lightbox, 5-dk gruplama, canlı Markdown önizleme & kod yapıştırma algılama, Kanban/Wiki/Forum yükseltmeleri ve mobil BottomSheet profil kartı |

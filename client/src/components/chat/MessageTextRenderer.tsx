@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import type { Channel } from '../../types';
 import { decodeShareableTheme } from '../../utils/themeBuilder';
 
 export const SLASH_COMMANDS = [
@@ -119,10 +120,62 @@ interface CustomEmojiLike {
 
 function renderTextWithCustomEmojis(
   text: string,
-  customEmojis?: CustomEmojiLike[]
+  customEmojis?: CustomEmojiLike[],
+  channels?: Channel[],
+  onSelectChannel?: (channelId: string) => void
 ): React.ReactNode {
-  if (!customEmojis || customEmojis.length === 0 || !text.includes(':')) {
+  const hasEmojiCandidates = Boolean(customEmojis && customEmojis.length > 0 && text.includes(':'));
+  const hasChannelCandidates = Boolean(channels && channels.length > 0 && onSelectChannel && text.includes('#'));
+  if (!hasEmojiCandidates && !hasChannelCandidates) {
     return text;
+  }
+
+  const renderChannelAware = (segment: string, keyPrefix: string): React.ReactNode => {
+    if (!hasChannelCandidates || !channels || !onSelectChannel || !segment.includes('#')) {
+      return segment;
+    }
+    const chMap = new Map<string, Channel>();
+    for (const ch of channels) {
+      chMap.set(ch.name.toLowerCase(), ch);
+    }
+    const nodes: React.ReactNode[] = [];
+    const re = /#([a-zA-Z0-9_ğüşıöçĞÜŞİÖÇ-]+)/g;
+    let lastIdx = 0;
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(segment)) !== null) {
+      const idx = match.index;
+      if (idx > 0 && !/[\s(]/.test(segment[idx - 1])) {
+        continue;
+      }
+      const matchedChannel = chMap.get(match[1].toLowerCase());
+      if (!matchedChannel) {
+        continue;
+      }
+      if (idx > lastIdx) {
+        nodes.push(segment.slice(lastIdx, idx));
+      }
+      nodes.push(
+        <button
+          key={`${keyPrefix}-ch-${idx}`}
+          type="button"
+          data-testid={`channel-link-${matchedChannel.name}`}
+          onClick={() => onSelectChannel(matchedChannel.id)}
+          className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 hover:text-white font-semibold transition cursor-pointer align-baseline mx-0.5"
+        >
+          #{matchedChannel.name}
+        </button>
+      );
+      lastIdx = idx + match[0].length;
+    }
+    if (lastIdx === 0) return segment;
+    if (lastIdx < segment.length) {
+      nodes.push(segment.slice(lastIdx));
+    }
+    return nodes;
+  };
+
+  if (!hasEmojiCandidates || !customEmojis) {
+    return renderChannelAware(text, 'ch');
   }
   const byName = new Map<string, CustomEmojiLike>();
   for (const ce of customEmojis) {
@@ -144,11 +197,16 @@ function renderTextWithCustomEmojis(
         );
       }
     }
-    return tok;
+    return <React.Fragment key={idx}>{renderChannelAware(tok, `tok-${idx}`)}</React.Fragment>;
   });
 }
 
-function renderInlineTokens(raw: string, customEmojis?: CustomEmojiLike[]): React.ReactNode {
+function renderInlineTokens(
+  raw: string,
+  customEmojis?: CustomEmojiLike[],
+  channels?: Channel[],
+  onSelectChannel?: (channelId: string) => void
+): React.ReactNode {
   if (!raw) return null;
   const parts = raw.split(
     /(`[^`\n]+`|\|\|[\s\S]*?\|\||\*\*[\s\S]*?\*\*|\*[\s\S]*?\*|~~[\s\S]*?~~)/g
@@ -188,14 +246,16 @@ function renderInlineTokens(raw: string, customEmojis?: CustomEmojiLike[]): Reac
         </del>
       );
     }
-    return <span key={pIdx}>{renderTextWithCustomEmojis(p, customEmojis)}</span>;
+    return <span key={pIdx}>{renderTextWithCustomEmojis(p, customEmojis, channels, onSelectChannel)}</span>;
   });
 }
 
 export const InlineMarkdown: React.FC<{
   text: string;
   customEmojis?: CustomEmojiLike[];
-}> = ({ text, customEmojis }) => {
+  channels?: Channel[];
+  onSelectChannel?: (channelId: string) => void;
+}> = ({ text, customEmojis, channels, onSelectChannel }) => {
   if (!text) return null;
   const sharedTheme = decodeShareableTheme(text);
   if (sharedTheme) {
@@ -247,7 +307,7 @@ export const InlineMarkdown: React.FC<{
                   <tr className="border-b border-white/15 bg-white/[0.05]">
                     {block.headers.map((h, hIdx) => (
                       <th key={hIdx} className="px-2.5 py-1.5 font-bold text-white">
-                        {renderInlineTokens(h, customEmojis)}
+                        {renderInlineTokens(h, customEmojis, channels, onSelectChannel)}
                       </th>
                     ))}
                   </tr>
@@ -257,7 +317,7 @@ export const InlineMarkdown: React.FC<{
                     <tr key={rIdx} className="border-b border-white/5 last:border-b-0">
                       {block.headers.map((_, cIdx) => (
                         <td key={cIdx} className="px-2.5 py-1 text-white/85">
-                          {renderInlineTokens(row[cIdx] || '', customEmojis)}
+                          {renderInlineTokens(row[cIdx] || '', customEmojis, channels, onSelectChannel)}
                         </td>
                       ))}
                     </tr>
@@ -277,7 +337,7 @@ export const InlineMarkdown: React.FC<{
               : 'text-xs font-bold uppercase tracking-wide text-cyan-200';
           return (
             <div key={bIdx} className={cls}>
-              {renderInlineTokens(block.text, customEmojis)}
+              {renderInlineTokens(block.text, customEmojis, channels, onSelectChannel)}
             </div>
           );
         }
@@ -288,7 +348,7 @@ export const InlineMarkdown: React.FC<{
               key={bIdx}
               className="block border-l-2 border-amber-400 pl-2.5 py-0.5 text-white/70 italic bg-white/[0.02] rounded-r"
             >
-              {renderInlineTokens(block.text, customEmojis)}
+              {renderInlineTokens(block.text, customEmojis, channels, onSelectChannel)}
             </span>
           );
         }
@@ -297,7 +357,7 @@ export const InlineMarkdown: React.FC<{
           return (
             <ul key={bIdx} className="list-disc list-inside space-y-0.5 pl-1 text-white/90">
               {block.items.map((item, itemIdx) => (
-                <li key={itemIdx}>{renderInlineTokens(item, customEmojis)}</li>
+                <li key={itemIdx}>{renderInlineTokens(item, customEmojis, channels, onSelectChannel)}</li>
               ))}
             </ul>
           );
@@ -305,7 +365,7 @@ export const InlineMarkdown: React.FC<{
 
         return (
           <span key={bIdx} className="block">
-            {renderInlineTokens(block.text, customEmojis)}
+            {renderInlineTokens(block.text, customEmojis, channels, onSelectChannel)}
           </span>
         );
       })}
