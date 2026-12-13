@@ -6,12 +6,17 @@ import type { IssuedLicense, RegisteredAccount } from '../types.js';
 import { isPrivateOrReservedIp } from '../utils/adminAuth.js';
 import type { SqliteKvBackend } from '../sqliteStore.js';
 
-export type AdSlotId = 'discover_spotlight' | 'friends_sidebar' | 'auth_showcase';
+export type AdSlotId = 'discover_spotlight' | 'friends_sidebar' | 'auth_showcase' | 'social_feed';
 export type AdPlatformTarget = 'web' | 'desktop' | 'android';
 export type AdBadgeLabel = 'Sponsorlu' | 'Reklam';
 export type AdAccentColor = 'indigo' | 'emerald' | 'amber' | 'rose' | 'cyan';
 
-export const VALID_AD_SLOTS: AdSlotId[] = ['discover_spotlight', 'friends_sidebar', 'auth_showcase'];
+export const VALID_AD_SLOTS: AdSlotId[] = [
+  'discover_spotlight',
+  'friends_sidebar',
+  'auth_showcase',
+  'social_feed',
+];
 export const VALID_AD_PLATFORMS: AdPlatformTarget[] = ['web', 'desktop', 'android'];
 export const VALID_AD_BADGES: AdBadgeLabel[] = ['Sponsorlu', 'Reklam'];
 export const VALID_AD_ACCENTS: AdAccentColor[] = ['indigo', 'emerald', 'amber', 'rose', 'cyan'];
@@ -97,6 +102,7 @@ export function createDefaultAdSettings(): AdProviderSettings {
         discover_spotlight: '',
         friends_sidebar: '',
         auth_showcase: '',
+        social_feed: '',
       },
       customAdsTxt: '',
     },
@@ -227,6 +233,9 @@ export function sanitizeAdProviderSettings(
         ),
         auth_showcase: normalizeUnitId(
           nextAdSense?.slots?.auth_showcase ?? current.adsense.slots.auth_showcase
+        ),
+        social_feed: normalizeUnitId(
+          nextAdSense?.slots?.social_feed ?? current.adsense.slots.social_feed ?? ''
         ),
       },
       customAdsTxt:

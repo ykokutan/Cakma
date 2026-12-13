@@ -74,6 +74,9 @@ const AdminBroadcastTab = lazy(() =>
 const AdminToolsPanel = lazy(() =>
   import('./admin/AdminToolsPanel').then((m) => ({ default: m.AdminToolsPanel }))
 );
+const AdminSocialModerationTab = lazy(() =>
+  import('./admin/AdminSocialModerationTab').then((m) => ({ default: m.AdminSocialModerationTab }))
+);
 
 interface AdminDashboardModalProps {
   onClose: () => void;
@@ -113,7 +116,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
   const canManageTools = hasClientAdminPermission(currentUser, 'manage_tools');
 
   const [activeTab, setActiveTab] = useState<AdminModuleTabId>('overview');
-  const [securitySubTab, setSecuritySubTab] = useState<'logs' | 'reports'>('logs');
+  const [securitySubTab, setSecuritySubTab] = useState<'logs' | 'reports' | 'social'>('logs');
   const [infraSubTab, setInfraSubTab] = useState<'dedicated' | 'licenses' | 'store' | 'ads'>('dedicated');
   const [opsSubTab, setOpsSubTab] = useState<'broadcast' | 'tools'>('broadcast');
   const [inspectUsername, setInspectUsername] = useState<string | null>(null);
@@ -468,7 +471,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
               <WorkspaceSegmentedTabs
                 accent="amber"
                 activeTab={securitySubTab}
-                onChange={(id) => setSecuritySubTab(id as 'logs' | 'reports')}
+                onChange={(id) => setSecuritySubTab(id as 'logs' | 'reports' | 'social')}
                 tabs={[
                   ...(canViewLogs
                     ? [
@@ -487,6 +490,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
                           label: 'Şikayetler (5651)',
                           icon: Flag,
                           badge: openReportsCount > 0 ? String(openReportsCount) : undefined,
+                        },
+                        {
+                          id: 'social',
+                          label: t(language, 'socialModerationTab'),
+                          icon: Shield,
                         },
                       ]
                     : []),
@@ -507,6 +515,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ onClos
                   initialReports={typedAdminData?.contentReports}
                   onNotify={notify}
                 />
+              )}
+
+              {securitySubTab === 'social' && canManageReports && (
+                <AdminSocialModerationTab onNotify={notify} />
               )}
             </div>
           )}

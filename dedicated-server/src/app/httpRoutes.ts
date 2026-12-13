@@ -195,7 +195,7 @@ export function registerDedicatedHttpRoutes(app: express.Express, ctx: Dedicated
     res.json({
       ok: true,
       serverName: config.serverName,
-      version: '4.0.7',
+      version: '5.0.0',
       uptimeSeconds: Math.round(process.uptime()),
       memoryRssMb: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
       memoryHeapMb: Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10,
@@ -275,7 +275,7 @@ export function registerDedicatedHttpRoutes(app: express.Express, ctx: Dedicated
         normalizedSource
       )}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(rawText)}`;
       const upstream = await fetch(gtxUrl, {
-        headers: { 'User-Agent': 'CakmaDedicated/4.0.7' },
+        headers: { 'User-Agent': 'CakmaDedicated/5.0.0' },
         signal: AbortSignal.timeout(5000),
       });
       if (!upstream.ok) {
@@ -491,7 +491,7 @@ export function registerDedicatedHttpRoutes(app: express.Express, ctx: Dedicated
 
   registerDedicatedParityRoutes(app, {
     getServerName: () => String(config.serverName || 'Çakma Dedicated'),
-    getVersion: () => '4.0.7',
+    getVersion: () => '5.0.0',
     getStorageEngine: () => getDedicatedStorageEngineName(),
     getOnlineCount: () => connectedUsers.size,
     getMaxSlots: () => Number(license.maxSlots || 50),

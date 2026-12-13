@@ -6,7 +6,7 @@ import { useVoice } from '../context/VoiceContext';
 import { useSocial } from '../context/SocialContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { t } from '../utils/i18n';
-import { Plus, Compass, MessageCircle, Download, Bell, BellOff, FolderOpen, FolderPlus, FolderMinus, Trash2 } from 'lucide-react';
+import { Plus, Compass, MessageCircle, Download, Bell, BellOff, FolderOpen, FolderPlus, FolderMinus, Trash2, Flame } from 'lucide-react';
 import { isImageAvatar } from './AvatarView';
 import type { Server } from '../types';
 import type { NotificationLevel } from '../utils/notificationPrefs';
@@ -29,6 +29,10 @@ interface ServerSidebarProps {
   onOpenCreateServer: () => void;
   onOpenExplore: () => void;
   onOpenDownload: () => void;
+  isSocialFeedOpen?: boolean;
+  socialUnreadCount?: number;
+  onOpenSocialFeed?: () => void;
+  onCloseSocialFeed?: () => void;
 }
 
 interface TooltipState {
@@ -42,6 +46,10 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   onOpenCreateServer,
   onOpenExplore,
   onOpenDownload,
+  isSocialFeedOpen = false,
+  socialUnreadCount = 0,
+  onOpenSocialFeed,
+  onCloseSocialFeed,
 }) => {
   const { language } = useAuth();
   const { servers, activeServer, selectServer, unreadCounts, mentionCounts } = useChat();
@@ -94,7 +102,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
     };
   }, [serverMenu, folderMenu]);
 
-  const isDMActive = activeServer?.id === 'direct-messages';
+  const isDMActive = !isSocialFeedOpen && activeServer?.id === 'direct-messages';
   const totalDmUnreads = Object.values(unreadDMByUser || {}).reduce(
     (sum, count) => sum + (Number(count) || 0),
     0
@@ -162,7 +170,10 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
               updateFolders((prev) => mergeServersIntoNewFolder(prev, srcId, server.id, 'Klasör'));
             }
           }}
-          onClick={() => selectServer(server.id)}
+          onClick={() => {
+            onCloseSocialFeed?.();
+            selectServer(server.id);
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -247,7 +258,10 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
         />
         <button
           type="button"
-          onClick={() => selectServer('direct-messages')}
+          onClick={() => {
+            onCloseSocialFeed?.();
+            selectServer('direct-messages');
+          }}
           onMouseEnter={(e) =>
             showTooltip(
               e,
@@ -273,6 +287,45 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
           </span>
         )}
       </div>
+
+      {/* Social Feed Workspace Button */}
+      {onOpenSocialFeed && (
+        <div className="relative group flex items-center justify-center w-full mb-2">
+          <div
+            className={`absolute left-0 w-[3.5px] rounded-r-full transition-all duration-200 ${
+              isSocialFeedOpen
+                ? 'h-7 ui-accent-bar opacity-100'
+                : 'h-0 ui-accent-bar group-hover:h-4 opacity-0 group-hover:opacity-100'
+            }`}
+          />
+          <button
+            type="button"
+            data-testid="nav-social-feed-btn"
+            onClick={onOpenSocialFeed}
+            onMouseEnter={(e) =>
+              showTooltip(
+                e,
+                t(language, 'socialFeedNav'),
+                'Gönderiler, 24s Hikayeler ve Keşfet'
+              )
+            }
+            onMouseLeave={hideTooltip}
+            className={`w-11 h-11 transition-all duration-200 flex items-center justify-center border shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] ${
+              isSocialFeedOpen
+                ? 'rounded-[15px] bg-gradient-to-br from-rose-500 to-amber-500 text-white border-rose-300/40 shadow-lg shadow-rose-500/25'
+                : 'rounded-[22px] hover:rounded-[15px] bg-white/[0.06] hover:bg-white/[0.14] text-rose-200/85 hover:text-white border-white/[0.08] hover:border-white/20'
+            }`}
+            aria-label={t(language, 'socialFeedNav')}
+          >
+            <Flame className="w-5 h-5" />
+          </button>
+          {socialUnreadCount > 0 && (
+            <span className="pointer-events-none absolute -bottom-0.5 right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-cyan-500 text-slate-950 text-[10px] font-extrabold flex items-center justify-center ring-2 ring-[#0b0d14] shadow-lg">
+              {socialUnreadCount > 99 ? '99+' : socialUnreadCount}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="w-7 h-[1px] bg-white/[0.08] rounded-full mb-2.5 shrink-0" />
 

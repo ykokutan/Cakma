@@ -18,9 +18,9 @@ export interface BuildAdminNavParams {
   openReportsCount: number;
   auditLogsCount: number;
   activeTab: AdminModuleTabId;
-  securitySubTab: 'logs' | 'reports';
+  securitySubTab: 'logs' | 'reports' | 'social';
   setActiveTab: (tab: AdminModuleTabId) => void;
-  setSecuritySubTab: (sub: 'logs' | 'reports') => void;
+  setSecuritySubTab: (sub: 'logs' | 'reports' | 'social') => void;
   canManageInfra: boolean;
   canManageStore: boolean;
   canManageBroadcast: boolean;
@@ -108,6 +108,15 @@ export function buildAdminNavGroups(p: BuildAdminNavParams): WorkspaceNavGroup[]
                             p.setSecuritySubTab('reports');
                           },
                         },
+                        {
+                          id: 'sec-social',
+                          label: t(language, 'socialModerationTab'),
+                          active: p.activeTab === 'security' && p.securitySubTab === 'social',
+                          onClick: () => {
+                            p.setActiveTab('security');
+                            p.setSecuritySubTab('social');
+                          },
+                        },
                       ]
                     : []),
                 ],
@@ -147,7 +156,7 @@ export function buildAdminNavGroups(p: BuildAdminNavParams): WorkspaceNavGroup[]
 
 export function getAdminModuleTitleMap(
   language: AppLanguage,
-  securitySubTab: 'logs' | 'reports',
+  securitySubTab: 'logs' | 'reports' | 'social',
   infraSubTab: 'dedicated' | 'licenses' | 'store' | 'ads',
   opsSubTab: 'broadcast' | 'tools'
 ): Record<AdminModuleTabId, string> {
@@ -156,7 +165,12 @@ export function getAdminModuleTitleMap(
     system: t(language, 'adminSystemTab'),
     users: t(language, 'adminUsersTab'),
     servers: t(language, 'adminServersTab'),
-    security: securitySubTab === 'reports' ? `${t(language, 'adminReportsTab')} (5651)` : 'Canlı Akış & Denetim',
+    security:
+      securitySubTab === 'reports'
+        ? `${t(language, 'adminReportsTab')} (5651)`
+        : securitySubTab === 'social'
+          ? t(language, 'socialModerationTab')
+          : 'Canlı Akış & Denetim',
     infra:
       infraSubTab === 'licenses'
         ? 'Lisans Yönetimi'

@@ -126,6 +126,8 @@ export interface User {
   acceptedTermsVersion?: string;
   readReceiptsEnabled?: boolean;
   serverFolders?: ServerFolderEntry[];
+  isPrivateSocial?: boolean;
+  pinnedSocialPostId?: string;
 }
 
 export interface PasskeyInfo {

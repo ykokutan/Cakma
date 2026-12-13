@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v4.0.7 - Latest */}
-        <div className="p-3.5 rounded-xl bg-gradient-to-br from-indigo-500/[0.16] via-cyan-500/[0.12] to-emerald-500/[0.08] border border-cyan-400/40 space-y-2">
+        {/* v5.0.0 - Latest */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-rose-500/[0.16] via-indigo-500/[0.14] to-cyan-500/[0.10] border border-rose-400/40 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-rose-200">v5.0.0 — Hibrit Sosyal Medya Platformu (Akış, 24s Hikayeler, Profil Duvarı &amp; Bahşiş)</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/30 text-rose-100 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
+            <li><span className="text-rose-300 font-medium">Hibrit Sosyal Akış &amp; 24s Hikayeler:</span> Sol ray (`Akış`) ve 5 sütunlu mobil dock üzerinden erişilen Akış çalışma alanı, degrade/medyalı 24 saatlik hikayeler, görüntüleyenler listesi ve doğrudan DM yanıtı.</li>
+            <li><span className="text-cyan-300 font-medium">Çoklu Medya, Anket, Etiket &amp; Ses Davetleri:</span> En fazla 4 görsel/GIF/video, tıkla-oynat YouTube/Spotify gömme kartları, satır içi anketler, `#etiket`/`@kişi` FTS5 araması, alıntı/repost, yer imleri ve canlı ses odası davet kartları.</li>
+            <li><span className="text-indigo-300 font-medium">Takip Ağı, Gizli Hesap &amp; Profil Duvarı:</span> Tek yönlü Takipçi/Takipçiler, karşılıklı arkadaşlarda otomatik takip, gizli hesap takip istekleri, `@kullanıcı` duvarı (Gönderi/Medya/Beğeni/Yer İmleri) ve gönderi sabitleme.</li>
+            <li><span className="text-amber-300 font-medium">Cüzdan Bahşişi, Sohbet Köprüleri, 5651 Moderasyon &amp; Reklam Slotu:</span> Atomik `₺1–₺5000` cüzdan bahşişi, sohbetten akışa / akıştan sohbete paylaşım, Admin `Sosyal Moderasyon` sekmesi (`gölge kısıt`) ve lisanssız kullanıcılar için `social_feed` AdSlot desteği.</li>
+          </ul>
+        </div>
+
+        {/* v4.0.7 */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-indigo-500/[0.16] via-cyan-500/[0.12] to-emerald-500/[0.08] border border-white/10 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-cyan-200">v4.0.7 — Favori GIF, YouTube/Spotify Gömme, #Kanal Tamamlama, Ses Teşhisi &amp; Rust Clippy</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/30 text-cyan-100 font-semibold">Yeni</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
             <li><span className="text-cyan-300 font-medium">Favori &amp; Son GIF + Bulut Eşitleme:</span> GIF Seçiciye `Tümü / Favoriler / Son Kullanılan` sekmeleri ve tekli GIF kartlarına yıldız ekleme düğmesi geldi; tercihler hesap `/api/user-prefs` ile eşitlenir.</li>

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useState, useRef } from 'react';
 import { SocketProvider } from './context/SocketContext';
 import { useAuth } from './context/AuthContext';
 import { useChat } from './context/ChatContext';
@@ -13,7 +13,7 @@ import { AppModalsHost } from './components/AppModalsHost';
 import { useMainLayoutShortcutsAndNav } from './hooks/useMainLayoutShortcutsAndNav';
 import { LEGAL_DOCUMENTS_VERSION, resolveLegalDocFromLocation, type LegalDocumentId } from './data/legalDocuments';
 import { evaluateHorizontalSwipe, shouldOpenDrawerFromEdge, shouldCloseDrawerSwipe } from './utils/touchGestures';
-import type { User } from './types';
+import type { SocialChatShare, User } from './types';
 import { ResizeHandle } from './components/ui/ResizeHandle';
 import {
   DEFAULT_CHANNEL_SIDEBAR_WIDTH,
@@ -39,6 +39,7 @@ const FloatingUserPod = lazy(() => import('./components/FloatingUserPod').then((
 const MobileBottomDock = lazy(() => import('./components/MobileBottomDock').then((m) => ({ default: m.MobileBottomDock })));
 const SpeakersOverlay = lazy(() => import('./components/SpeakersOverlay').then((m) => ({ default: m.SpeakersOverlay })));
 const LegalDocumentsModal = lazy(() => import('./components/LegalDocumentsModal').then((m) => ({ default: m.LegalDocumentsModal })));
+const SocialFeedWorkspace = lazy(() => import('./components/social/SocialFeedWorkspace').then((m) => ({ default: m.SocialFeedWorkspace })));
 
 const MainLayout: React.FC = () => {
   const {
@@ -137,6 +138,39 @@ const MainLayout: React.FC = () => {
   const [isStoreOpen, setIsStoreOpen] = useState(false);
   const [isDownloadOpen, setIsDownloadOpen] = useState(false);
   const [selectedProfileUser, setSelectedProfileUser] = useState<User | null>(null);
+  const [isSocialFeedOpen, setIsSocialFeedOpen] = useState(false);
+  const [socialProfileUsername, setSocialProfileUsername] = useState<string | null>(null);
+  const [socialShareDraft, setSocialShareDraft] = useState<SocialChatShare | null>(null);
+  const [socialUnreadCount, setSocialUnreadCount] = useState(0);
+
+  useEffect(() => {
+    const onOpenSocial = (e: Event) => {
+      const detail = (e as CustomEvent<{ username?: string | null }>).detail;
+      setSocialProfileUsername(detail?.username || null);
+      setIsSocialFeedOpen(true);
+      setSocialUnreadCount(0);
+    };
+    const onShareToSocial = (e: Event) => {
+      const detail = (e as CustomEvent<SocialChatShare>).detail;
+      if (detail?.excerpt) {
+        setSocialShareDraft(detail);
+        setSocialProfileUsername(null);
+        setIsSocialFeedOpen(true);
+        setSocialUnreadCount(0);
+      }
+    };
+    const onSocialNotif = () => {
+      setSocialUnreadCount((c) => (isSocialFeedOpen ? 0 : Math.min(99, c + 1)));
+    };
+    window.addEventListener('cakma-open-social-feed', onOpenSocial);
+    window.addEventListener('cakma-share-to-social', onShareToSocial);
+    window.addEventListener('cakma-social-notification', onSocialNotif);
+    return () => {
+      window.removeEventListener('cakma-open-social-feed', onOpenSocial);
+      window.removeEventListener('cakma-share-to-social', onShareToSocial);
+      window.removeEventListener('cakma-social-notification', onSocialNotif);
+    };
+  }, [isSocialFeedOpen]);
   const [createChannelModal, setCreateChannelModal] = useState<{
     isOpen: boolean;
     type: 'text' | 'voice' | 'announcement' | 'forum' | 'stage' | 'wiki' | 'kanban';
@@ -345,9 +379,18 @@ const MainLayout: React.FC = () => {
                 onOpenCreateServer={() => { setServerHubTab('create'); setIsMobileNavOpen(false); }}
                 onOpenExplore={() => { setServerHubTab('discover'); setIsMobileNavOpen(false); }}
                 onOpenDownload={() => { setIsDownloadOpen(true); setIsMobileNavOpen(false); }}
+                isSocialFeedOpen={isSocialFeedOpen}
+                socialUnreadCount={socialUnreadCount}
+                onOpenSocialFeed={() => {
+                  setIsSocialFeedOpen(true);
+                  setSocialProfileUsername(null);
+                  setSocialUnreadCount(0);
+                  setIsMobileNavOpen(false);
+                }}
+                onCloseSocialFeed={() => setIsSocialFeedOpen(false)}
               />
 
-              {(!isChannelsCollapsed || isMobileNavOpen) && (
+              {!isSocialFeedOpen && (!isChannelsCollapsed || isMobileNavOpen) && (
                 <ChannelSidebar
                   widthPx={channelSidebarWidth}
                   onOpenCreateChannel={(type, categoryId) => {
@@ -381,7 +424,7 @@ const MainLayout: React.FC = () => {
           </div>
         )}
 
-        {!isZenMode && !isChannelsCollapsed && (
+        {!isSocialFeedOpen && !isZenMode && !isChannelsCollapsed && (
           <ResizeHandle
             ariaLabel="Kanal paneli genişliğini ayarla"
             direction="left-to-right"
@@ -399,26 +442,36 @@ const MainLayout: React.FC = () => {
           <Suspense
             fallback={
               <div className="flex-1 flex items-center justify-center bg-black/20 text-xs text-white/40">
-                Sohbet yükleniyor...
+                Yükleniyor...
               </div>
             }
           >
-            <ChatArea
-              showMembers={showMembers}
-              onToggleMembers={() => setShowMembers((prev) => !prev)}
-              isChannelsCollapsed={isChannelsCollapsed}
-              onToggleChannelsCollapsed={toggleChannelsCollapsed}
-              isZenMode={isZenMode}
-              onToggleZenMode={toggleZenMode}
-              onOpenProfile={(user) => setSelectedProfileUser(user)}
-              onOpenMobileNav={() => setIsMobileNavOpen(true)}
-              onOpenExplore={() => setServerHubTab('discover')}
-              onOpenCreateServer={() => setServerHubTab('create')}
-            />
+            {isSocialFeedOpen ? (
+              <SocialFeedWorkspace
+                profileUsername={socialProfileUsername}
+                onChangeProfileUsername={setSocialProfileUsername}
+                shareDraft={socialShareDraft}
+                onClearShareDraft={() => setSocialShareDraft(null)}
+                onCloseSocial={() => setIsSocialFeedOpen(false)}
+              />
+            ) : (
+              <ChatArea
+                showMembers={showMembers}
+                onToggleMembers={() => setShowMembers((prev) => !prev)}
+                isChannelsCollapsed={isChannelsCollapsed}
+                onToggleChannelsCollapsed={toggleChannelsCollapsed}
+                isZenMode={isZenMode}
+                onToggleZenMode={toggleZenMode}
+                onOpenProfile={(user) => setSelectedProfileUser(user)}
+                onOpenMobileNav={() => setIsMobileNavOpen(true)}
+                onOpenExplore={() => setServerHubTab('discover')}
+                onOpenCreateServer={() => setServerHubTab('create')}
+              />
+            )}
           </Suspense>
         </div>
 
-        {!isZenMode && showMembers && (
+        {!isSocialFeedOpen && !isZenMode && showMembers && (
           <ResizeHandle
             ariaLabel="Üye listesi genişliğini ayarla"
             direction="right-to-left"
@@ -432,7 +485,7 @@ const MainLayout: React.FC = () => {
           />
         )}
 
-        {!isZenMode && showMembers && (
+        {!isSocialFeedOpen && !isZenMode && showMembers && (
           <>
             <div
               onClick={() => setShowMembers(false)}
@@ -497,7 +550,19 @@ const MainLayout: React.FC = () => {
         <Suspense fallback={null}>
           <MobileBottomDock
             isMobileNavOpen={isMobileNavOpen}
-            onToggleMobileNav={() => setIsMobileNavOpen((prev) => !prev)}
+            onToggleMobileNav={() => {
+              setIsSocialFeedOpen(false);
+              setIsMobileNavOpen((prev) => !prev);
+            }}
+            isSocialFeedOpen={isSocialFeedOpen}
+            socialUnreadCount={socialUnreadCount}
+            onOpenSocialFeed={() => {
+              setIsMobileNavOpen(false);
+              setIsSocialFeedOpen(true);
+              setSocialProfileUsername(null);
+              setSocialUnreadCount(0);
+            }}
+            onCloseSocialFeed={() => setIsSocialFeedOpen(false)}
             onOpenExplore={() => {
               setIsMobileNavOpen(false);
               setServerHubTab('discover');

@@ -139,6 +139,9 @@ export interface User {
   acceptedTermsVersion?: string;
   readReceiptsEnabled?: boolean;
   serverFolders?: ServerFolderEntry[];
+  isPrivateSocial?: boolean;
+  pinnedSocialPostId?: string;
+  socialShadowRestricted?: boolean;
 }
 
 export interface RegisteredAccount {
@@ -186,6 +189,9 @@ export interface RegisteredAccount {
   acceptedTermsVersion?: string;
   readReceiptsEnabled?: boolean;
   serverFolders?: ServerFolderEntry[];
+  isPrivateSocial?: boolean;
+  pinnedSocialPostId?: string;
+  socialShadowRestricted?: boolean;
   e2eeKeyVault?: {
     envelopeJson: string;
     updatedAt: string;

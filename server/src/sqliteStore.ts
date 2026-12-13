@@ -36,6 +36,8 @@ import {
   sqlSyncContentReports,
   sqlSyncServersRelational,
 } from './sqlite/entityAndRelationalQueries.js';
+import { sqlSearchSocialPostsFts, sqlSyncSocialPostsFts } from './sqlite/socialQueries.js';
+import type { SocialPostRecord } from './types.js';
 
 export type { FtsSearchHit, SqliteKvBackend };
 export { buildMessageFtsDocument };
@@ -148,6 +150,7 @@ export class SqliteStore {
     const migrations = [
       { version: 1, name: 'v1_unified_kv_stores' },
       { version: 2, name: 'v2_complete_kv_and_dlq' },
+      { version: 3, name: 'v3_social_media_platform' },
     ];
     try {
       const checkStmt = this.db.prepare('SELECT version FROM schema_migrations WHERE version = ?');
@@ -619,6 +622,16 @@ export class SqliteStore {
   createSnapshotBackup(targetFilePath: string) {
     if (!this.isActive() || !this.db) return { ok: false, error: 'SQLite depolama motoru etkin değil.' };
     return sqlCreateSnapshotBackup(this.db, targetFilePath);
+  }
+
+  syncSocialPostsFts(posts: SocialPostRecord[]): void {
+    if (!this.isActive() || !this.db) return;
+    sqlSyncSocialPostsFts(this.db, posts);
+  }
+
+  searchSocialPostsFts(query: string, limit = 80): string[] {
+    if (!this.isActive() || !this.db) return [];
+    return sqlSearchSocialPostsFts(this.db, query, limit);
   }
 
   close(): void {

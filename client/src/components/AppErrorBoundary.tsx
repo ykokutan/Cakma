@@ -70,7 +70,7 @@ export class AppErrorBoundary extends React.Component<
           message: cleanMsg,
           componentStack: cleanStack,
           platform,
-          version: '4.0.7',
+          version: '5.0.0',
         }),
       }).catch(() => {});
     } catch {

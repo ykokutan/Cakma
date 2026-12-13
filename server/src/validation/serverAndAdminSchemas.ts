@@ -219,7 +219,7 @@ export const adsCampaignUpsertSchema = z.object({
   imageUrl: z.string().max(1024).optional(),
   accentColor: z.enum(['indigo', 'emerald', 'amber', 'rose', 'cyan']).optional(),
   badgeLabel: z.enum(['Sponsorlu', 'Reklam']).optional(),
-  slots: z.array(z.enum(['discover_spotlight', 'friends_sidebar', 'auth_showcase'])).optional(),
+  slots: z.array(z.enum(['discover_spotlight', 'friends_sidebar', 'auth_showcase', 'social_feed'])).optional(),
   platforms: z.array(z.enum(['web', 'desktop', 'android'])).optional(),
   weight: z.number().min(0).max(1000).optional(),
   enabled: z.boolean().optional(),

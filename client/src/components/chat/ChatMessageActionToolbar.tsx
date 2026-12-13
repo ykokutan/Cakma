@@ -12,6 +12,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Pin,
+  Share2,
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -164,6 +165,29 @@ export const ChatMessageActionToolbar: React.FC<ChatMessageActionToolbarProps> =
               <Forward className="w-3.5 h-3.5" />
               <span>{t(language, 'forwardMessage')}</span>
             </button>
+            {msg.content && !isE2eeCiphertext(msg.content) && !isGroupE2eeCiphertext(msg.content) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const activeCh = activeServer?.channels.find((c) => c.id === activeChannelId);
+                  window.dispatchEvent(
+                    new CustomEvent('cakma-share-to-social', {
+                      detail: {
+                        serverName: activeServer?.id === 'direct-messages' ? undefined : activeServer?.name,
+                        channelName: activeCh?.name,
+                        originalAuthor: msg.author.username,
+                        excerpt: msg.content.slice(0, 600),
+                      },
+                    })
+                  );
+                  setOpenActionMsgId(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-left text-rose-200"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>{t(language, 'socialShareFromChat')}</span>
+              </button>
+            )}
             {msg.content && (
               <button
                 type="button"

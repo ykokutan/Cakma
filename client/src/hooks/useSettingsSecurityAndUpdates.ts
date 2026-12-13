@@ -14,7 +14,7 @@ export function useSettingsSecurityAndUpdates({
   currentServerHost,
   setOverlayCorner,
 }: UseSettingsSecurityAndUpdatesParams) {
-  const [appVersion, setAppVersion] = useState<string>('4.0.7');
+  const [appVersion, setAppVersion] = useState<string>('5.0.0');
   const [updateProgress, setUpdateProgress] = useState<{
     percent: number;
     downloadedMb: string;

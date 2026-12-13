@@ -96,6 +96,7 @@ export const SLOT_LABELS: { id: AdSlotId; label: string }[] = [
   { id: 'discover_spotlight', label: 'Keşfet Spotlight' },
   { id: 'friends_sidebar', label: 'Arkadaşlar Sağ Panel' },
   { id: 'auth_showcase', label: 'Giriş Vitrini' },
+  { id: 'social_feed', label: 'Sosyal Akış' },
 ];
 
 export const PLATFORM_LABELS: { id: AdPlatformTarget; label: string }[] = [

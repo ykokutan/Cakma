@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass, Headphones, Layers, MessageCircle, Mic, MicOff, PhoneOff, VolumeX } from 'lucide-react';
+import { Compass, Flame, Headphones, Layers, MessageCircle, Mic, MicOff, PhoneOff, VolumeX } from 'lucide-react';
 import { AudioSpectrumBar } from './voice/AudioSpectrumBar';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
@@ -14,6 +14,10 @@ interface MobileBottomDockProps {
   onOpenExplore: () => void;
   onOpenSettings: () => void;
   onOpenProfile?: (user: User) => void;
+  isSocialFeedOpen?: boolean;
+  socialUnreadCount?: number;
+  onOpenSocialFeed?: () => void;
+  onCloseSocialFeed?: () => void;
 }
 
 export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
@@ -21,6 +25,10 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
   onToggleMobileNav,
   onOpenExplore,
   onOpenSettings,
+  isSocialFeedOpen = false,
+  socialUnreadCount = 0,
+  onOpenSocialFeed,
+  onCloseSocialFeed,
 }) => {
   const { currentUser } = useAuth();
   const { activeServer, selectServer, selectChannel, servers, groupDms, unreadCounts, mentionCounts } = useChat();
@@ -125,13 +133,15 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
 
       <nav
         aria-label="Mobil Navigasyon"
-        className="pointer-events-auto spatial-capsule rounded-[24px] p-1.5 grid grid-cols-4 gap-1"
+        className={`pointer-events-auto spatial-capsule rounded-[24px] p-1.5 grid ${
+          onOpenSocialFeed ? 'grid-cols-5' : 'grid-cols-4'
+        } gap-1`}
       >
         <button
           type="button"
           onClick={onToggleMobileNav}
           className={`relative flex flex-col items-center justify-center py-1.5 rounded-2xl text-[10px] font-semibold transition ${
-            isMobileNavOpen || !isDMActive
+            !isSocialFeedOpen && (isMobileNavOpen || !isDMActive)
               ? 'ui-accent-soft border text-white'
               : 'text-white/65 hover:text-white hover:bg-white/[0.06]'
           }`}
@@ -151,11 +161,34 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
           )}
         </button>
 
+        {onOpenSocialFeed && (
+          <button
+            type="button"
+            onClick={onOpenSocialFeed}
+            className={`relative flex flex-col items-center justify-center py-1.5 rounded-2xl text-[10px] font-semibold transition ${
+              isSocialFeedOpen && !isMobileNavOpen
+                ? 'ui-accent-soft border text-white'
+                : 'text-white/65 hover:text-white hover:bg-white/[0.06]'
+            }`}
+          >
+            <Flame className="w-4 h-4 mb-0.5 text-rose-300" />
+            <span>Akış</span>
+            {socialUnreadCount > 0 && (
+              <span className="absolute top-1 right-3 min-w-[15px] h-3.5 px-1 rounded-full bg-cyan-500 text-slate-950 text-[9px] font-extrabold flex items-center justify-center">
+                {socialUnreadCount > 9 ? '9+' : socialUnreadCount}
+              </span>
+            )}
+          </button>
+        )}
+
         <button
           type="button"
-          onClick={() => selectServer('direct-messages')}
+          onClick={() => {
+            onCloseSocialFeed?.();
+            selectServer('direct-messages');
+          }}
           className={`relative flex flex-col items-center justify-center py-1.5 rounded-2xl text-[10px] font-semibold transition ${
-            isDMActive && !isMobileNavOpen
+            !isSocialFeedOpen && isDMActive && !isMobileNavOpen
               ? 'ui-accent-soft border text-white'
               : 'text-white/65 hover:text-white hover:bg-white/[0.06]'
           }`}

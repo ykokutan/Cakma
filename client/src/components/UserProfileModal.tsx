@@ -459,6 +459,21 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user: propUs
               />
             )}
 
+            <button
+              type="button"
+              data-testid="user-profile-open-wall-btn"
+              onClick={() => {
+                onClose();
+                window.dispatchEvent(
+                  new CustomEvent('cakma-open-social-feed', { detail: { username: user.username } })
+                );
+              }}
+              className="w-full py-2 rounded-2xl bg-gradient-to-r from-rose-500/20 via-indigo-500/20 to-cyan-500/20 hover:brightness-125 border border-white/15 text-xs font-bold text-white flex items-center justify-center gap-2 transition"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+              <span>{t(language, 'socialOpenProfileWall')} (@{user.username})</span>
+            </button>
+
             <UserProfileSocialAndWalletFooter
               user={user}
               currentUserWallet={currentUser?.walletBalance}

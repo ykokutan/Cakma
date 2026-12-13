@@ -137,7 +137,7 @@ describe('dedicated-server structured logger & HTTP routes', () => {
         totalMessages: number;
       };
       assert.equal(telBody.ok, true);
-      assert.match(telBody.version, /^4\.0\.\d+$/);
+      assert.match(telBody.version, /^\d+\.\d+\.\d+$/);
       assert.equal(telBody.totalChannels, 1);
       assert.equal(telBody.totalMessages, 1);
 

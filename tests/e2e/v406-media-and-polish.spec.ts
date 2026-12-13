@@ -63,7 +63,7 @@ test.describe('Çakma v4.0.6 Tight Media Cards, Lightbox & Polish Suite', () => 
 
     // 1. Auth version badge & login
     await page.goto('/');
-    await expect(page.getByText(/^v4\.0\.\d+$/).first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

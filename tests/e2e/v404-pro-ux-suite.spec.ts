@@ -7,7 +7,7 @@ test.describe('Çakma v4.0.4 Pro UX, Media & Productivity Suite', () => {
 
     // 1. Live v4.0.x Version Badge & Auth Login
     await page.goto('/');
-    await expect(page.getByText(/^v4\.0\.\d+$/).first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

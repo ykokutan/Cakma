@@ -1,6 +1,6 @@
-# Çakma — Discord & TeamSpeak Hibrit İletişim Platformu (`v4.0.7`)
+# Çakma — Discord, TeamSpeak & Sosyal Medya Hibrit Platformu (`v5.0.0`)
 
-![Version](https://img.shields.io/badge/version-4.0.7-red?style=flat-square)
+![Version](https://img.shields.io/badge/version-5.0.0-rose?style=flat-square)
 ![Platforms](https://img.shields.io/badge/platforms-Web%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-0ea5e9?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Tauri%20v2%20%7C%20Capacitor%208%20%7C%20Node.js%20%7C%20SQLite%20WAL%20%7C%20LiveKit%20SFU-indigo?style=flat-square)
 ![Languages](https://img.shields.io/badge/i18n-TR%20%7C%20EN%20%7C%20DE%20%7C%20RU%20%7C%20FR-emerald?style=flat-square)
@@ -11,7 +11,7 @@
 
 ## 📑 İçindekiler
 - [🏗️ Mimari Genel Bakış](#️-mimari-genel-bakış)
-- [✨ Güncel Özellikler (`v4.0.7`)](#-güncel-özellikler-v407)
+- [✨ Güncel Özellikler (`v5.0.0`)](#-güncel-özellikler-v500)
   - [🪟 Spatial Glass 2.0 Arayüz & Pro UX](#-spatial-glass-20-arayüz--pro-ux)
   - [💬 Sohbet, Pro Lightbox & Verimlilik Kanalları](#-sohbet-pro-lightbox--verimlilik-kanalları)
   - [🎙️ Hibrit Ses, LiveKit SFU, Yayın Stüdyosu & DJ Botu](#️-hibrit-ses-livekit-sfu-yayın-stüdyosu--dj-botu)
@@ -35,11 +35,17 @@
 | **Ana Sunucu (Backend)** | Node.js 20/22+, Express 4, Socket.io 4, birleşik **SQLite WAL + FTS5** (`kv_store`), opsiyonel **Redis** küme olayları & dağıtık hız sınırlayıcı, **LiveKit** token/proxy, HMAC-SHA1 dinamik **TURN** |
 | **Dedicated Sunucu** | `voice-dedicated-server` — lisanslı bağımsız ses & sohbet düğümü; ana sunucu ile **SQLite WAL**, **LiveKit**, **MOS** ve parity rota uyumluluğu |
 | **Masaüstü (Desktop)** | **Rust / Tauri v2** (`client/src-tauri/`) — sistem tepsisi, Windows görev çubuğu okunmamış rozeti, Global PTT, cam Konuşanlar Overlay'i, 40+ oyun algılama, **WASAPI** yakalama, imzalı OTA güncelleme |
-| **Mobil (Android & iOS)** | **Capacitor 8 Android** (`versionCode 407`) — yerel **CallStyle** bildirimleri, **PiP**, **FCM HTTP v1**, App Links (`assetlinks.json`), R8/ProGuard küçültmeli imzalı APK/AAB; **iOS** TestFlight & PushKit hazırlığı ([deploy/ios](deploy/ios)) |
+| **Mobil (Android & iOS)** | **Capacitor 8 Android** (`versionCode 500`) — yerel **CallStyle** bildirimleri, **PiP**, **FCM HTTP v1**, App Links (`assetlinks.json`), R8/ProGuard küçültmeli imzalı APK/AAB; **iOS** TestFlight & PushKit hazırlığı ([deploy/ios](deploy/ios)) |
 
 ---
 
-## ✨ Güncel Özellikler (`v4.0.7`)
+## ✨ Güncel Özellikler (`v5.0.0`)
+
+### 🌐 Hibrit Sosyal Medya Platformu: Akış, 24s Hikayeler, Profil Duvarı & Bahşiş (`v5.0.0`)
+- **Akış & 24s Hikayeler:** Sol sunucu rayından (`Akış`) ve 5 sütunlu mobil alt dock'tan ses odası bağlantısı kopmadan erişilebilen Sosyal Akış çalışma alanı, arka plan/medyalı 24 saatlik hikayeler, görüntüleyenler listesi ve hikayeye DM hızlı yanıtı.
+- **Zengin Gönderiler, Anketler & Ses Köprüleri:** En fazla 4 görsel/GIF/video ekleri, tıkla-oynat YouTube/Spotify kartları, 2–4 seçenekli anketler, `#etiket`/`@bahsetme` FTS5 araması, iç içe yorumlar, alıntı/repost, yer imleri, canlı ses odası davet kartları ve Sohbet ↔ Akış çift yönlü paylaşım köprüsü.
+- **Çift Katmanlı Sosyal Ağ & Gizli Hesap:** Mevcut Arkadaşlar sistemi korunurken tek yönlü Takip/Takipçi, karşılıklı arkadaşlarda otomatik takip, isteğe bağlı Gizli Hesap (onay/reddetme), çift yönlü engelleme izolasyonu ve sabitlenebilir `@kullanıcı` Profil Duvarı.
+- **Cüzdan Bahşişi, 5651 Moderasyon & Sponsorluk:** Gönderilere atomik `₺1–₺5000` cüzdan bahşişi, 5651 içerik şikayetleri, Admin **Sosyal Moderasyon** sekmesi (`gölge kısıt` / gönderi ve hikaye kaldırma) ve lisanslılar ile yöneticilere reklamsız `social_feed` AdSlot desteği.
 
 ### 🚀 Favori GIF, Tıkla-Oynat Medya, `#kanal`, Ses Teşhisi & Rust Clippy (`v4.0.7`)
 - **Favori/Son GIF & Bulut Eşitleme:** GIF Seçiciye `Tümü / Favoriler / Son Kullanılan` sekmeleri ve tekli GIF mesajlarına yıldız düğmesi eklendi; listeler `/api/user-prefs` üzerinden eşitlenir.
@@ -222,7 +228,7 @@ discord-cakma/
 │   │   ├── context/                       # 5 Ayrık Bağlam + PresenceStore + VoiceMetricsContext
 │   │   ├── utils/                         # proUxHelpers, i18n (5 dil), sqlite/outbox, androidUpdater, testler
 │   │   └── index.css                      # Spatial Glass 2.0 koyu/açık semantik tokenlar
-│   ├── android/                           # Capacitor 8 Android projesi (versionCode 407, R8 minify)
+│   ├── android/                           # Capacitor 8 Android projesi (versionCode 500, R8 minify)
 │   └── src-tauri/                         # Rust Tauri v2 (Tray, Global Shortcut, Overlay, Game Detect)
 ├── server/                                # Node.js + Express + Socket.io + SQLite WAL + LiveKit Proxy
 │   └── src/
@@ -248,6 +254,7 @@ discord-cakma/
 
 | Sürüm | Odak Alanı |
 | :--- | :--- |
+| **`v5.0.0`** | **Hibrit Sosyal Medya Platformu:** Akış çalışma alanı (`Keşfet / Takip / Sunucular / Kaydedilenler`), 24s Hikayeler + DM yanıt, Profil Duvarı + sabitleme, tek yönlü takip + gizli hesap onayı, satır içi anketler, FTS5 `#etiket` arama, iç içe yorum/repost/alıntı, atomik `₺1–₺5000` cüzdan bahşişi, Sohbet/Ses köprüleri, Admin `Sosyal Moderasyon` ve `social_feed` AdSlot |
 | **`v4.0.7`** | **Favori GIF, YouTube/Spotify Gömme, `#kanal`, Ses Teşhisi & Rust Clippy:** Favori/Son GIF sekmeleri + bulut eşitleme, tıkla-oynat YouTube/Spotify kartları + `open.spotify.com` CSP, `w-fit` dikey video, `#kanal` tamamlama/bağlantıları, `MOS/RTT` teşhis popover'ı, tek tık DSP anahtarı, `1x–2x` yayın zoom, Rust alt modülleri + sıfır `.unwrap()` + CI `clippy --all-targets -- -D warnings` |
 | **`v4.0.6`** | **Medya/GIF Cilası, Ses Kalitesi Rozeti, i18n, Zod/Logger & Android R8:** `w-fit` sıkı resim/GIF kartları + `GIF` rozeti + tek tık kopyalama + Lightbox `0` sıfırlama, canlı `MOS` + `RTT ms` ses rozeti, tembel `ChatArea`/`VoiceRoomArea` chunk'ları, +35 5-dil i18n anahtarı, genişletilmiş Zod doğrulama + `%100` yapısal `logger`, R8/ProGuard Android APK ve yeni bileşen/dedicated testleri |
 | **`v4.0.5`** | **Uçtan Uca Mimari Sertleştirme, Güvenlik & Erişilebilirlik:** Tüm non-test `.ts`/`.tsx` dosyalarının `<800` satır modülerleştirilmesi, sıfır `any` + `no-explicit-any: error`, Zod v4 `VALIDATION_ERROR`, lazy 5-dil i18n, Axe WCAG 2.1 AA, sanallaştırılmış `MemberList`, 110-istemcili `load-test.mjs`, AES-256-GCM/SSRF tatbikatı, `check:budget`, `LOG_FORMAT=json`, Prometheus/Grafana izleme ve Android `-BundleAab` |

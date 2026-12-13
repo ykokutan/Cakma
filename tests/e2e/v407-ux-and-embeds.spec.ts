@@ -13,7 +13,7 @@ test.describe('Çakma v4.0.7 Media Embeds, #Channel Mentions, GIF Favorites & Po
     const csp = response?.headers()['content-security-policy'] || '';
     expect(csp).toContain('https://open.spotify.com');
 
-    await expect(page.getByText('v4.0.7').first()).toBeVisible();
+    await expect(page.getByText(/^v\d+\.\d+\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

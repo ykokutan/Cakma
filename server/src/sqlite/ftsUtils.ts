@@ -135,6 +135,52 @@ export const SQLITE_INIT_SCHEMA_SQL = `
     name TEXT NOT NULL,
     applied_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS social_posts (
+    id TEXT PRIMARY KEY,
+    author_username TEXT NOT NULL,
+    visibility TEXT NOT NULL,
+    server_id TEXT,
+    created_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_social_posts_created ON social_posts(created_at DESC);
+  CREATE VIRTUAL TABLE IF NOT EXISTS social_posts_fts USING fts5(
+    id UNINDEXED,
+    author,
+    content,
+    hashtags
+  );
+  CREATE TABLE IF NOT EXISTS social_comments (
+    id TEXT PRIMARY KEY,
+    post_id TEXT NOT NULL,
+    author_username TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_social_comments_post ON social_comments(post_id, created_at ASC);
+  CREATE TABLE IF NOT EXISTS social_follows (
+    follower TEXT NOT NULL,
+    following TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (follower, following)
+  );
+  CREATE INDEX IF NOT EXISTS idx_social_follows_following ON social_follows(following, status);
+  CREATE TABLE IF NOT EXISTS social_stories (
+    id TEXT PRIMARY KEY,
+    author_username TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_social_stories_expires ON social_stories(expires_at DESC);
+  CREATE TABLE IF NOT EXISTS social_tips (
+    id TEXT PRIMARY KEY,
+    post_id TEXT NOT NULL,
+    from_username TEXT NOT NULL,
+    to_username TEXT NOT NULL,
+    amount_try REAL NOT NULL,
+    created_at TEXT NOT NULL
+  );
 `;
 
 const CODE_LANG_ALIASES: Record<string, string[]> = {

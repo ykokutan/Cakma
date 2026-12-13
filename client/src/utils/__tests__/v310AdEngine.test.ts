@@ -20,6 +20,7 @@ function makePayload(overrides: Partial<PublicAdsPayload> = {}): PublicAdsPayloa
           discover_spotlight: 'slot-1',
           friends_sidebar: 'slot-2',
           auth_showcase: '',
+          social_feed: '',
         },
       },
       admob: {
@@ -107,6 +108,7 @@ describe('v3.1.0 Client AdEngine & Provider Resolution', () => {
             discover_spotlight: '11111',
             friends_sidebar: '22222',
             auth_showcase: '',
+            social_feed: '',
           },
         },
         admob: {

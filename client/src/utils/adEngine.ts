@@ -6,7 +6,7 @@ import {
   resolveBackendBaseUrl,
 } from './authFetch';
 
-export type AdSlotId = 'discover_spotlight' | 'friends_sidebar' | 'auth_showcase';
+export type AdSlotId = 'discover_spotlight' | 'friends_sidebar' | 'auth_showcase' | 'social_feed';
 export type AdPlatformTarget = 'web' | 'desktop' | 'android';
 export type AdBadgeLabel = 'Sponsorlu' | 'Reklam';
 export type AdAccentColor = 'indigo' | 'emerald' | 'amber' | 'rose' | 'cyan';

@@ -28,6 +28,7 @@ import { registerRtcTurnRoutes } from '../features/rtcTurnService.js';
 import { ScheduledMessagesService, registerScheduledMessagesRoutes } from '../features/scheduledMessagesService.js';
 import { registerServerSnapshotRoutes } from '../features/serverAutomationRoutes.js';
 import { registerServerGovernanceRoutes } from '../features/serverGovernanceHandlers.js';
+import { registerSocialPlatformRoutes } from '../features/social/index.js';
 import { createRequireStepUpMiddleware, registerStepUpAuthRoutes } from '../features/stepUpAuthService.js';
 import { registerSubscriptionLifecycleRoutes } from '../features/subscriptionLifecycleService.js';
 import { registerSummaryRoutes } from '../features/summaryRoutes.js';
@@ -235,7 +236,7 @@ export function registerAllHttpAndBackgroundFeatures(ctx: FeatureModulesContext)
     requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
     addAuditLog: ctx.addAuditLog,
   });
-  registerOpenApiDocsRoutes(app, { getVersion: () => '4.0.7' });
+  registerOpenApiDocsRoutes(app, { getVersion: () => '5.0.0' });
 
   const paymentHubStore = new PaymentHubStore(path.join(persistentDir, 'payment_hub.json'));
   registerPaymentHubRoutes(app, {
@@ -538,6 +539,27 @@ export function registerAllHttpAndBackgroundFeatures(ctx: FeatureModulesContext)
     getProtectedMediaUrls: () => sqliteStore.getPinnedAttachmentUrls(),
   });
 
+  const { store: socialStore } = registerSocialPlatformRoutes(app, {
+    persistentDir,
+    sqliteBackend: sqliteStore.asKvBackend(),
+    syncFts: (posts) => sqliteStore.syncSocialPostsFts(posts),
+    searchFtsPostIds: (query, limit) => sqliteStore.searchSocialPostsFts(query, limit),
+    requireAuth: apiAuthMiddlewares.requireAuth,
+    requireAdminPermission: apiAuthMiddlewares.requireAdminPermission,
+    registeredAccounts,
+    activeUsers,
+    servers,
+    messages,
+    contentReports: ctx.contentReports,
+    saveAccounts,
+    saveContentReports,
+    saveChannelMessageUpsert,
+    emitToUserSockets: ctx.emitToUserSockets,
+    addAuditLog: ctx.addAuditLog,
+    sanitizeText: ctx.sanitizeText,
+    getSystemConfig: ctx.getSystemConfig,
+  });
+
   return {
     apiAuthMiddlewares,
     giveawayStore,
@@ -552,5 +574,6 @@ export function registerAllHttpAndBackgroundFeatures(ctx: FeatureModulesContext)
     missedCallsStore,
     channelBridgeService,
     scheduledMessagesService,
+    socialStore,
   };
 }

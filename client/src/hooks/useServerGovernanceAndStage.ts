@@ -22,6 +22,7 @@ import type {
   VoiceScreenAnnotationStroke,
 } from '../types';
 import { authFetch } from '../utils/authFetch';
+import { appToast } from '../utils/appDialogs';
 import { getOrCreateE2eeKeyPair } from '../utils/e2ee';
 import {
   cacheGroupSenderKey,
@@ -192,9 +193,16 @@ export function useServerGovernanceAndStage(params: UseServerGovernanceAndStageP
       }
     };
 
+    const onSocialNotification = (payload: { title?: string; body?: string; fromUsername?: string }) => {
+      const msg = payload?.body || payload?.title;
+      if (msg) appToast(`📣 ${msg}`, 'info');
+      window.dispatchEvent(new CustomEvent('cakma-social-notification', { detail: payload }));
+    };
+
     socket.on('stage_state_updated', onStageStateUpdated);
     socket.on('voice_screen_annotation', onVoiceScreenAnnotation);
     socket.on('moderation_notice', onModerationNotice);
+    socket.on('social_notification', onSocialNotification);
     socket.on('group_e2ee_key_bundle', onGroupE2eeKeyBundle);
     socket.on('group_e2ee_rotation_required', onGroupE2eeRotationRequired);
     socket.on('group_e2ee_key_needed', onGroupE2eeKeyNeeded);
@@ -203,6 +211,7 @@ export function useServerGovernanceAndStage(params: UseServerGovernanceAndStageP
       socket.off('stage_state_updated', onStageStateUpdated);
       socket.off('voice_screen_annotation', onVoiceScreenAnnotation);
       socket.off('moderation_notice', onModerationNotice);
+      socket.off('social_notification', onSocialNotification);
       socket.off('group_e2ee_key_bundle', onGroupE2eeKeyBundle);
       socket.off('group_e2ee_rotation_required', onGroupE2eeRotationRequired);
       socket.off('group_e2ee_key_needed', onGroupE2eeKeyNeeded);
