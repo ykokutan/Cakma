@@ -145,7 +145,7 @@ export function registerStaticDownloadsAndErrorHandler(app: express.Express, bas
         },
       })
     );
-    console.log(`📦 [İndirmeler] Masaüstü/Mobil paketleri yayında: ${activeDownloadsDir}`);
+    logger.info(`[İndirmeler] Masaüstü/Mobil paketleri yayında: ${activeDownloadsDir}`);
   }
 
   const clientDistCandidates = [
@@ -177,9 +177,9 @@ export function registerStaticDownloadsAndErrorHandler(app: express.Express, bas
       }
       res.sendFile(path.join(activeStaticDir!, 'index.html'));
     });
-    console.log(`🌐 [Web Arayüzü] Statik React arayüzü tek port üzerinden yayında: ${activeStaticDir}`);
+    logger.info(`[Web Arayüzü] Statik React arayüzü tek port üzerinden yayında: ${activeStaticDir}`);
   } else {
-    console.warn(`⚠️ [Web Arayüzü] 'client/dist' bulunamadı! 'client' klasöründe 'npm run build' çalıştırın.`);
+    logger.warn(`[Web Arayüzü] 'client/dist' bulunamadı! 'client' klasöründe 'npm run build' çalıştırın.`);
     app.get('/', (_req, res) => {
       res.send(`
       <!DOCTYPE html>

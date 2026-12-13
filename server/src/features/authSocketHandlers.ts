@@ -6,6 +6,7 @@ import { verifyTotpCode } from '../totp.js';
 import { parseCookieFromHeader } from '../utils/adminAuth.js';
 import { resolveAdminTier } from '../utils/adminPermissions.js';
 import { hashPasswordAsync, verifyPasswordAsync } from '../utils/authCrypto.js';
+import { logger } from '../utils/logger.js';
 import { maskEmail, type MailConfigInput, type MailSendResult } from '../utils/mailDelivery.js';
 import { validatePasswordAgainstPolicy } from '../utils/passwordPolicy.js';
 import type { ActiveSessionRecord } from './accountSecurityHandlers.js';
@@ -212,7 +213,7 @@ export function registerAuthSocketHandlers(socket: Socket, deps: AuthSocketHandl
     if (!mailRes.ok) {
       deps.pendingEmailOtps.delete(cleanEmail);
       const errDetail = mailRes.error || 'Bilinmeyen gönderim hatası.';
-      console.warn(`⚠️ [OTP] ${maskedTarget} için doğrulama kodu gönderilemedi (${mailRes.transport || 'mail'}): ${errDetail}`);
+      logger.warn(`[OTP] ${maskedTarget} için doğrulama kodu gönderilemedi (${mailRes.transport || 'mail'}): ${errDetail}`);
       deps.addAuditLog('OTP_MAIL_HATASI', `${maskedTarget} için kayıt OTP maili gönderilemedi: ${errDetail}`, 'warn');
       return socket.emit('register_email_code_result', {
         success: false,
@@ -220,7 +221,7 @@ export function registerAuthSocketHandlers(socket: Socket, deps: AuthSocketHandl
       });
     }
 
-    console.log(`✉️ [OTP] ${maskedTarget} adresine doğrulama kodu gönderildi (${mailRes.transport || 'mail'}).`);
+    logger.info(`[OTP] ${maskedTarget} adresine doğrulama kodu gönderildi (${mailRes.transport || 'mail'}).`);
     socket.emit('register_email_code_result', {
       success: true,
       message: `${cleanEmail} adresine 6 haneli doğrulama kodu gönderildi. Gelmezse Spam / Gereksiz klasörünü kontrol edin.`,
@@ -522,7 +523,7 @@ export function registerAuthSocketHandlers(socket: Socket, deps: AuthSocketHandl
     if (isPasswordValid && !foundAccount.password.startsWith('scrypt$')) {
       foundAccount.password = await hashPasswordAsync(password);
       deps.saveAccounts(deps.registeredAccounts);
-      console.log(`[Security] Account '${foundAccount.username}' legacy password upgraded to scrypt hash.`);
+      logger.info(`[Security] Account '${foundAccount.username}' legacy password upgraded to scrypt hash.`);
     }
 
     if (!isPasswordValid) {

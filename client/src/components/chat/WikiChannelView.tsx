@@ -16,6 +16,7 @@ import {
 import { estimateReadingMinutes, extractMarkdownHeadings } from '../../utils/proUxHelpers';
 import type { Channel, Server, WikiPage } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { t } from '../../utils/i18n';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { InlineMarkdown } from './MessageTextRenderer';
 import { appConfirm, appToast } from '../../utils/appDialogs';
@@ -26,7 +27,7 @@ interface WikiChannelViewProps {
 }
 
 export const WikiChannelView: React.FC<WikiChannelViewProps> = ({ server, channel }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, language } = useAuth();
   const { socket, hasServerPermission } = useWorkspace();
   const pages = channel.wikiPages || [];
   const [selectedPageId, setSelectedPageId] = useState<string | null>(() => pages[0]?.id || null);
@@ -287,13 +288,14 @@ export const WikiChannelView: React.FC<WikiChannelViewProps> = ({ server, channe
                       className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-xs font-semibold text-emerald-200 flex items-center gap-1.5 transition"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
-                      <span>Düzenle</span>
+                      <span>{t(language, 'wikiEditPage')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleDelete(activePage)}
                       className="p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 transition"
-                      title="Sayfayı Sil"
+                      title={t(language, 'deleteAction')}
+                      aria-label={t(language, 'deleteAction')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

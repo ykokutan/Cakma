@@ -4,6 +4,7 @@ import type { StoreSettings, User } from '../types.js';
 import type { SystemConfig } from '../storage.js';
 import type { AdminPermission } from '../utils/adminPermissions.js';
 import { resolveAdminTier } from '../utils/adminPermissions.js';
+import { logger } from '../utils/logger.js';
 import { extractBareEmail, maskEmail, type MailConfigInput } from '../utils/mailDelivery.js';
 import type { SystemAdminSocketDeps } from './systemAdminSocketHandlers.js';
 
@@ -406,7 +407,7 @@ export function registerSystemAdminConfigAndBackups(
       socket.emit('admin_smtp_test_result', { ok: true, message: msg });
     } else {
       const msg = `${viaLabel} Test Hatası: ${res.error}`;
-      console.warn(`⚠️ [${viaLabel} Test] ${maskEmail(target)} gönderimi başarısız: ${res.error}`);
+      logger.warn(`[${viaLabel} Test] ${maskEmail(target)} gönderimi başarısız: ${res.error}`);
       socket.emit('admin_feedback', { type: 'error', message: msg });
       socket.emit('admin_smtp_test_result', { ok: false, message: msg });
     }

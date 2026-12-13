@@ -6,6 +6,7 @@ import type { ServerAnalyticsData } from '../types.js';
 import { buildDiscoverableServerSummaries } from '../utils/serverDiscovery.js';
 import { computeServerBoostSummary } from '../utils/serverBoosts.js';
 import { isServerOwner } from '../utils/serverIdentity.js';
+import { logger } from '../utils/logger.js';
 import {
   adminServerMuteSocketSchema,
   blockUserSocketSchema,
@@ -371,7 +372,7 @@ export function registerSocketCoreMiscHandlers(socket: Socket, deps: SocketCoreH
       deps.cleanupTemporaryChannels();
       deps.activeSessions.delete(socket.id);
       deps.userVoiceActivity.delete(socket.id);
-      console.log(`[User Disconnected] ${user.username} (${socket.id})`);
+      logger.info(`[User Disconnected] ${user.username} (${socket.id})`);
     }
   });
 }

@@ -9,6 +9,13 @@ import { isServerOwner } from '../utils/serverIdentity.js';
 import { AuthenticatedRequest, validateExternalWebhookUrl } from '../utils/adminAuth.js';
 import type { Server } from '../types.js';
 import type { CloudSyncContext, ServerEventItem } from './cloudSyncAndEvents.js';
+import { logger } from '../utils/logger.js';
+import {
+  createServerEventBodySchema,
+  rsvpServerEventBodySchema,
+  userPrefsPatchBodySchema,
+  validateBody,
+} from '../validation/index.js';
 
 interface SocketIdentityData {
   data?: { username?: unknown };
@@ -211,7 +218,7 @@ export function registerCloudEventsAndAdminRoutes(deps: CloudEventsRouteDeps): v
       try {
         const res = runOrphanScan(false, 24 * 3600 * 1000);
         if (res.deletedFiles > 0) {
-          console.log(`🧹 [GarbageCollector] ${res.deletedFiles} artık dosya temizlendi (${res.freedBytes} bayt).`);
+          logger.info(`[GarbageCollector] ${res.deletedFiles} artık dosya temizlendi (${res.freedBytes} bayt).`);
         }
       } catch {}
     }, 6 * 3600 * 1000);
@@ -328,7 +335,7 @@ export function registerCloudEventsAndAdminRoutes(deps: CloudEventsRouteDeps): v
     res.json({ ok: true, prefs: all[uname] || null });
   });
 
-  app.post('/api/user-prefs/:username', requireSelfOrAdmin('username'), express.json({ limit: '1mb' }), (req, res) => {
+  app.post('/api/user-prefs/:username', requireSelfOrAdmin('username'), express.json({ limit: '1mb' }), validateBody(userPrefsPatchBodySchema), (req, res) => {
     const uname = String(req.params.username || '').trim().toLowerCase();
     if (!uname) return res.status(400).json({ error: 'Username required' });
     const all = readJson<Record<string, Record<string, unknown>>>(prefsFile, {});
@@ -369,7 +376,7 @@ export function registerCloudEventsAndAdminRoutes(deps: CloudEventsRouteDeps): v
     res.json({ ok: true, events: all[targetServer.id] || [] });
   });
 
-  app.post('/api/events/:serverId', requireAuth, express.json({ limit: '256kb' }), (req, res) => {
+  app.post('/api/events/:serverId', requireAuth, express.json({ limit: '256kb' }), validateBody(createServerEventBodySchema), (req, res) => {
     const authUser = (req as AuthenticatedRequest).authUser!;
     const targetServer = resolveAuthorizedServer(req, res, req.params.serverId);
     if (!targetServer) return;
@@ -403,7 +410,7 @@ export function registerCloudEventsAndAdminRoutes(deps: CloudEventsRouteDeps): v
     res.json({ ok: true, event: item, events: all[targetServer.id] });
   });
 
-  app.post('/api/events/:serverId/:eventId/rsvp', requireAuth, express.json({ limit: '64kb' }), (req, res) => {
+  app.post('/api/events/:serverId/:eventId/rsvp', requireAuth, express.json({ limit: '64kb' }), validateBody(rsvpServerEventBodySchema), (req, res) => {
     const authUser = (req as AuthenticatedRequest).authUser!;
     const targetServer = resolveAuthorizedServer(req, res, req.params.serverId);
     if (!targetServer) return;

@@ -19,3 +19,16 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Capacitor & Çakma native WebView bridge R8 keep rules
+-keep class com.getcapacitor.** { *; }
+-keep class com.cakma.** { *; }
+-keep class org.apache.cordova.** { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod <methods>;
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-dontwarn com.getcapacitor.**
+-dontwarn org.apache.cordova.**

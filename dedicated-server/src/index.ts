@@ -63,27 +63,23 @@ const __dirname = path.dirname(__filename);
 const configPath = path.resolve(__dirname, '../server.config.json');
 if (!fs.existsSync(configPath)) {
   logger.error('DEDICATED_CONFIG_MISSING', { configPath });
-  console.error('\n❌ [HATA]: server.config.json dosyası bulunamadı!');
   process.exit(1);
 }
 
 const config = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as DedicatedRuntimeConfig;
 
-console.log('\n============================================================');
-console.log('🛡️  DEDICATED SES SUNUCUSU LİSANS DENETİMİ YAPILIYOR...');
-console.log('============================================================');
+logger.info('DEDICATED_LICENSE_CHECK_STARTED');
 
 const rawMaster = config.masterServerUrl || 'http://127.0.0.1:4000';
 const MASTER_SERVER_URL = rawMaster.replace('localhost', '127.0.0.1');
 const license = await resolveAndVerifyLicenseAtStartup(config, MASTER_SERVER_URL);
 
-console.log(`✓ LİSANS GEÇERLİ: ${license.licensee}`);
-console.log(`✓ MAKSİMUM KAPASİTE: ${license.maxSlots} Kişi (Slots)`);
-console.log(`✓ LİSANS PAKETİ: ${license.tier}`);
-console.log(
-  `✓ GEÇERLİLİK TARİHİ: ${license.expiresAt === 'lifetime' ? 'Ömür Boyu (Lifetime)' : new Date(license.expiresAt).toLocaleDateString('tr-TR')}`
-);
-console.log('============================================================\n');
+logger.info('DEDICATED_LICENSE_VERIFIED', {
+  licensee: license.licensee,
+  maxSlots: license.maxSlots,
+  tier: license.tier,
+  expiresAt: license.expiresAt,
+});
 
 const app = express();
 const expressCorsDelegate = createDedicatedCorsMiddleware(config, MASTER_SERVER_URL);
@@ -152,12 +148,7 @@ function shutdownDueToLicenseRevocation(reason: string): void {
   shuttingDownFlag = true;
   licenseRevokedFlag = true;
 
-  console.log('\n============================================================');
-  console.log('🚨 [DEDICATED SES SUNUCUSU LİSANSI İPTAL EDİLDİ]');
-  console.log(`Sebep: ${reason}`);
-  console.log('Sistem yöneticisi bu sunucunun lisansını uzaktan feshetti.');
-  console.log('Tüm kullanıcı bağlantıları derhal kesiliyor ve sunucu kapatılıyor...');
-  console.log('============================================================\n');
+  logger.error('DEDICATED_LICENSE_REVOKED', { reason });
 
   try {
     io.emit('dedicated_server_terminated', {
@@ -172,7 +163,7 @@ function shutdownDueToLicenseRevocation(reason: string): void {
       io.disconnectSockets(true);
       server.close();
     } catch {}
-    console.log('⛔ Dedicated ses sunucusu tamamen durduruldu.');
+    logger.warn('DEDICATED_SERVER_STOPPED');
     process.exit(1);
   }, 400);
 }
@@ -261,11 +252,11 @@ io.use(async (socket, next) => {
   const auth = socket.handshake.auth || {};
   const clientSignature = auth.clientSignature || socket.handshake.headers['x-client-signature'];
   if (clientSignature !== OFFICIAL_CLIENT_SIGNATURE) {
-    console.warn(`[GÜVENLİK ENGELİ] Yabancı/korsan istemci bağlantısı reddedildi! IP: ${socket.handshake.address}`);
+    logger.warn(`[GÜVENLİK ENGELİ] Yabancı/korsan istemci bağlantısı reddedildi! IP: ${socket.handshake.address}`);
     return next(new Error('YETKISIZ_ISTEMCI: Bu sunucuya yalnızca resmi Discord/TeamSpeak uygulaması bağlanabilir!'));
   }
   if (connectedUsers.size >= license.maxSlots) {
-    console.warn(`[KAPASİTE DOLDU] Bağlantı reddedildi. Max slot: ${license.maxSlots}`);
+    logger.warn(`[KAPASİTE DOLDU] Bağlantı reddedildi. Max slot: ${license.maxSlots}`);
     return next(new Error(`SUNUCU_DOLU: Sunucu maksimum lisans kapasitesine (${license.maxSlots} kişi) ulaştı!`));
   }
   next();
@@ -301,7 +292,7 @@ io.on('connection', (socket: Socket) => {
   };
 
   connectedUsers.set(socket.id, user);
-  console.log(`[Yeni Bağlantı] ${user.username} (${user.role}) sunucuya girdi (${connectedUsers.size}/${license.maxSlots})`);
+  logger.info(`[Yeni Bağlantı] ${user.username} (${user.role}) sunucuya girdi (${connectedUsers.size}/${license.maxSlots})`);
 
   socket.emit('init_data', {
     currentUser: user,
@@ -322,7 +313,6 @@ const masterCtrl = createMasterHeartbeatController(ctx);
 
 process.on('SIGINT', async () => {
   logger.info('DEDICATED_SERVER_SHUTDOWN', { signal: 'SIGINT' });
-  console.log('\n🛑 Sunucu kapatılıyor...');
   flushDedicatedStateSync();
   await masterCtrl.notifyMasterShutdown();
   process.exit(0);
@@ -342,8 +332,6 @@ server.listen(PORT, '0.0.0.0', () => {
     maxSlots: license.maxSlots,
     tier: license.tier,
   });
-  console.log(`🚀 [LİSANSLI SUNUCU AKTİF]: ${config.serverName}`);
-  console.log(`🌐 Port: ${PORT} | Kapasite: ${license.maxSlots} Slot | WebRTC HD Ses Hazır!\n`);
 
   void masterCtrl.sendMasterHeartbeat();
   setInterval(() => void masterCtrl.sendMasterHeartbeat(), 2500);

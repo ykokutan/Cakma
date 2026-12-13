@@ -14,6 +14,12 @@ import type {
 } from '../types.js';
 import { createAuthMiddlewares, type AuthenticatedRequest } from '../utils/adminAuth.js';
 import { canUserAccessChannel, findServerByChannelId } from '../utils/channelAccess.js';
+import {
+  acceptTermsBodySchema,
+  createReportBodySchema,
+  resolveReportBodySchema,
+  validateBody,
+} from '../validation/index.js';
 
 export interface ActiveSessionSnapshot {
   socketId: string;
@@ -111,7 +117,7 @@ export function registerComplianceAndReportsRoutes(
     MODERATE_PERMS.some((perm) => deps.checkServerPermission(user, srv, perm));
 
   // 1. Submit a content / user report (5651 & community moderation)
-  app.post('/api/reports', requireAuth, (req: Request, res) => {
+  app.post('/api/reports', requireAuth, validateBody(createReportBodySchema), (req: Request, res) => {
     const authReq = req as AuthenticatedRequest;
     const actor = toActorUser(authReq);
     const reporterLower = actor.username.toLowerCase();
@@ -234,7 +240,7 @@ export function registerComplianceAndReportsRoutes(
   });
 
   // 4. Resolve or dismiss a report (and optionally delete the reported message)
-  app.patch('/api/reports/:reportId', requireAuth, (req: Request, res) => {
+  app.patch('/api/reports/:reportId', requireAuth, validateBody(resolveReportBodySchema), (req: Request, res) => {
     const authReq = req as AuthenticatedRequest;
     const actor = toActorUser(authReq);
     const report = deps.contentReports.find((r) => r.id === req.params.reportId);
@@ -410,7 +416,7 @@ export function registerComplianceAndReportsRoutes(
   });
 
   // 6. Accept / re-consent to updated legal documents version
-  app.post('/api/account/accept-terms', requireAuth, (req: Request, res) => {
+  app.post('/api/account/accept-terms', requireAuth, validateBody(acceptTermsBodySchema), (req: Request, res) => {
     const authReq = req as AuthenticatedRequest;
     const acc = authReq.authUser!.account;
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;

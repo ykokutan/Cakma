@@ -15,6 +15,7 @@ import type {
 import { getDefaultRoles } from '../mockData.js';
 import { createAuthMiddlewares, type AuthenticatedRequest } from '../utils/adminAuth.js';
 import { getPersistentUserId, isServerOwner } from '../utils/serverIdentity.js';
+import { createWebhookBodySchema, validateBody } from '../validation/index.js';
 
 export interface ServerTemplateDefinition {
   id: string;
@@ -478,7 +479,7 @@ export function registerWebhooksAndTemplatesRoutes(app: Express, deps: WebhooksA
   });
 
   // Create server webhook
-  app.post('/api/servers/:serverId/webhooks', requireAuth, (req: Request, res) => {
+  app.post('/api/servers/:serverId/webhooks', requireAuth, validateBody(createWebhookBodySchema), (req: Request, res) => {
     const authReq = req as AuthenticatedRequest;
     const srv = deps.servers.find((s) => s.id === req.params.serverId);
     if (!srv) return res.status(404).json({ ok: false, error: 'Sunucu bulunamadı.' });

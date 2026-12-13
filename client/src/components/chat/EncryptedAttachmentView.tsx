@@ -173,12 +173,12 @@ export const EncryptedAttachmentView: React.FC<EncryptedAttachmentViewProps> = (
 
   if (origType.startsWith('image/')) {
     return (
-      <div className="relative group/att overflow-hidden rounded-xl max-w-md border border-emerald-500/25">
+      <div className="relative group/att inline-block w-fit max-w-full sm:max-w-md overflow-hidden rounded-xl border border-emerald-500/25 align-top">
         <img
           src={blobUrl}
           alt={origName}
           onClick={() => onOpenLightbox?.(blobUrl)}
-          className="max-h-64 max-w-full rounded-xl cursor-pointer hover:opacity-95 transition object-cover shadow-lg"
+          className="block max-h-80 max-w-full w-auto h-auto rounded-xl cursor-pointer hover:opacity-95 transition object-contain shadow-lg"
         />
         <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/70 border border-emerald-400/40 text-[10px] font-bold text-emerald-300 backdrop-blur-md">
           <Lock className="w-2.5 h-2.5" />

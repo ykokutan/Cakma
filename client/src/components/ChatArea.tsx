@@ -22,11 +22,9 @@ import { computeVariableVirtualWindow } from '../utils/virtualWindow';
 import { SmartSearchFilterBar } from './chat/SmartSearchFilterBar';
 import { evaluatePeerKeyTrust } from '../utils/e2eeTofu';
 import { requestAndroidPip } from '../utils/mobileVoiceBridge';
-import { DirectCallStageBanner } from './chat/DirectCallStageBanner';
 import { ChatTofuAndNoticeBanners, ChatWelcomeAndPagination } from './chat/ChatChannelSubBanners';
 import { ChatMessageItem } from './chat/ChatMessageItem';
 import { ChatComposerBar } from './chat/ChatComposerBar';
-import { ChatModalsHost } from './chat/ChatModalsHost';
 import { useChatAreaUiState } from '../hooks/useChatAreaUiState';
 import { useChatAreaMediaAndTranslate } from '../hooks/useChatAreaMediaAndTranslate';
 import { useChatAreaVirtualAndJump } from '../hooks/useChatAreaVirtualAndJump';
@@ -39,6 +37,8 @@ const ThreadPanel = lazy(() => import('./ThreadPanel').then((m) => ({ default: m
 const ForumChannelView = lazy(() => import('./chat/ForumChannelView').then((m) => ({ default: m.ForumChannelView })));
 const WikiChannelView = lazy(() => import('./chat/WikiChannelView').then((m) => ({ default: m.WikiChannelView })));
 const KanbanChannelView = lazy(() => import('./chat/KanbanChannelView').then((m) => ({ default: m.KanbanChannelView })));
+const ChatModalsHost = lazy(() => import('./chat/ChatModalsHost').then((m) => ({ default: m.ChatModalsHost })));
+const DirectCallStageBanner = lazy(() => import('./chat/DirectCallStageBanner').then((m) => ({ default: m.DirectCallStageBanner })));
 
 const EMOJI_GROUPS = [
   { label: 'Popüler', emojis: ['😊', '😂', '❤️', '🔥', '👍', '🎉', '🙌', '😎', '🤔', '👀', '💀', '💯'] },
@@ -439,53 +439,55 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <div className="relative flex-1 min-w-0 flex flex-col overflow-hidden">
-          <DirectCallStageBanner
-            isDM={isDM}
-            dmPartner={dmPartner}
-            directCall={directCall}
-            currentUser={currentUser}
-            userVolumes={userVolumes}
-            directCallQuality={directCallQuality}
-            isCallStageCollapsed={ui.isCallStageCollapsed}
-            setIsCallStageCollapsed={ui.setIsCallStageCollapsed}
-            isSpeaking={isSpeaking}
-            isMuted={isMuted}
-            isDeafened={isDeafened}
-            isDirectCameraOn={isDirectCameraOn}
-            localDirectCameraStream={localDirectCameraStream}
-            partnerDirectCameraOn={partnerDirectCameraOn}
-            dmPartnerCameraStream={dmPartnerCameraStream ?? null}
-            partnerDirectScreenSharing={partnerDirectScreenSharing}
-            dmCallPartnerStream={dmCallPartnerStream ?? null}
-            isDirectScreenSharing={isDirectScreenSharing}
-            remoteAssist={remoteAssist}
-            lastClipboardNotice={lastClipboardNotice}
-            dmConsentPerms={ui.dmConsentPerms}
-            setDmConsentPerms={ui.setDmConsentPerms}
-            showDmShareOptions={ui.showDmShareOptions}
-            setShowDmShareOptions={ui.setShowDmShareOptions}
-            dmShareOptions={ui.dmShareOptions}
-            setDmShareOptions={ui.setDmShareOptions}
-            isDMRemoteAssistOpen={ui.isDMRemoteAssistOpen}
-            setIsDMRemoteAssistOpen={ui.setIsDMRemoteAssistOpen}
-            localCamVideoRef={ui.localCamVideoRef}
-            partnerCamVideoRef={ui.partnerCamVideoRef}
-            dmScreenVideoRef={ui.dmScreenVideoRef}
-            setUserVolume={setUserVolume}
-            endDirectCall={endDirectCall}
-            acceptDirectCall={acceptDirectCall}
-            declineDirectCall={declineDirectCall}
-            toggleMute={toggleMute}
-            toggleDeafen={toggleDeafen}
-            toggleDirectCamera={toggleDirectCamera}
-            startDirectScreenShare={startDirectScreenShare}
-            stopDirectScreenShare={stopDirectScreenShare}
-            respondRemoteAssist={respondRemoteAssist}
-            updateRemoteAssistPermissions={updateRemoteAssistPermissions}
-            pauseRemoteAssist={pauseRemoteAssist}
-            stopRemoteAssist={stopRemoteAssist}
-            requestAndroidPip={requestAndroidPip}
-          />
+          <Suspense fallback={null}>
+            <DirectCallStageBanner
+              isDM={isDM}
+              dmPartner={dmPartner}
+              directCall={directCall}
+              currentUser={currentUser}
+              userVolumes={userVolumes}
+              directCallQuality={directCallQuality}
+              isCallStageCollapsed={ui.isCallStageCollapsed}
+              setIsCallStageCollapsed={ui.setIsCallStageCollapsed}
+              isSpeaking={isSpeaking}
+              isMuted={isMuted}
+              isDeafened={isDeafened}
+              isDirectCameraOn={isDirectCameraOn}
+              localDirectCameraStream={localDirectCameraStream}
+              partnerDirectCameraOn={partnerDirectCameraOn}
+              dmPartnerCameraStream={dmPartnerCameraStream ?? null}
+              partnerDirectScreenSharing={partnerDirectScreenSharing}
+              dmCallPartnerStream={dmCallPartnerStream ?? null}
+              isDirectScreenSharing={isDirectScreenSharing}
+              remoteAssist={remoteAssist}
+              lastClipboardNotice={lastClipboardNotice}
+              dmConsentPerms={ui.dmConsentPerms}
+              setDmConsentPerms={ui.setDmConsentPerms}
+              showDmShareOptions={ui.showDmShareOptions}
+              setShowDmShareOptions={ui.setShowDmShareOptions}
+              dmShareOptions={ui.dmShareOptions}
+              setDmShareOptions={ui.setDmShareOptions}
+              isDMRemoteAssistOpen={ui.isDMRemoteAssistOpen}
+              setIsDMRemoteAssistOpen={ui.setIsDMRemoteAssistOpen}
+              localCamVideoRef={ui.localCamVideoRef}
+              partnerCamVideoRef={ui.partnerCamVideoRef}
+              dmScreenVideoRef={ui.dmScreenVideoRef}
+              setUserVolume={setUserVolume}
+              endDirectCall={endDirectCall}
+              acceptDirectCall={acceptDirectCall}
+              declineDirectCall={declineDirectCall}
+              toggleMute={toggleMute}
+              toggleDeafen={toggleDeafen}
+              toggleDirectCamera={toggleDirectCamera}
+              startDirectScreenShare={startDirectScreenShare}
+              stopDirectScreenShare={stopDirectScreenShare}
+              respondRemoteAssist={respondRemoteAssist}
+              updateRemoteAssistPermissions={updateRemoteAssistPermissions}
+              pauseRemoteAssist={pauseRemoteAssist}
+              stopRemoteAssist={stopRemoteAssist}
+              requestAndroidPip={requestAndroidPip}
+            />
+          </Suspense>
 
           <ChatTofuAndNoticeBanners
             isDM={isDM}
@@ -699,87 +701,89 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         )}
       </div>
 
-      <ChatModalsHost
-        language={language}
-        socket={socket}
-        currentUser={currentUser}
-        currentServerHost={currentServerHost}
-        activeServer={activeServer}
-        activeChannel={activeChannel}
-        messages={messages}
-        filteredMessages={filteredMessages}
-        bookmarkedMessages={bookmarkedMessages}
-        isDM={isDM}
-        isDirectSpace={isDirectSpace}
-        dmPartner={dmPartner}
-        dmPeerPublicKey={dmPeerPublicKey ?? null}
-        detectedGame={detectedGame}
-        isMobileViewport={ui.isMobileViewport}
-        isGifModalOpen={ui.isGifModalOpen}
-        setIsGifModalOpen={ui.setIsGifModalOpen}
-        handleSelectGif={handleSelectGif}
-        isPollModalOpen={ui.isPollModalOpen}
-        setIsPollModalOpen={ui.setIsPollModalOpen}
-        createPoll={createPoll}
-        isLfgModalOpen={ui.isLfgModalOpen}
-        setIsLfgModalOpen={ui.setIsLfgModalOpen}
-        createLfgPost={createLfgPost}
-        isPinModalOpen={ui.isPinModalOpen}
-        setIsPinModalOpen={ui.setIsPinModalOpen}
-        togglePinMessage={togglePinMessage}
-        isCollabPadOpen={ui.isCollabPadOpen}
-        setIsCollabPadOpen={ui.setIsCollabPadOpen}
-        sendMessage={sendMessage}
-        summaryModal={ui.summaryModal}
-        setSummaryModal={ui.setSummaryModal}
-        isBookmarksModalOpen={ui.isBookmarksModalOpen}
-        setIsBookmarksModalOpen={ui.setIsBookmarksModalOpen}
-        toggleBookmarkMessage={toggleBookmarkMessage}
-        lightboxImage={ui.lightboxImage}
-        setLightboxImage={ui.setLightboxImage}
-        isMediaModalOpen={ui.isMediaModalOpen}
-        setIsMediaModalOpen={ui.setIsMediaModalOpen}
-        isLeaderboardOpen={ui.isLeaderboardOpen}
-        setIsLeaderboardOpen={ui.setIsLeaderboardOpen}
-        isChatMiniGamesOpen={ui.isChatMiniGamesOpen}
-        setIsChatMiniGamesOpen={ui.setIsChatMiniGamesOpen}
-        isSearchModalOpen={ui.isSearchModalOpen}
-        setIsSearchModalOpen={ui.setIsSearchModalOpen}
-        handleJumpToMessage={vScroll.handleJumpToMessage}
-        isSafetyModalOpen={ui.isSafetyModalOpen}
-        setIsSafetyModalOpen={ui.setIsSafetyModalOpen}
-        isEditingNotice={ui.isEditingNotice}
-        setIsEditingNotice={ui.setIsEditingNotice}
-        topicEditText={ui.topicEditText}
-        setTopicEditText={ui.setTopicEditText}
-        noticeEditText={ui.noticeEditText}
-        setNoticeEditText={ui.setNoticeEditText}
-        updateChannelNotice={updateChannelNotice}
-        isGlobalInboxOpen={ui.isGlobalInboxOpen}
-        setIsGlobalInboxOpen={ui.setIsGlobalInboxOpen}
-        isEventsModalOpen={ui.isEventsModalOpen}
-        setIsEventsModalOpen={ui.setIsEventsModalOpen}
-        forwardingMessage={ui.forwardingMessage}
-        setForwardingMessage={ui.setForwardingMessage}
-        isVideoNoteModalOpen={ui.isVideoNoteModalOpen}
-        setIsVideoNoteModalOpen={ui.setIsVideoNoteModalOpen}
-        pendingCropFile={ui.pendingCropFile}
-        setPendingCropFile={ui.setPendingCropFile}
-        inputText={ui.inputText}
-        setInputText={ui.setInputText}
-        uploadSingleFile={mediaState.uploadSingleFile}
-        reportTarget={ui.reportTarget}
-        setReportTarget={ui.setReportTarget}
-        openActionMsgId={ui.openActionMsgId}
-        setOpenActionMsgId={ui.setOpenActionMsgId}
-        handleReactWithLru={ui.handleReactWithLru}
-        setReplyingTo={ui.setReplyingTo}
-        setActiveThreadMsgId={ui.setActiveThreadMsgId}
-        handleCopyMessage={handleCopyMessage}
-        setEditingMsgId={ui.setEditingMsgId}
-        setEditingText={ui.setEditingText}
-        deleteMessage={deleteMessage}
-      />
+      <Suspense fallback={null}>
+        <ChatModalsHost
+          language={language}
+          socket={socket}
+          currentUser={currentUser}
+          currentServerHost={currentServerHost}
+          activeServer={activeServer}
+          activeChannel={activeChannel}
+          messages={messages}
+          filteredMessages={filteredMessages}
+          bookmarkedMessages={bookmarkedMessages}
+          isDM={isDM}
+          isDirectSpace={isDirectSpace}
+          dmPartner={dmPartner}
+          dmPeerPublicKey={dmPeerPublicKey ?? null}
+          detectedGame={detectedGame}
+          isMobileViewport={ui.isMobileViewport}
+          isGifModalOpen={ui.isGifModalOpen}
+          setIsGifModalOpen={ui.setIsGifModalOpen}
+          handleSelectGif={handleSelectGif}
+          isPollModalOpen={ui.isPollModalOpen}
+          setIsPollModalOpen={ui.setIsPollModalOpen}
+          createPoll={createPoll}
+          isLfgModalOpen={ui.isLfgModalOpen}
+          setIsLfgModalOpen={ui.setIsLfgModalOpen}
+          createLfgPost={createLfgPost}
+          isPinModalOpen={ui.isPinModalOpen}
+          setIsPinModalOpen={ui.setIsPinModalOpen}
+          togglePinMessage={togglePinMessage}
+          isCollabPadOpen={ui.isCollabPadOpen}
+          setIsCollabPadOpen={ui.setIsCollabPadOpen}
+          sendMessage={sendMessage}
+          summaryModal={ui.summaryModal}
+          setSummaryModal={ui.setSummaryModal}
+          isBookmarksModalOpen={ui.isBookmarksModalOpen}
+          setIsBookmarksModalOpen={ui.setIsBookmarksModalOpen}
+          toggleBookmarkMessage={toggleBookmarkMessage}
+          lightboxImage={ui.lightboxImage}
+          setLightboxImage={ui.setLightboxImage}
+          isMediaModalOpen={ui.isMediaModalOpen}
+          setIsMediaModalOpen={ui.setIsMediaModalOpen}
+          isLeaderboardOpen={ui.isLeaderboardOpen}
+          setIsLeaderboardOpen={ui.setIsLeaderboardOpen}
+          isChatMiniGamesOpen={ui.isChatMiniGamesOpen}
+          setIsChatMiniGamesOpen={ui.setIsChatMiniGamesOpen}
+          isSearchModalOpen={ui.isSearchModalOpen}
+          setIsSearchModalOpen={ui.setIsSearchModalOpen}
+          handleJumpToMessage={vScroll.handleJumpToMessage}
+          isSafetyModalOpen={ui.isSafetyModalOpen}
+          setIsSafetyModalOpen={ui.setIsSafetyModalOpen}
+          isEditingNotice={ui.isEditingNotice}
+          setIsEditingNotice={ui.setIsEditingNotice}
+          topicEditText={ui.topicEditText}
+          setTopicEditText={ui.setTopicEditText}
+          noticeEditText={ui.noticeEditText}
+          setNoticeEditText={ui.setNoticeEditText}
+          updateChannelNotice={updateChannelNotice}
+          isGlobalInboxOpen={ui.isGlobalInboxOpen}
+          setIsGlobalInboxOpen={ui.setIsGlobalInboxOpen}
+          isEventsModalOpen={ui.isEventsModalOpen}
+          setIsEventsModalOpen={ui.setIsEventsModalOpen}
+          forwardingMessage={ui.forwardingMessage}
+          setForwardingMessage={ui.setForwardingMessage}
+          isVideoNoteModalOpen={ui.isVideoNoteModalOpen}
+          setIsVideoNoteModalOpen={ui.setIsVideoNoteModalOpen}
+          pendingCropFile={ui.pendingCropFile}
+          setPendingCropFile={ui.setPendingCropFile}
+          inputText={ui.inputText}
+          setInputText={ui.setInputText}
+          uploadSingleFile={mediaState.uploadSingleFile}
+          reportTarget={ui.reportTarget}
+          setReportTarget={ui.setReportTarget}
+          openActionMsgId={ui.openActionMsgId}
+          setOpenActionMsgId={ui.setOpenActionMsgId}
+          handleReactWithLru={ui.handleReactWithLru}
+          setReplyingTo={ui.setReplyingTo}
+          setActiveThreadMsgId={ui.setActiveThreadMsgId}
+          handleCopyMessage={handleCopyMessage}
+          setEditingMsgId={ui.setEditingMsgId}
+          setEditingText={ui.setEditingText}
+          deleteMessage={deleteMessage}
+        />
+      </Suspense>
     </main>
   );
 };

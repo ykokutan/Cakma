@@ -171,7 +171,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
               className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder-white/35 outline-none focus:border-indigo-400"
             />
             {st.settingsSearch && (
-              <button type="button" onClick={() => st.setSettingsSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-white/45 hover:text-white" title="Temizle">
+              <button type="button" onClick={() => st.setSettingsSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-white/45 hover:text-white" title={t(language, 'clearBtn')} aria-label={t(language, 'clearBtn')}>
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
@@ -214,7 +214,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
             onReset={st.handleResetProfileChanges}
             onSave={() => st.handleSaveProfile()}
             saveLabel={t(language, 'save')}
-            resetLabel="Vazgeç"
+            resetLabel={t(language, 'cancelAction')}
           />
         }
       >

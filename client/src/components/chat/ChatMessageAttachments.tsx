@@ -52,9 +52,9 @@ export const ChatMessageAttachments: React.FC<ChatMessageAttachmentsProps> = ({
   );
 
   return (
-    <div className="space-y-2 pt-1">
+    <div className="space-y-1.5 pt-1">
       {plainImages.length > 0 && (
-        <BentoMediaGrid items={plainImages} onOpenLightbox={onOpenLightbox} />
+        <BentoMediaGrid items={plainImages} onOpenLightbox={onOpenLightbox} language={language} />
       )}
       {nonAlbumAttachments.map((att) => {
         if (att.e2ee || att.groupE2ee) {

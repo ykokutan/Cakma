@@ -25,6 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useChat } from '../../context/ChatContext';
 import { useVoice } from '../../context/VoiceContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { useNetworkTelemetry } from '../../context/NetworkMetricsContext';
 import { t } from '../../utils/i18n';
 import { isUserServerOwner } from '../../utils/serverIdentity';
 import { VOICE_FX_PRESETS } from '../../utils/voiceFxChain';
@@ -107,6 +108,7 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
 }) => {
   const { currentUser, language } = useAuth();
   const { activeChannel, activeServer } = useChat();
+  const netTelemetry = useNetworkTelemetry();
   const {
     spatialAudioEnabled,
     voiceFxPreset,
@@ -134,6 +136,29 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
 
   if (!activeChannel) return null;
 
+  const rttMs = netTelemetry.ping || 0;
+  const effLatency = rttMs / 2 + netTelemetry.jitter * 2 + 10;
+  const rFactor = Math.max(
+    0,
+    Math.min(
+      100,
+      93.2 -
+        (effLatency > 160 ? (effLatency - 160) / 10 + 4 : effLatency / 40) -
+        netTelemetry.packetLoss * 2.5
+    )
+  );
+  const voiceMos = Math.max(
+    1,
+    Math.min(4.5, 1 + 0.035 * rFactor + rFactor * (rFactor - 60) * (100 - rFactor) * 7e-6)
+  );
+  const qualityTier = voiceMos >= 4.0 ? 'excellent' : voiceMos >= 3.3 ? 'good' : 'poor';
+  const qualityLabel =
+    qualityTier === 'excellent'
+      ? t(language, 'voiceQualityExcellent')
+      : qualityTier === 'good'
+        ? t(language, 'voiceQualityGood')
+        : t(language, 'voiceQualityPoor');
+
   return (
     <>
       <header className="h-14 px-3 sm:px-6 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0 bg-gradient-to-r from-[#0b101d]/85 via-[#0e1526]/75 to-[#0b101d]/85 backdrop-blur-2xl shadow-sm">
@@ -151,7 +176,7 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
               <span className="truncate">{activeChannel.name}</span>
               <span className="hidden sm:inline-flex items-center gap-1 text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 font-semibold px-2 py-0.5 rounded-full shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                {activeChannel.userLimit && activeChannel.userLimit > 0 ? `${usersInRoom.length} / ${activeChannel.userLimit} Katılımcı` : `${usersInRoom.length} Katılımcı`}
+                {activeChannel.userLimit && activeChannel.userLimit > 0 ? `${usersInRoom.length} / ${activeChannel.userLimit} ${t(language, 'participantsCount')}` : `${usersInRoom.length} ${t(language, 'participantsCount')}`}
               </span>
               <span className="hidden md:inline-flex items-center gap-1.5 text-[10px] bg-white/5 text-white/60 border border-white/10 font-mono px-2 py-0.5 rounded-full shrink-0">
                 <span>{activeChannel.bitrateKbps || activeServer?.bitrateKbps || 128} kbps</span>
@@ -164,6 +189,31 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
                   </span>
                 )}
               </span>
+              {isConnected && (
+                <span
+                  data-testid="voice-quality-badge"
+                  title={`${t(language, 'voiceQualityLabel')}: ${qualityLabel} (MOS ${voiceMos.toFixed(1)} · ${rttMs}ms · loss %${netTelemetry.packetLoss.toFixed(1)})`}
+                  className={`hidden sm:inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
+                    qualityTier === 'excellent'
+                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                      : qualityTier === 'good'
+                        ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                        : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      qualityTier === 'excellent'
+                        ? 'bg-emerald-400'
+                        : qualityTier === 'good'
+                          ? 'bg-amber-400'
+                          : 'bg-rose-400 animate-pulse'
+                    }`}
+                  />
+                  <span>MOS {voiceMos.toFixed(1)}</span>
+                  <span className="text-white/55">· {rttMs}ms</span>
+                </span>
+              )}
             </h2>
           </div>
         </div>
@@ -193,7 +243,7 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
               title="Toplantı Modu: Odadaki katılımcıları sunucudan topluca sustur / aç"
             >
               <MicOff className="w-3.5 h-3.5" />
-              <span>Herkesi Sustur</span>
+              <span>{t(language, 'muteAllVoice')}</span>
             </button>
           )}
           {isConnected && (isUserServerOwner(currentUser, activeServer) || currentUser?.role === 'admin' || hasServerPermission('priority_speaker')) && (
@@ -204,7 +254,7 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
               title="Öncelikli Konuşmacı: Konuştuğunuzda odadaki diğer herkesin sesini otomatik kısar"
             >
               <Crown className={`w-3.5 h-3.5 ${isPrioritySpeakerActive ? 'text-amber-300' : ''}`} />
-              <span>Öncelikli</span>
+              <span>{t(language, 'prioritySpeakerBtn')}</span>
             </button>
           )}
           {prioritySpeakerUsername && (
@@ -268,7 +318,7 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
           {isConnected && (
             <button type="button" onClick={onOpenMeetingNotes} className={`flex items-center gap-1.5 px-3 py-1 rounded-full border transition-all text-xs font-medium shrink-0 ${activeMeetingNotesBanner?.active && activeMeetingNotesBanner.channelId === activeChannel.id ? 'bg-rose-500/25 border-rose-400/60 text-rose-200 animate-pulse' : 'bg-white/5 border-white/10 hover:bg-white/10 text-white/80'}`} title="Ortak Onaylı Toplantı Notu Çıkarıcı">
               <MessageSquare className="w-3.5 h-3.5" />
-              <span>Toplantı Notu</span>
+              <span>{t(language, 'meetingNotesBtn')}</span>
             </button>
           )}
 
@@ -287,14 +337,14 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
               title="Geçici Odanın Adını, Kişi Limitini veya Şifresini Düzenle"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Odamı Düzenle</span>
+              <span>{t(language, 'editMyRoom')}</span>
             </button>
           )}
 
           {hasAnyScreenShare && (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-500/15 text-red-400 border border-red-500/30 text-[11px] font-medium shrink-0">
               <Tv className="w-3.5 h-3.5 animate-pulse" />
-              Ekran Yayını Aktif
+              {t(language, 'screenShareActive')}
             </span>
           )}
         </div>
@@ -332,7 +382,7 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
             </button>
             {voiceE2eeEnabled && (
               <button type="button" onClick={() => { void setVoiceE2eeConfig(false, ''); setE2eePassInput(''); }} className="px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-200 transition">
-                Kapat
+                {t(language, 'closeAction')}
               </button>
             )}
           </div>
@@ -361,7 +411,7 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
           </div>
           <input type="text" value={tempRoomPassInput} onChange={(e) => setTempRoomPassInput(e.target.value)} placeholder="Şifre (boş = şifresiz)" className="w-full px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10 text-xs text-white outline-none focus:border-emerald-400" />
           <div className="flex justify-end gap-1.5 pt-1">
-            <button type="button" onClick={() => setIsTempRoomEditOpen(false)} className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px]">İptal</button>
+            <button type="button" onClick={() => setIsTempRoomEditOpen(false)} className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px]">{t(language, 'cancelAction')}</button>
             <button
               type="button"
               onClick={() => {
@@ -370,7 +420,7 @@ export const VoiceRoomStageHeader: React.FC<VoiceRoomStageHeaderProps> = ({
               }}
               className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-[11px]"
             >
-              Kaydet
+              {t(language, 'save')}
             </button>
           </div>
         </div>

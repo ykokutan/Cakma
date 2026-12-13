@@ -1,6 +1,6 @@
-# Çakma — Discord & TeamSpeak Hibrit İletişim Platformu (`v4.0.5`)
+# Çakma — Discord & TeamSpeak Hibrit İletişim Platformu (`v4.0.6`)
 
-![Version](https://img.shields.io/badge/version-4.0.5-red?style=flat-square)
+![Version](https://img.shields.io/badge/version-4.0.6-red?style=flat-square)
 ![Platforms](https://img.shields.io/badge/platforms-Web%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-0ea5e9?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20TypeScript%20%7C%20Tauri%20v2%20%7C%20Capacitor%208%20%7C%20Node.js%20%7C%20SQLite%20WAL%20%7C%20LiveKit%20SFU-indigo?style=flat-square)
 ![Languages](https://img.shields.io/badge/i18n-TR%20%7C%20EN%20%7C%20DE%20%7C%20RU%20%7C%20FR-emerald?style=flat-square)
@@ -11,7 +11,7 @@
 
 ## 📑 İçindekiler
 - [🏗️ Mimari Genel Bakış](#️-mimari-genel-bakış)
-- [✨ Güncel Özellikler (`v4.0.5`)](#-güncel-özellikler-v405)
+- [✨ Güncel Özellikler (`v4.0.6`)](#-güncel-özellikler-v406)
   - [🪟 Spatial Glass 2.0 Arayüz & Pro UX](#-spatial-glass-20-arayüz--pro-ux)
   - [💬 Sohbet, Pro Lightbox & Verimlilik Kanalları](#-sohbet-pro-lightbox--verimlilik-kanalları)
   - [🎙️ Hibrit Ses, LiveKit SFU, Yayın Stüdyosu & DJ Botu](#️-hibrit-ses-livekit-sfu-yayın-stüdyosu--dj-botu)
@@ -35,11 +35,16 @@
 | **Ana Sunucu (Backend)** | Node.js 20/22+, Express 4, Socket.io 4, birleşik **SQLite WAL + FTS5** (`kv_store`), opsiyonel **Redis** küme olayları & dağıtık hız sınırlayıcı, **LiveKit** token/proxy, HMAC-SHA1 dinamik **TURN** |
 | **Dedicated Sunucu** | `voice-dedicated-server` — lisanslı bağımsız ses & sohbet düğümü; ana sunucu ile **SQLite WAL**, **LiveKit**, **MOS** ve parity rota uyumluluğu |
 | **Masaüstü (Desktop)** | **Rust / Tauri v2** (`client/src-tauri/`) — sistem tepsisi, Windows görev çubuğu okunmamış rozeti, Global PTT, cam Konuşanlar Overlay'i, 40+ oyun algılama, **WASAPI** yakalama, imzalı OTA güncelleme |
-| **Mobil (Android & iOS)** | **Capacitor 8 Android** (`versionCode 405`) — yerel **CallStyle** bildirimleri, **PiP**, **FCM HTTP v1**, App Links (`assetlinks.json`), imzalı APK/AAB güncelleyici; **iOS** TestFlight & PushKit hazırlığı ([deploy/ios](deploy/ios)) |
+| **Mobil (Android & iOS)** | **Capacitor 8 Android** (`versionCode 406`) — yerel **CallStyle** bildirimleri, **PiP**, **FCM HTTP v1**, App Links (`assetlinks.json`), R8/ProGuard küçültmeli imzalı APK/AAB; **iOS** TestFlight & PushKit hazırlığı ([deploy/ios](deploy/ios)) |
 
 ---
 
-## ✨ Güncel Özellikler (`v4.0.5`)
+## ✨ Güncel Özellikler (`v4.0.6`)
+
+### ✨ Sıkı Medya Kartları, Ses Kalitesi Rozeti, 5-Dil i18n, Zod/Logger & R8 (`v4.0.6`)
+- **Sıfır Sağ Boşluklu Medya & Lightbox Cilası:** Tekli resim/GIF ve E2EE görsel kartları `w-fit` + `object-contain` sıkı çerçeveye geçirildi; köşe `GIF` rozeti, tek tıkla bağlantı kopyalama, yükleme shimmer'ı, Lightbox `0` sıfırlama kısayolu ve tam `aria-label` desteği eklendi.
+- **Ses Kalitesi Rozeti & Chunk Bölümü:** Ses odası başlığında canlı `MOS` + `RTT ms` kalite rozeti, konuşan üye kartlarında belirgin halka ve `VoiceRoomArea` / `ChatArea` alt modüllerinde tembel (`lazy`) yükleme optimizasyonu yapıldı.
+- **i18n, Zod, Yapısal Logger & Android R8:** 5 dile +35 yeni arayüz anahtarı eklendi, yüksek trafikli API/Soket uç noktalarına Zod doğrulaması yayıldı, tüm sunucu/dedicated `console.*` çağrıları `logger` ile değiştirildi ve Android release APK için R8/ProGuard küçültme aktif edildi.
 
 ### 🛡️ Mimari Sertleştirme, Güvenlik & Erişilebilirlik (`v4.0.5`)
 - **%100 Modüler Kaynak & Katı Tip Güvenliği:** İstemci, sunucu ve dedicated tarafındaki tüm non-test `.ts`/`.tsx` dosyaları `< 800` satır modüllere bölündü; `@typescript-eslint/no-explicit-any: error` ile tüm kaynak & testlerde **sıfır `any`** ve **Zod v4** doğrulama şemaları (`VALIDATION_ERROR`) devrede.
@@ -195,7 +200,7 @@ discord-cakma/
 │   ├── src/
 │   │   ├── components/
 │   │   │   ├── chat/                      # Forum, Wiki, Kanban, BentoMediaGrid, RichPreview, E2eeSafety vb.
-│   │   │   ├── settings/                  # 8 kategorili Ayarlar 2.0 + ChangelogTab (v4.0.5 -> v1.0.0)
+│   │   │   ├── settings/                  # 8 kategorili Ayarlar 2.0 + ChangelogTab (v4.0.6 -> v1.0.0)
 │   │   │   ├── ui/                        # BottomSheet, EmptyState, SegmentedControl, ToggleSwitch vb.
 │   │   │   ├── voice/                     # AudioSpectrumBar, DockableMiniVoicePill, sahne bileşenleri
 │   │   │   ├── ChatArea.tsx               # 5-dk gruplama, Canlı Önizleme, Kod Algılama, Sanallaştırma
@@ -211,7 +216,7 @@ discord-cakma/
 │   │   ├── context/                       # 5 Ayrık Bağlam + PresenceStore + VoiceMetricsContext
 │   │   ├── utils/                         # proUxHelpers, i18n (5 dil), sqlite/outbox, androidUpdater, testler
 │   │   └── index.css                      # Spatial Glass 2.0 koyu/açık semantik tokenlar
-│   ├── android/                           # Capacitor 8 Android projesi (versionCode 405)
+│   ├── android/                           # Capacitor 8 Android projesi (versionCode 406, R8 minify)
 │   └── src-tauri/                         # Rust Tauri v2 (Tray, Global Shortcut, Overlay, Game Detect)
 ├── server/                                # Node.js + Express + Socket.io + SQLite WAL + LiveKit Proxy
 │   └── src/
@@ -237,6 +242,7 @@ discord-cakma/
 
 | Sürüm | Odak Alanı |
 | :--- | :--- |
+| **`v4.0.6`** | **Medya/GIF Cilası, Ses Kalitesi Rozeti, i18n, Zod/Logger & Android R8:** `w-fit` sıkı resim/GIF kartları + `GIF` rozeti + tek tık kopyalama + Lightbox `0` sıfırlama, canlı `MOS` + `RTT ms` ses rozeti, tembel `ChatArea`/`VoiceRoomArea` chunk'ları, +35 5-dil i18n anahtarı, genişletilmiş Zod doğrulama + `%100` yapısal `logger`, R8/ProGuard Android APK ve yeni bileşen/dedicated testleri |
 | **`v4.0.5`** | **Uçtan Uca Mimari Sertleştirme, Güvenlik & Erişilebilirlik:** Tüm non-test `.ts`/`.tsx` dosyalarının `<800` satır modülerleştirilmesi, sıfır `any` + `no-explicit-any: error`, Zod v4 `VALIDATION_ERROR`, lazy 5-dil i18n, Axe WCAG 2.1 AA, sanallaştırılmış `MemberList`, 110-istemcili `load-test.mjs`, AES-256-GCM/SSRF tatbikatı, `check:budget`, `LOG_FORMAT=json`, Prometheus/Grafana izleme ve Android `-BundleAab` |
 | **`v4.0.4`** | **Pro UX, Medya & Etkileşim Cilası:** Next-gen Pause/Undo/Swipe toast'lar, `NotificationCenterDrawer`, `#/@/>/*` + son ziyaretlerli `Ctrl+K`, `Alt+←/→` kanal geçmişi + breadcrumb, birleşik mobil ses kapsülü, 4x zoom/pan/rotate/filmstrip Lightbox, 5-dk gruplama, canlı Markdown önizleme & kod yapıştırma algılama, Kanban/Wiki/Forum yükseltmeleri ve mobil BottomSheet profil kartı |
 | **`v4.0.3`** | **Spatial Glass UX Yenilemesi:** Sürüklenebilir kenar çubukları, `Ctrl+\` Zen Modu, Split-View, sadeleştirilmiş header araç menüsü, Yüzen Markdown Toolbar, Bento medya + Spoiler, Spotlight/Filmstrip/Gallery ses sahnesi, canlı ses spektrumu ve `Otomatik (Sistem)` teması |

@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, ArrowRight, ArrowLeft, Calendar, User as UserIcon, Lock, X, Search } from 'lucide-react';
 import type { Channel, KanbanCard, Server } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { appToast } from '../../utils/appDialogs';
+import { t } from '../../utils/i18n';
 import { EmptyState } from '../ui/EmptyState';
 
 interface KanbanChannelViewProps {
@@ -17,6 +19,7 @@ const COLUMNS: Array<{ id: KanbanCard['columnId']; title: string; accent: string
 ];
 
 export const KanbanChannelView: React.FC<KanbanChannelViewProps> = ({ server, channel }) => {
+  const { language } = useAuth();
   const { socket, hasServerPermission } = useWorkspace();
   const cards = channel.kanbanCards || [];
   const [draggingCardId, setDraggingCardId] = useState<string | null>(null);
@@ -203,7 +206,8 @@ export const KanbanChannelView: React.FC<KanbanChannelViewProps> = ({ server, ch
                     type="button"
                     onClick={() => openNewCard(col.id)}
                     className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 flex items-center justify-center transition"
-                    title="Bu sütuna kart ekle"
+                    title={t(language, 'kanbanAddCard')}
+                    aria-label={t(language, 'kanbanAddCard')}
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>

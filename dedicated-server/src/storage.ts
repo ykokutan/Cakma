@@ -9,6 +9,7 @@ import {
 } from './sqliteStorage.js';
 import type { DedicatedAntiRaidConfig } from './parityHelpers.js';
 import type { DedicatedFriendRequest, DedicatedMessage } from './types.js';
+import { logger } from './utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -177,7 +178,7 @@ export function writeDedicatedStateSync(snapshot: DedicatedPersistedState, dataD
     fs.writeFileSync(tmpPath, JSON.stringify(cleanSnapshot, null, 2), 'utf-8');
     fs.renameSync(tmpPath, stateFile);
   } catch (err) {
-    console.error('❌ [Dedicated Storage] state.json yazılamadı:', err);
+    logger.error('[Dedicated Storage] state.json yazılamadı', { err });
   }
 }
 
@@ -208,7 +209,7 @@ export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promi
         sql.setJson('state_snapshot_v1', parsed);
       }
     } catch (err) {
-      console.warn('⚠️ [Dedicated Storage] state.json okunamadı, temiz başlatılıyor:', err);
+      logger.warn('[Dedicated Storage] state.json okunamadı, temiz başlatılıyor', { err });
       parsed = null;
     }
   }
@@ -245,8 +246,8 @@ export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promi
           : undefined;
       const raidLockdownUntil =
         typeof parsed.raidLockdownUntil === 'number' ? parsed.raidLockdownUntil : null;
-      console.log(
-        `💾 [Dedicated Storage] ${accounts.size} hesap, ${channels.length} kanal, ${categories.length} kategori, ${Object.keys(messages).length} kanal mesajı yüklendi.`
+      logger.info(
+        `[Dedicated Storage] ${accounts.size} hesap, ${channels.length} kanal, ${categories.length} kategori, ${Object.keys(messages).length} kanal mesajı yüklendi.`
       );
       return {
         accounts,
@@ -261,7 +262,7 @@ export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promi
         raidLockdownUntil,
       };
     } catch (err) {
-      console.warn('⚠️ [Dedicated Storage] state.json okunamadı, temiz başlatılıyor:', err);
+      logger.warn('[Dedicated Storage] state.json okunamadı, temiz başlatılıyor', { err });
     }
   }
 
@@ -307,13 +308,9 @@ export async function loadDedicatedState(opts: LoadDedicatedStateOptions): Promi
   );
 
   if (usesEnvPass) {
-    console.log('🔐 [Dedicated Storage] İlk kurulum admin hesabı DEDICATED_ADMIN_PASSWORD ile oluşturuldu.');
+    logger.info('[Dedicated Storage] İlk kurulum admin hesabı DEDICATED_ADMIN_PASSWORD ile oluşturuldu.');
   } else {
-    console.log('============================================================');
-    console.log('🔐 [Dedicated Storage] İLK KURULUM ADMIN ŞİFRESİ (TEK SEFERLİK)');
-    console.log(`   Kullanıcı: admin | Şifre: ${initialPassword}`);
-    console.log('   Not: İlk giriş sonrası DEDICATED_ADMIN_PASSWORD veya hesap ayarlarıyla güncelleyin.');
-    console.log('============================================================');
+    logger.info(`[Dedicated Storage] İLK KURULUM ADMIN ŞİFRESİ (TEK SEFERLİK) -> Kullanıcı: admin | Şifre: ${initialPassword}`);
   }
 
   return { accounts, channels, messages, friendRequests, categories, webhooks, scheduledMessages, nicknames };

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import type { Socket } from 'socket.io';
 import { hashPasswordAsync, verifyPasswordAsync } from '../authCrypto.js';
+import { logger } from '../utils/logger.js';
 import {
   appendDedicatedEditHistory,
   clampDedicatedTtlSeconds,
@@ -76,7 +77,7 @@ export function registerDedicatedAuthAndChatHandlers(
     user.avatar = foundAccount.avatar;
 
     connectedUsers.set(socket.id, user);
-    console.log(`[Giriş Başarılı] ${user.username} (${user.role}) yetkilendirildi.`);
+    logger.info(`[Giriş Başarılı] ${user.username} (${user.role}) yetkilendirildi.`);
 
     const token = ctx.generateDedicatedToken(user.username);
     socket.emit('auth_response', { success: true, user, token, mediaToken: token });
@@ -143,7 +144,7 @@ export function registerDedicatedAuthAndChatHandlers(
     user.avatar = newAcc.avatar;
 
     connectedUsers.set(socket.id, user);
-    console.log(`[Yeni Kayıt] ${user.username} (${user.role}) kaydoldu.`);
+    logger.info(`[Yeni Kayıt] ${user.username} (${user.role}) kaydoldu.`);
 
     const token = ctx.generateDedicatedToken(user.username);
     socket.emit('auth_response', { success: true, user, token, mediaToken: token, isNewUser: true });

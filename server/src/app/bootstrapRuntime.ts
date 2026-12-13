@@ -27,6 +27,7 @@ import type {
 } from '../types.js';
 import { shouldMoveUserToAfk } from '../utils/afkVoiceHelper.js';
 import type { DistributedRateLimiter } from '../utils/distributedRateLimiter.js';
+import { logger } from '../utils/logger.js';
 import type { RedisRealtimeBus } from '../utils/redisRealtimeBus.js';
 import { resolveServerLevelRecord } from '../utils/serverIdentity.js';
 import type { SocketEventRateLimiter } from '../utils/socketGuard.js';
@@ -229,7 +230,7 @@ export function startServerRuntimeLoopsAndListen(deps: RuntimeBootstrapDeps): vo
   }, 30_000).unref();
 
   server.listen(port, '0.0.0.0', () => {
-    console.log(`🚀 [Backend Server] Discord/TeamSpeak Clone running on http://127.0.0.1:${port}`);
+    logger.info(`[Backend Server] Discord/TeamSpeak Clone running on http://127.0.0.1:${port}`);
     const redisBus = deps.getRedisBus();
     if (redisBus) {
       void redisBus.start();
@@ -270,7 +271,7 @@ export function startServerRuntimeLoopsAndListen(deps: RuntimeBootstrapDeps): vo
   });
 
   function handleGracefulShutdown(signal: string): void {
-    console.log(`🛑 [Shutdown] ${signal} alındı, bekleyen veriler diske yazılıyor...`);
+    logger.info(`[Shutdown] ${signal} alındı, bekleyen veriler diske yazılıyor...`);
     try {
       deps.healthWatchdog.stop();
       void deps.getRedisBus()?.stop();
@@ -279,7 +280,7 @@ export function startServerRuntimeLoopsAndListen(deps: RuntimeBootstrapDeps): vo
       flushPendingWritesSync();
       closeStorageEngine();
     } catch (err) {
-      console.error('Shutdown flush error:', err);
+      logger.error('Shutdown flush error', { err });
     }
     if (signal !== 'beforeExit') {
       process.exit(0);

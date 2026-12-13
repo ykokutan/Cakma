@@ -24,9 +24,9 @@ test.describe('Çakma v4.0.5 Hardening, Zod Validation, Virtualized MemberList &
     expect(typeof badJson.error).toBe('string');
     expect(badJson.details).toBeTruthy();
 
-    // 2. Auth screen v4.0.5 badge & login
+    // 2. Auth screen version badge & login
     await page.goto('/');
-    await expect(page.getByText('v4.0.5').first()).toBeVisible();
+    await expect(page.getByText(/^v4\.0\.\d+$/).first()).toBeVisible();
 
     await page.locator('input[autocomplete="username"]').fill('e2e_admin');
     await page.locator('input[type="password"]').first().fill('E2eTestPass!123');

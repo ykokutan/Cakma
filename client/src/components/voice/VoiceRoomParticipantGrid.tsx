@@ -3,6 +3,7 @@ import { Focus, Hand, Layers, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useVoice } from '../../context/VoiceContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { t } from '../../utils/i18n';
 import type { VoiceStageMode } from '../../utils/uiLayoutPrefs';
 import type { User } from '../../types';
 import { AvatarView } from '../AvatarView';
@@ -29,7 +30,7 @@ export const VoiceRoomParticipantGrid: React.FC<VoiceRoomParticipantGridProps> =
   setVolumePopoverUserId,
   onOpenUserContextMenu,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, language } = useAuth();
   const { isMuted, isDeafened, isSpeaking, isWebcamActive, webcamStream } = useVoice();
   const { userVolumes, setUserVolume, userLocalMutes, toggleUserLocalMute, sendWhisper } = useWorkspace();
 
@@ -49,7 +50,7 @@ export const VoiceRoomParticipantGrid: React.FC<VoiceRoomParticipantGridProps> =
       <div className={`w-full max-w-6xl h-full min-h-0 flex gap-3 ${isFilmstrip ? 'flex-col lg:flex-row items-stretch' : 'flex-col items-center justify-center'}`}>
         <div
           onContextMenu={(e) => onOpenUserContextMenu(e, focalUser)}
-          className={`relative w-full ${isFilmstrip ? 'flex-1 min-h-[240px]' : 'max-w-2xl flex-1 min-h-[220px] max-h-[420px]'} rounded-3xl ios-glass-card flex flex-col items-center justify-center p-6 shadow-2xl transition-all duration-300 ${focalSpeaking ? 'border-emerald-500/60 bg-emerald-500/[0.08] shadow-emerald-500/20' : ''}`}
+          className={`relative w-full ${isFilmstrip ? 'flex-1 min-h-[240px]' : 'max-w-2xl flex-1 min-h-[220px] max-h-[420px]'} rounded-3xl ios-glass-card flex flex-col items-center justify-center p-6 shadow-2xl transition-all duration-300 ${focalSpeaking ? 'border-emerald-400/70 ring-2 ring-emerald-400/75 bg-emerald-500/[0.08] shadow-[0_0_24px_rgba(16,185,129,0.28)]' : ''}`}
         >
           <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/35 text-[10px] font-bold text-amber-200 flex items-center gap-1">
             {isFilmstrip ? <Layers className="w-3 h-3" /> : <Focus className="w-3 h-3" />}
@@ -71,7 +72,7 @@ export const VoiceRoomParticipantGrid: React.FC<VoiceRoomParticipantGridProps> =
           </div>
           <div className="flex items-center gap-1.5 text-xs text-white/60 mt-1">
             <AudioSpectrumBar isSpeaking={focalSpeaking} isMuted={focalMuted} mediaStream={isFocalMe && !focalMuted ? webcamStream : undefined} />
-            <span>{focalSpeaking ? 'Konuşuyor' : focalMuted ? 'Sessize Alındı' : 'Dinliyor'}</span>
+            <span>{focalSpeaking ? t(language, 'voiceSpeaking') : focalMuted ? t(language, 'voiceMutedLabel') : t(language, 'voiceListening')}</span>
           </div>
         </div>
         {others.length > 0 && (
@@ -86,7 +87,7 @@ export const VoiceRoomParticipantGrid: React.FC<VoiceRoomParticipantGridProps> =
                   type="button"
                   onClick={() => setSpotlightUserId(u.id)}
                   className={`px-3 py-2 rounded-2xl ios-glass-card border flex items-center justify-between gap-2 text-xs transition shrink-0 ${spk ? 'border-emerald-400/60 bg-emerald-500/10' : 'border-white/10 hover:bg-white/10'}`}
-                  title="Odağa al"
+                  title={t(language, 'focusUser')}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <div className={`w-7 h-7 rounded-full overflow-hidden bg-white/10 shrink-0 ${spk ? 'ring-2 ring-emerald-400' : ''}`}>
@@ -116,7 +117,7 @@ export const VoiceRoomParticipantGrid: React.FC<VoiceRoomParticipantGridProps> =
           <div
             key={user.id}
             onContextMenu={(e) => onOpenUserContextMenu(e, user)}
-            className={`relative w-full max-w-[260px] sm:w-64 aspect-video rounded-3xl spatial-island border backdrop-blur-2xl flex flex-col items-center justify-center p-5 transition-all duration-300 cursor-context-menu ${speaking ? 'spatial-speaking-card border-emerald-400/60 shadow-[0_0_28px_rgba(16,185,129,0.22)]' : 'border-white/10 hover:border-white/20'}`}
+            className={`relative w-full max-w-[260px] sm:w-64 aspect-video rounded-3xl spatial-island border backdrop-blur-2xl flex flex-col items-center justify-center p-5 transition-all duration-300 cursor-context-menu ${speaking ? 'spatial-speaking-card border-emerald-400/70 ring-2 ring-emerald-400/75 shadow-[0_0_24px_rgba(16,185,129,0.28)]' : 'border-white/10 hover:border-white/20'}`}
           >
             {!isThisMe && isConnected && (
               <div className="absolute top-3 right-3 z-20">
@@ -181,12 +182,12 @@ export const VoiceRoomParticipantGrid: React.FC<VoiceRoomParticipantGridProps> =
                 {speaking ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[11px] font-semibold border border-emerald-500/30">
                     <AudioSpectrumBar isSpeaking={true} isMuted={muted} />
-                    <span>Konuşuyor</span>
+                    <span>{t(language, 'voiceSpeaking')}</span>
                   </span>
                 ) : muted ? (
-                  <span className="text-[11px] text-red-400/90 font-medium">Sessize Alındı</span>
+                  <span className="text-[11px] text-red-400/90 font-medium">{t(language, 'voiceMutedLabel')}</span>
                 ) : (
-                  <span className="text-[11px] text-white/40">Dinliyor</span>
+                  <span className="text-[11px] text-white/40">{t(language, 'voiceListening')}</span>
                 )}
               </div>
             </div>

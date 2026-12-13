@@ -10,6 +10,7 @@ import {
   matchesServerSearchQuery,
 } from '../messageStore.js';
 import { SqliteStore } from '../sqliteStore.js';
+import { logger } from '../utils/logger.js';
 
 export { getInitialMessagesSlice, getChannelMessagesPage, searchAllMessages };
 
@@ -46,7 +47,7 @@ export function safeWriteJson(filename: string, data: unknown): void {
     fs.renameSync(tempPath, filePath);
     if (sqliteStore.isActive()) sqliteStore.putJsonSnapshot(filename, data);
   } catch (err) {
-    console.error(`❌ [Storage] ${filename} yazılamadı:`, err);
+    logger.error(`[Storage] ${filename} yazılamadı`, { err });
   }
 }
 
@@ -63,7 +64,7 @@ async function writeJsonAsync(filename: string, data: unknown): Promise<void> {
         await fs.promises.rename(tempPath, filePath);
         if (sqliteStore.isActive()) sqliteStore.putJsonSnapshot(filename, data);
       } catch (err) {
-        console.error(`❌ [Storage] ${filename} asenkron yazılamadı:`, err);
+        logger.error(`[Storage] ${filename} asenkron yazılamadı`, { err });
       }
     });
   inFlightWrites.set(filename, next);
@@ -106,7 +107,7 @@ export function flushPendingWritesSync(): void {
       fs.renameSync(tempPath, filePath);
       batchSnapshots.push([filename, data]);
     } catch (err) {
-      console.error(`❌ [Storage] ${filename} yazılamadı:`, err);
+      logger.error(`[Storage] ${filename} yazılamadı`, { err });
     }
   }
   if (batchSnapshots.length > 0 && sqliteStore.isActive()) {
@@ -131,7 +132,7 @@ export function safeReadJson<T>(filename: string, defaultValue: T): T {
       return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as T;
     }
   } catch (err) {
-    console.warn(`⚠️ [Storage] ${filename} okunamadı, varsayılan kullanılıyor:`, err);
+    logger.warn(`[Storage] ${filename} okunamadı, varsayılan kullanılıyor`, { err });
   }
   return defaultValue;
 }
@@ -161,7 +162,7 @@ export async function initStorageEngine(
     const existingCount = sqliteStore.getMessageCount();
     if (existingCount === 0) {
       const imported = sqliteStore.importMessagesMap(messagesMap);
-      console.log(`🗄️ [Storage] SQLite WAL + FTS5 aktif (${imported} mesaj JSON'dan SQLite'a aktarıldı).`);
+      logger.info(`[Storage] SQLite WAL + FTS5 aktif (${imported} mesaj JSON'dan SQLite'a aktarıldı).`);
     } else {
       const recent = sqliteStore.loadRecentMessagesPerChannel(300);
       for (const chId of Object.keys(messagesMap)) {
@@ -170,10 +171,10 @@ export async function initStorageEngine(
       for (const [chId, msgs] of Object.entries(recent)) {
         messagesMap[chId] = msgs;
       }
-      console.log(`🗄️ [Storage] SQLite WAL + FTS5 aktif (toplam ${existingCount} mesaj, son pencere yüklendi).`);
+      logger.info(`[Storage] SQLite WAL + FTS5 aktif (toplam ${existingCount} mesaj, son pencere yüklendi).`);
     }
   } else {
-    console.log(`💾 [Storage] Depolama motoru: ${sqliteStore.getEngineName()} (${sqliteStore.getInfo().reason})`);
+    logger.info(`[Storage] Depolama motoru: ${sqliteStore.getEngineName()} (${sqliteStore.getInfo().reason})`);
   }
 
   if (ok && opts?.accounts) {

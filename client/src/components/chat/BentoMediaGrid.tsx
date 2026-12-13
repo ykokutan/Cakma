@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { Download, Eye, EyeOff, Images } from 'lucide-react';
+import React, { useContext, useState } from 'react';
+import { Check, Copy, Download, Eye, EyeOff, Images } from 'lucide-react';
 import { SafeChatImage } from './SafeChatImage';
 import { isSpoilerAttachment, resolveBentoGridLayout } from '../../utils/chatUiHelpers';
+import { AuthContext } from '../../context/AuthContext';
+import { t, type AppLanguage } from '../../utils/i18n';
 
 export interface BentoMediaItem {
   id: string;
@@ -13,10 +15,14 @@ export interface BentoMediaItem {
 interface BentoMediaGridProps {
   items: BentoMediaItem[];
   onOpenLightbox: (url: string) => void;
+  language?: AppLanguage;
 }
 
-export const BentoMediaGrid: React.FC<BentoMediaGridProps> = ({ items, onOpenLightbox }) => {
+export const BentoMediaGrid: React.FC<BentoMediaGridProps> = ({ items, onOpenLightbox, language: languageProp }) => {
+  const authCtx = useContext(AuthContext);
+  const language: AppLanguage = authCtx?.language ?? languageProp ?? 'tr';
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   if (items.length === 0) return null;
 
@@ -28,8 +34,25 @@ export const BentoMediaGrid: React.FC<BentoMediaGridProps> = ({ items, onOpenLig
   if (items.length === 1) {
     const single = items[0];
     const isSpoiler = isSpoilerAttachment(single) && !revealedIds[single.id];
+    const isGif = /\.gif(\?|#|$)/i.test(single.url) || /\.gif$/i.test(single.name);
+    const isCopied = copiedId === single.id;
+
+    const handleCopyLink = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      navigator.clipboard?.writeText(single.url).then(
+        () => {
+          setCopiedId(single.id);
+          setTimeout(() => setCopiedId((curr) => (curr === single.id ? null : curr)), 1800);
+        },
+        () => {}
+      );
+    };
+
     return (
-      <div className="relative group/att overflow-hidden rounded-xl max-w-md border border-white/10 bg-black/30">
+      <div
+        data-testid="chat-media-single-card"
+        className="relative group/att inline-block w-fit max-w-full sm:max-w-md overflow-hidden rounded-xl border border-white/10 bg-black/25 align-top"
+      >
         <SafeChatImage
           src={single.url}
           alt={single.name}
@@ -40,10 +63,18 @@ export const BentoMediaGrid: React.FC<BentoMediaGridProps> = ({ items, onOpenLig
               onOpenLightbox(single.url);
             }
           }}
-          className={`max-h-64 max-w-full rounded-xl cursor-pointer transition object-cover shadow-lg ${
+          className={`block max-h-80 max-w-full w-auto h-auto rounded-xl cursor-pointer transition object-contain shadow-lg ${
             isSpoiler ? 'blur-2xl scale-105 brightness-50' : 'hover:opacity-95'
           }`}
         />
+        {isGif && !isSpoiler && (
+          <span
+            data-testid="chat-media-gif-badge"
+            className="pointer-events-none absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-black/75 border border-white/15 text-[10px] font-extrabold tracking-wider text-white backdrop-blur-md shadow"
+          >
+            GIF
+          </span>
+        )}
         {isSpoiler && (
           <button
             type="button"
@@ -51,28 +82,38 @@ export const BentoMediaGrid: React.FC<BentoMediaGridProps> = ({ items, onOpenLig
             className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/35 text-white font-bold text-xs uppercase tracking-wider backdrop-blur-sm"
           >
             <EyeOff className="w-5 h-5 text-amber-300" />
-            <span>SPOILER · Göster</span>
+            <span>{t(language, 'showSpoiler')}</span>
           </button>
         )}
         {!isSpoiler && (
-          <div className="absolute top-2 right-2 opacity-0 group-hover/att:opacity-100 transition flex items-center gap-1.5">
+          <div className="absolute top-2 right-2 opacity-0 group-hover/att:opacity-100 focus-within:opacity-100 transition flex items-center gap-1.5">
             {isSpoilerAttachment(single) && (
               <button
                 type="button"
                 onClick={(e) => toggleReveal(single.id, e)}
-                className="p-1.5 rounded-lg bg-black/60 hover:bg-black text-white text-xs backdrop-blur-md shadow"
-                title="Spoiler Olarak Gizle"
+                className="p-1.5 rounded-lg bg-black/65 hover:bg-black text-white text-xs backdrop-blur-md shadow"
+                title={t(language, 'hideSpoiler')}
+                aria-label={t(language, 'hideSpoiler')}
               >
                 <Eye className="w-3.5 h-3.5" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="p-1.5 rounded-lg bg-black/65 hover:bg-black text-white text-xs backdrop-blur-md shadow"
+              title={isCopied ? t(language, 'linkCopied') : t(language, 'copyLink')}
+              aria-label={isCopied ? t(language, 'linkCopied') : t(language, 'copyLink')}
+            >
+              {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
             <a
               href={single.url}
               download={single.name}
               onClick={(e) => e.stopPropagation()}
-              className="p-1.5 rounded-lg bg-black/60 hover:bg-black text-white text-xs backdrop-blur-md shadow"
-              title="İndir"
-              aria-label={`${single.name} indir`}
+              className="p-1.5 rounded-lg bg-black/65 hover:bg-black text-white text-xs backdrop-blur-md shadow"
+              title={t(language, 'downloadMedia')}
+              aria-label={`${single.name} ${t(language, 'downloadMedia')}`}
             >
               <Download className="w-3.5 h-3.5" />
             </a>
@@ -86,7 +127,7 @@ export const BentoMediaGrid: React.FC<BentoMediaGridProps> = ({ items, onOpenLig
   const visibleItems = items.slice(0, layout.visibleCount);
 
   return (
-    <div className="max-w-md space-y-1">
+    <div className="w-full max-w-md space-y-1">
       <div className={`${layout.gridClass} rounded-2xl overflow-hidden border border-white/10 p-1 bg-black/25`}>
         {visibleItems.map((item, idx) => {
           const isSpoiler = isSpoilerAttachment(item) && !revealedIds[item.id];

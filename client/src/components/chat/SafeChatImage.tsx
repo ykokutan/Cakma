@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ImageOff, ExternalLink } from 'lucide-react';
 import { isExpiredDiscordCdnUrl } from '../../utils/mediaHealth';
 
@@ -24,10 +24,13 @@ export const SafeChatImage: React.FC<SafeChatImageProps> = ({
   const preExpired = isExpiredDiscordCdnUrl(src);
   const [failed, setFailed] = useState(preExpired);
   const [hidden, setHidden] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setFailed(isExpiredDiscordCdnUrl(src));
     setHidden(false);
+    setLoaded(Boolean(imgRef.current?.complete && imgRef.current.naturalWidth > 0));
   }, [src]);
 
   if (hidden) return null;
@@ -79,13 +82,15 @@ export const SafeChatImage: React.FC<SafeChatImageProps> = ({
 
   return (
     <img
+      ref={imgRef}
       src={src}
       alt={alt}
       loading={loading}
       referrerPolicy={referrerPolicy}
       onClick={onClick}
+      onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}
-      className={className}
+      className={`${className} transition-opacity duration-200 ${loaded ? 'opacity-100' : 'opacity-90 bg-white/[0.06] animate-pulse'}`}
     />
   );
 };

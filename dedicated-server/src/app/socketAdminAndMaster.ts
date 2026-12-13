@@ -1,6 +1,7 @@
 import type { Socket } from 'socket.io';
 import type { DedicatedServerContext, DedicatedUser } from '../types.js';
 import { clearDedicatedUserThumbnails } from './stateAndAuth.js';
+import { logger } from '../utils/logger.js';
 
 interface MasterLicenseSummary {
   id?: string;
@@ -265,7 +266,7 @@ export function registerDedicatedAdminAndMasterHandlers(
     }
     connectedUsers.delete(socket.id);
     io.emit('user_disconnected', socket.id);
-    console.log(`[Ayrıldı] ${user.username} çıktı (${connectedUsers.size}/${license.maxSlots})`);
+    logger.info(`[Ayrıldı] ${user.username} çıktı (${connectedUsers.size}/${license.maxSlots})`);
   });
 }
 
@@ -305,7 +306,7 @@ export function createMasterHeartbeatController(ctx: DedicatedServerContext) {
         if (res.ok) {
           if (!hasReportedHeartbeat) {
             hasReportedHeartbeat = true;
-            console.log(`✓ [MASTER SENKRON]: Ana sunucuya (${masterUrl}) başarıyla bağlandı ve tescil edildi.\n`);
+            logger.info(`[MASTER SENKRON]: Ana sunucuya (${masterUrl}) başarıyla bağlandı ve tescil edildi.`);
           }
           return;
         }

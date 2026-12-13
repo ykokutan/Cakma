@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Radio, Sparkles, Star } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
@@ -7,14 +7,17 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { useVoiceRoomAreaState } from '../hooks/useVoiceRoomAreaState';
 import { isUserServerOwner } from '../utils/serverIdentity';
 import { shouldDimStageControls } from '../utils/spatialGlass';
-import { VoiceRadioWidget } from './VoiceRadioWidget';
-import { StageChannelView } from './voice/StageChannelView';
-import { SpatialAudioRadarPanel } from './voice/SpatialAudioRadarPanel';
 import { VoiceRoomStageHeader } from './voice/VoiceRoomStageHeader';
 import { VoiceRoomScreenStage } from './voice/VoiceRoomScreenStage';
 import { VoiceRoomParticipantGrid } from './voice/VoiceRoomParticipantGrid';
 import { VoiceRoomControlDock } from './voice/VoiceRoomControlDock';
-import { VoiceRoomChatRail, VoiceRoomModalsHost } from './voice/VoiceRoomChatRailAndModals';
+
+const VoiceRoomChatRail = lazy(() => import('./voice/VoiceRoomChatRailAndModals').then((m) => ({ default: m.VoiceRoomChatRail })));
+
+const VoiceRadioWidget = lazy(() => import('./VoiceRadioWidget').then((m) => ({ default: m.VoiceRadioWidget })));
+const StageChannelView = lazy(() => import('./voice/StageChannelView').then((m) => ({ default: m.StageChannelView })));
+const SpatialAudioRadarPanel = lazy(() => import('./voice/SpatialAudioRadarPanel').then((m) => ({ default: m.SpatialAudioRadarPanel })));
+const VoiceRoomModalsHost = lazy(() => import('./voice/VoiceRoomChatRailAndModals').then((m) => ({ default: m.VoiceRoomModalsHost })));
 
 interface VoiceRoomAreaProps {
   onOpenMobileNav?: () => void;
@@ -164,18 +167,20 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
 
       {s.showRadioBot && (
         <div className="p-4 px-6 border-b border-white/10 bg-slate-950/60 animate-fade-in max-h-[65vh] overflow-y-auto shrink-0">
-          <VoiceRadioWidget
-            channelId={activeChannel.id}
-            channelName={activeChannel.name}
-            initialState={radioBotState}
-            onSyncState={(state) => syncRadioState(state)}
-            ducked={s.audioDuckingEnabled && usersInRoom.some((u) => u.isSpeaking)}
-            duckFactor={s.duckingLevelPercent / 100}
-            socket={socket}
-            roomMemberCount={usersInRoom.length}
-            currentUsername={currentUser?.username || ''}
-            isAdminOrOwner={Boolean(currentUser?.role === 'admin' || isUserServerOwner(currentUser, activeServer))}
-          />
+          <Suspense fallback={null}>
+            <VoiceRadioWidget
+              channelId={activeChannel.id}
+              channelName={activeChannel.name}
+              initialState={radioBotState}
+              onSyncState={(state) => syncRadioState(state)}
+              ducked={s.audioDuckingEnabled && usersInRoom.some((u) => u.isSpeaking)}
+              duckFactor={s.duckingLevelPercent / 100}
+              socket={socket}
+              roomMemberCount={usersInRoom.length}
+              currentUsername={currentUser?.username || ''}
+              isAdminOrOwner={Boolean(currentUser?.role === 'admin' || isUserServerOwner(currentUser, activeServer))}
+            />
+          </Suspense>
         </div>
       )}
 
@@ -188,16 +193,18 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
 
       {s.isSpatialRadarOpen && (
         <div className="px-4 py-3 border-b border-white/10 bg-[#0b0e17]/80 flex justify-center shrink-0">
-          <SpatialAudioRadarPanel
-            participants={usersInRoom}
-            currentUserId={currentUser?.id}
-            spatialAudioEnabled={spatialAudioEnabled}
-            onToggleSpatialAudio={setSpatialAudioEnabled}
-            spatialPositions={spatialPositions}
-            onChangePosition={setPeerSpatialPosition}
-            onAutoArrange={autoArrangeSpatialPositions}
-            onClose={() => s.setIsSpatialRadarOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <SpatialAudioRadarPanel
+              participants={usersInRoom}
+              currentUserId={currentUser?.id}
+              spatialAudioEnabled={spatialAudioEnabled}
+              onToggleSpatialAudio={setSpatialAudioEnabled}
+              spatialPositions={spatialPositions}
+              onChangePosition={setPeerSpatialPosition}
+              onAutoArrange={autoArrangeSpatialPositions}
+              onClose={() => s.setIsSpatialRadarOpen(false)}
+            />
+          </Suspense>
         </div>
       )}
 
@@ -205,15 +212,17 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
         <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
           <div className="flex-1 min-w-0 min-h-0 p-3 sm:p-5 overflow-y-auto flex flex-col items-center justify-center">
             {activeChannel.type === 'stage' && activeServer && !hasAnyScreenShare ? (
-              <StageChannelView
-                server={activeServer}
-                channel={activeChannel}
-                usersInRoom={usersInRoom}
-                currentUser={currentUser}
-                isConnected={isConnected}
-                onJoin={() => joinVoiceChannel(activeChannel.id)}
-                onContextMenuUser={s.handleOpenUserContextMenu}
-              />
+              <Suspense fallback={null}>
+                <StageChannelView
+                  server={activeServer}
+                  channel={activeChannel}
+                  usersInRoom={usersInRoom}
+                  currentUser={currentUser}
+                  isConnected={isConnected}
+                  onJoin={() => joinVoiceChannel(activeChannel.id)}
+                  onContextMenuUser={s.handleOpenUserContextMenu}
+                />
+              </Suspense>
             ) : usersInRoom.length === 0 ? (
               <div className="text-center max-w-sm space-y-5 p-8 rounded-3xl ios-glass-card border border-white/10 shadow-2xl">
                 <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-emerald-500/20 to-cyan-500/20 border border-white/10 flex items-center justify-center mx-auto text-4xl shadow-inner">
@@ -301,54 +310,58 @@ export const VoiceRoomArea: React.FC<VoiceRoomAreaProps> = ({ onOpenMobileNav })
           />
         </div>
 
-        <VoiceRoomChatRail
-          showVoiceChat={s.showVoiceChat}
-          setShowVoiceChat={s.setShowVoiceChat}
-          voiceChatInput={s.voiceChatInput}
-          setVoiceChatInput={s.setVoiceChatInput}
-          voiceChatUploading={s.voiceChatUploading}
-          setVoiceChatUploading={s.setVoiceChatUploading}
-          voiceChatFileRef={s.voiceChatFileRef}
-          voiceChatEndRef={s.voiceChatEndRef}
-        />
+        <Suspense fallback={null}>
+          <VoiceRoomChatRail
+            showVoiceChat={s.showVoiceChat}
+            setShowVoiceChat={s.setShowVoiceChat}
+            voiceChatInput={s.voiceChatInput}
+            setVoiceChatInput={s.setVoiceChatInput}
+            voiceChatUploading={s.voiceChatUploading}
+            setVoiceChatUploading={s.setVoiceChatUploading}
+            voiceChatFileRef={s.voiceChatFileRef}
+            voiceChatEndRef={s.voiceChatEndRef}
+          />
+        </Suspense>
       </div>
 
-      <VoiceRoomModalsHost
-        usersInRoom={usersInRoom}
-        activeClipStream={s.activeClipStream}
-        hasAnyScreenShare={hasAnyScreenShare}
-        activePresenter={activePresenter}
-        isSoundboardOpen={s.isSoundboardOpen}
-        setIsSoundboardOpen={s.setIsSoundboardOpen}
-        isWhiteboardOpen={s.isWhiteboardOpen}
-        setIsWhiteboardOpen={s.setIsWhiteboardOpen}
-        isWatchTogetherOpen={s.isWatchTogetherOpen}
-        setIsWatchTogetherOpen={s.setIsWatchTogetherOpen}
-        isSpatialAudioOpen={s.isSpatialAudioOpen}
-        setIsSpatialAudioOpen={s.setIsSpatialAudioOpen}
-        isMiniGamesOpen={s.isMiniGamesOpen}
-        setIsMiniGamesOpen={s.setIsMiniGamesOpen}
-        isGoLiveOpen={s.isGoLiveOpen}
-        setIsGoLiveOpen={s.setIsGoLiveOpen}
-        isWhisperListsOpen={s.isWhisperListsOpen}
-        setIsWhisperListsOpen={s.setIsWhisperListsOpen}
-        isMeetingNotesOpen={s.isMeetingNotesOpen}
-        setIsMeetingNotesOpen={s.setIsMeetingNotesOpen}
-        userContextMenu={s.userContextMenu}
-        setUserContextMenu={s.setUserContextMenu}
-        liveCaptionsEnabled={s.liveCaptionsEnabled}
-        setLiveCaptionsEnabled={s.setLiveCaptionsEnabled}
-        pendingClipTrimBlob={s.pendingClipTrimBlob}
-        setPendingClipTrimBlob={s.setPendingClipTrimBlob}
-        onShareTrimmedClip={s.handleUploadAndShareTrimmedClip}
-        instantReplayState={s.instantReplayState}
-        setInstantReplayState={s.setInstantReplayState}
-        onOpenInstantReplay={s.handleOpenInstantReplay}
-        isTeamSplitterOpen={s.isTeamSplitterOpen}
-        setIsTeamSplitterOpen={s.setIsTeamSplitterOpen}
-        isCollabPadOpen={s.isCollabPadOpen}
-        setIsCollabPadOpen={s.setIsCollabPadOpen}
-      />
+      <Suspense fallback={null}>
+        <VoiceRoomModalsHost
+          usersInRoom={usersInRoom}
+          activeClipStream={s.activeClipStream}
+          hasAnyScreenShare={hasAnyScreenShare}
+          activePresenter={activePresenter}
+          isSoundboardOpen={s.isSoundboardOpen}
+          setIsSoundboardOpen={s.setIsSoundboardOpen}
+          isWhiteboardOpen={s.isWhiteboardOpen}
+          setIsWhiteboardOpen={s.setIsWhiteboardOpen}
+          isWatchTogetherOpen={s.isWatchTogetherOpen}
+          setIsWatchTogetherOpen={s.setIsWatchTogetherOpen}
+          isSpatialAudioOpen={s.isSpatialAudioOpen}
+          setIsSpatialAudioOpen={s.setIsSpatialAudioOpen}
+          isMiniGamesOpen={s.isMiniGamesOpen}
+          setIsMiniGamesOpen={s.setIsMiniGamesOpen}
+          isGoLiveOpen={s.isGoLiveOpen}
+          setIsGoLiveOpen={s.setIsGoLiveOpen}
+          isWhisperListsOpen={s.isWhisperListsOpen}
+          setIsWhisperListsOpen={s.setIsWhisperListsOpen}
+          isMeetingNotesOpen={s.isMeetingNotesOpen}
+          setIsMeetingNotesOpen={s.setIsMeetingNotesOpen}
+          userContextMenu={s.userContextMenu}
+          setUserContextMenu={s.setUserContextMenu}
+          liveCaptionsEnabled={s.liveCaptionsEnabled}
+          setLiveCaptionsEnabled={s.setLiveCaptionsEnabled}
+          pendingClipTrimBlob={s.pendingClipTrimBlob}
+          setPendingClipTrimBlob={s.setPendingClipTrimBlob}
+          onShareTrimmedClip={s.handleUploadAndShareTrimmedClip}
+          instantReplayState={s.instantReplayState}
+          setInstantReplayState={s.setInstantReplayState}
+          onOpenInstantReplay={s.handleOpenInstantReplay}
+          isTeamSplitterOpen={s.isTeamSplitterOpen}
+          setIsTeamSplitterOpen={s.setIsTeamSplitterOpen}
+          isCollabPadOpen={s.isCollabPadOpen}
+          setIsCollabPadOpen={s.setIsCollabPadOpen}
+        />
+      </Suspense>
     </div>
   );
 };

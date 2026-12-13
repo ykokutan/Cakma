@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { Message } from './types.js';
+import { logger } from './utils/logger.js';
 
 export interface SearchHit {
   channelId: string;
@@ -57,7 +58,7 @@ export class ShardedMessageStore {
             loadedFiles++;
           }
         } catch (err) {
-          console.warn(`⚠️ [MessageStore] ${entry} okunamadı:`, err);
+          logger.warn(`[MessageStore] ${entry} okunamadı`, { err });
         }
       }
     } catch {}
@@ -73,11 +74,11 @@ export class ShardedMessageStore {
               this.writeChannelSync(chId, msgs);
             }
           }
-          console.log(`🔄 [MessageStore] Eski messages.json (${Object.keys(result).length} kanal) parçalı yapıya geçirildi.`);
+          logger.info(`[MessageStore] Eski messages.json (${Object.keys(result).length} kanal) parçalı yapıya geçirildi.`);
           return result;
         }
       } catch (err) {
-        console.warn('⚠️ [MessageStore] Eski messages.json taşınamadı:', err);
+        logger.warn('[MessageStore] Eski messages.json taşınamadı', { err });
       }
     }
 
@@ -89,7 +90,7 @@ export class ShardedMessageStore {
       return result;
     }
 
-    console.log(`💾 [MessageStore] ${loadedFiles} kanalın mesaj geçmişi yüklendi.`);
+    logger.info(`[MessageStore] ${loadedFiles} kanalın mesaj geçmişi yüklendi.`);
     return result;
   }
 
@@ -101,7 +102,7 @@ export class ShardedMessageStore {
       fs.writeFileSync(tmp, JSON.stringify({ channelId, messages: msgs }, null, 2), 'utf-8');
       fs.renameSync(tmp, target);
     } catch (err) {
-      console.error(`❌ [MessageStore] ${channelId} senkron yazılamadı:`, err);
+      logger.error(`[MessageStore] ${channelId} senkron yazılamadı`, { err });
     }
   }
 
@@ -117,7 +118,7 @@ export class ShardedMessageStore {
           await fs.promises.writeFile(tmp, JSON.stringify({ channelId, messages: msgs }, null, 2), 'utf-8');
           await fs.promises.rename(tmp, target);
         } catch (err) {
-          console.error(`❌ [MessageStore] ${channelId} asenkron yazılamadı:`, err);
+          logger.error(`[MessageStore] ${channelId} asenkron yazılamadı`, { err });
         }
       });
     this.inFlight.set(channelId, next);

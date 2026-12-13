@@ -8,6 +8,7 @@ import http from 'http';
 import path from 'path';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { initialMessages, initialServers } from './mockData.js';
+import { logger } from './utils/logger.js';
 import type {
   AuditLog,
   ChannelBridge,
@@ -572,7 +573,7 @@ registerAuthCookieAndSiemRoutes(app, {
 registerStaticDownloadsAndErrorHandler(app, __dirname);
 
 io.on('connection', (socket: Socket) => {
-  console.log(`[Socket Connected] ID: ${socket.id}`);
+  logger.info(`[Socket Connected] ID: ${socket.id}`);
   const initialIp = getClientIp(socket);
   const activeIpBan = telemetry.findActiveIpBan(initialIp);
   if (activeIpBan) {

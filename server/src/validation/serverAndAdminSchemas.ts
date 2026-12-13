@@ -157,3 +157,74 @@ export const createAutomationBodySchema = z.object({
   conditions: z.record(z.string(), z.unknown()).optional(),
   actions: z.array(z.record(z.string(), z.unknown())).min(1).max(10),
 });
+
+export const bookmarksUpsertBodySchema = z.object({
+  message: z.record(z.string(), z.unknown()).optional(),
+  note: z.string().max(300).optional(),
+  tag: z.string().max(40).optional(),
+  bookmarks: z.array(z.record(z.string(), z.unknown())).max(1000).optional(),
+}).passthrough();
+
+export const missedCallsAckBodySchema = z.object({
+  ids: z.array(z.string().max(120)).max(200).optional(),
+}).passthrough();
+
+export const createReportBodySchema = z.object({
+  targetUsername: z.string().trim().min(1, 'Şikayet edilecek kullanıcı adı belirtilmelidir.').max(64),
+  reason: z.string().trim().min(3, 'Lütfen en az 3 karakterlik bir şikayet gerekçesi yazın.').max(1000),
+  category: z.enum(['harassment', 'spam', 'illegal', 'malware', 'other']).optional(),
+  serverId: z.string().trim().max(80).optional(),
+  channelId: z.string().trim().max(120).optional(),
+  messageId: z.string().trim().max(120).optional(),
+}).passthrough();
+
+export const resolveReportBodySchema = z.object({
+  status: z.enum(['resolved', 'dismissed']),
+  deleteMessage: z.boolean().optional(),
+  resolutionNote: z.string().max(500).optional(),
+}).passthrough();
+
+export const acceptTermsBodySchema = z.object({
+  version: z.string().trim().max(32).optional(),
+}).passthrough();
+
+export const createWebhookBodySchema = z.object({
+  channelId: idString,
+  name: z.string().trim().min(1, 'Webhook adı gerekli.').max(64),
+  avatar: z.string().max(64).optional(),
+}).passthrough();
+
+export const createServerEventBodySchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  scheduledAt: z.string().trim().min(1).max(120),
+  description: z.string().max(1000).optional(),
+  createdBy: z.string().max(64).optional(),
+  channelId: z.string().max(120).optional(),
+  stageTopic: z.string().max(200).optional(),
+  autoStartStage: z.boolean().optional(),
+}).passthrough();
+
+export const rsvpServerEventBodySchema = z.object({
+  username: z.string().max(64).optional(),
+}).passthrough();
+
+export const userPrefsPatchBodySchema = z.record(z.string(), z.unknown());
+
+export const kickServerMemberSocketSchema = z.object({
+  serverId: idString,
+  targetUserId: idString,
+}).passthrough();
+
+export const timeoutServerMemberSocketSchema = z.object({
+  serverId: idString,
+  targetUsername: z.string().trim().min(1).max(64),
+  durationMinutes: z.number().min(0).max(40320),
+}).passthrough();
+
+export const deleteServerSocketSchema = z.object({
+  serverId: idString,
+}).passthrough();
+
+export const leaveServerSocketSchema = z.object({
+  serverId: idString,
+}).passthrough();

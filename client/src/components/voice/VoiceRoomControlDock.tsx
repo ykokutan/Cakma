@@ -164,7 +164,7 @@ export const VoiceRoomControlDock: React.FC<VoiceRoomControlDockProps> = ({
               </button>
 
               {currentUser?.role === 'admin' && (
-                <button onClick={togglePrioritySpeaker} className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 shadow-md ${isPrioritySpeakerActive ? 'bg-amber-500 text-black shadow-amber-500/30 ring-2 ring-amber-300 font-bold' : 'bg-white/10 hover:bg-white/20 text-white'}`} title="Öncelikli Konuşmacı (Diğer Sesleri Otomatik Kıs)">
+                <button onClick={togglePrioritySpeaker} className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 shadow-md ${isPrioritySpeakerActive ? 'bg-amber-500 text-black shadow-amber-500/30 ring-2 ring-amber-300 font-bold' : 'bg-white/10 hover:bg-white/20 text-white'}`} title={t(language, 'prioritySpeakerBtn')} aria-label={t(language, 'prioritySpeakerBtn')}>
                   <Star className={`w-5 h-5 ${isPrioritySpeakerActive ? 'fill-black' : ''}`} />
                 </button>
               )}

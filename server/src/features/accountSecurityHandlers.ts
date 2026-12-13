@@ -4,6 +4,7 @@ import type { FriendRequest, RegisteredAccount, Server, User } from '../types.js
 import type { PushSubscriptionRecord } from '../storage.js';
 import { verifyTotpCode } from '../totp.js';
 import { hashPasswordAsync, verifyPasswordAsync } from '../utils/authCrypto.js';
+import { logger } from '../utils/logger.js';
 import { maskEmail } from '../utils/mailDelivery.js';
 import { validatePasswordAgainstPolicy } from '../utils/passwordPolicy.js';
 import { matchesServerMember } from '../utils/serverIdentity.js';
@@ -169,12 +170,12 @@ export function createAccountSecurityManager(deps: AccountSecurityDeps) {
     if (!mailRes.ok) {
       pendingPasswordResetOtps.delete(cleanEmail);
       const errDetail = mailRes.error || 'Bilinmeyen gönderim hatası.';
-      console.warn(`⚠️ [OTP-Reset] ${masked} için şifre sıfırlama maili gönderilemedi: ${errDetail}`);
+      logger.warn(`[OTP-Reset] ${masked} için şifre sıfırlama maili gönderilemedi: ${errDetail}`);
       deps.addAuditLog('SIFRE_SIFIRLAMA_MAIL_HATASI', `${masked} için şifre sıfırlama maili gönderilemedi: ${errDetail}`, 'warn');
       return { success: false, error: `Şifre sıfırlama e-postası gönderilemedi: ${errDetail}` };
     }
 
-    console.log(`✉️ [OTP-Reset] ${masked} adresine şifre sıfırlama kodu gönderildi (${mailRes.transport || 'mail'}).`);
+    logger.info(`[OTP-Reset] ${masked} adresine şifre sıfırlama kodu gönderildi (${mailRes.transport || 'mail'}).`);
     return { success: true, message: genericSuccess };
   };
 

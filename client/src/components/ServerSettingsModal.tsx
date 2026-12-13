@@ -374,10 +374,10 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
   return (
     <WorkspaceShell
       modalRef={modalRef}
-      ariaLabel={`${server.name} Sunucu Ayarları`}
+      ariaLabel={`${server.name} ${t(language, 'serverSettingsTitle')}`}
       accent="indigo"
       brandTitle={name || server.name}
-      brandSubtitle="Sunucu Ayarları"
+      brandSubtitle={t(language, 'serverSettingsTitle')}
       brandIcon={
         <div className="w-9 h-9 rounded-2xl bg-white/10 border border-white/15 overflow-hidden flex items-center justify-center shrink-0">
           {isImageAvatar(icon) ? <img src={icon} alt={name} className="w-full h-full object-cover" /> : <span className="text-lg">{icon || '💬'}</span>}
@@ -425,7 +425,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
           </button>
         ) : undefined
       }
-      breadcrumbs={['Sunucu Ayarları', tabTitles[activeTab]]}
+      breadcrumbs={[t(language, 'serverSettingsTitle'), tabTitles[activeTab]]}
       headerActionsSlot={
         <div className="flex items-center gap-2">
           {boostSummary.tier > 0 && <WorkspaceStatusBadge tone="amber" text={`Boost Seviye ${boostSummary.tier}`} />}
@@ -440,7 +440,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
               <span>Kaydedilmemiş sunucu ayarları var. Kaydetmeden çıkmak istiyor musunuz?</span>
             </span>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setConfirmCloseOpen(false)} className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition">İptal</button>
+              <button type="button" onClick={() => setConfirmCloseOpen(false)} className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition">{t(language, 'cancelAction')}</button>
               <button type="button" onClick={onClose} className="px-3 py-1 rounded-lg bg-rose-500/80 hover:bg-rose-500 text-xs font-bold text-white transition">Kaydetmeden Çık</button>
             </div>
           </div>
@@ -454,7 +454,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({ server
           title="Kaydedilmemiş sunucu değişiklikleri var"
           onReset={handleDiscardOverview}
           onSave={() => handleSaveSettings()}
-          saveLabel="Ayarları Kaydet"
+          saveLabel={t(language, 'saveChanges')}
           resetLabel="Geri Al"
         />
       }

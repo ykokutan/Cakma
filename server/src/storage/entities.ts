@@ -28,6 +28,7 @@ import {
   sqliteStore,
   writeUnifiedJsonDoc,
 } from './engine.js';
+import { logger } from '../utils/logger.js';
 
 export function loadAccounts(): Map<string, RegisteredAccount> {
   const map = new Map<string, RegisteredAccount>();
@@ -35,7 +36,7 @@ export function loadAccounts(): Map<string, RegisteredAccount> {
   list.forEach((acc) => {
     if (acc.username) map.set(acc.username.toLowerCase(), acc);
   });
-  console.log(`💾 [Storage] ${map.size} kayıtlı kullanıcı veritabanından yüklendi.`);
+  logger.info(`[Storage] ${map.size} kayıtlı kullanıcı veritabanından yüklendi.`);
   return map;
 }
 
@@ -64,7 +65,7 @@ export function deleteUserReadCursors(username: string) {
 export function loadServers(defaultServers: Server[]): Server[] {
   const loaded = safeReadJson<Server[]>('servers.json', []);
   if (loaded && loaded.length > 0) {
-    console.log(`💾 [Storage] ${loaded.length} sunucu ve rol yapılandırması yüklendi.`);
+    logger.info(`[Storage] ${loaded.length} sunucu ve rol yapılandırması yüklendi.`);
     return loaded;
   }
   safeWriteJson('servers.json', defaultServers);

@@ -2,6 +2,11 @@ import type { Socket } from 'socket.io';
 import type { ServerPermission, ServerRole, User } from '../types.js';
 import { findServerMember, getPersistentUserId, isServerOwner } from '../utils/serverIdentity.js';
 import { normalizeInviteSourceLabel } from '../utils/inviteAnalytics.js';
+import {
+  kickServerMemberSocketSchema,
+  timeoutServerMemberSocketSchema,
+  validateSocketPayload,
+} from '../validation/index.js';
 import type { ServerAdminHandlerDeps } from './serverAdminSocketHandlers.js';
 
 export function registerServerAdminRolesMembersAndEvents(socket: Socket, deps: ServerAdminHandlerDeps): void {
@@ -154,9 +159,14 @@ export function registerServerAdminRolesMembersAndEvents(socket: Socket, deps: S
     emitServerUpdatedToMembers(s);
   });
 
-  socket.on('kick_server_member', ({ serverId, targetUserId }: { serverId: string; targetUserId: string }) => {
+  socket.on('kick_server_member', (rawPayload: unknown) => {
     const user = activeUsers.get(socket.id);
     if (!user) return;
+    const parsed = validateSocketPayload(kickServerMemberSocketSchema, rawPayload, undefined, (err) => {
+      socket.emit('server_action_error', { message: err.error });
+    });
+    if (!parsed) return;
+    const { serverId, targetUserId } = parsed;
     const s = servers.find((srv) => srv.id === serverId);
     if (!s) return;
     if (!checkServerPermission(user, s, 'kick_members')) {
@@ -190,9 +200,14 @@ export function registerServerAdminRolesMembersAndEvents(socket: Socket, deps: S
     if (kickedName) emitToUserSockets(kickedName, 'server_removed', { serverId });
   });
 
-  socket.on('timeout_server_member', ({ serverId, targetUsername, durationMinutes }: { serverId: string; targetUsername: string; durationMinutes: number }) => {
+  socket.on('timeout_server_member', (rawPayload: unknown) => {
     const user = activeUsers.get(socket.id);
     if (!user) return;
+    const parsed = validateSocketPayload(timeoutServerMemberSocketSchema, rawPayload, undefined, (err) => {
+      socket.emit('server_action_error', { message: err.error });
+    });
+    if (!parsed) return;
+    const { serverId, targetUsername, durationMinutes } = parsed;
     const s = servers.find((srv) => srv.id === serverId);
     if (!s) return;
     if (!checkServerPermission(user, s, 'kick_members') && !checkServerPermission(user, s, 'mute_members')) {

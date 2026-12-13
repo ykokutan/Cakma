@@ -1,16 +1,16 @@
 {
-    "pub_date":  "2026-12-07T19:22:51Z",
-    "version":  "4.0.5",
-    "notes":  "Çakma v4.0.5 güncellemesi",
+    "pub_date":  "2026-12-13T14:35:18Z",
+    "version":  "4.0.6",
+    "notes":  "Çakma v4.0.6 güncellemesi",
     "android":  {
-                    "pub_date":  "2026-12-07T19:24:05Z",
+                    "pub_date":  "2026-12-13T14:36:53Z",
                     "url":  "https://ses.yahyakemalokutan.com/downloads/Cakma.apk",
-                    "version":  "4.0.5",
-                    "sha256":  "b0d6b37f45b44cd5c38ba6a5181fbd9291c08b5d661d471428bbdfc7a5725600"
+                    "version":  "4.0.6",
+                    "sha256":  "cd4b0362a0388c665a452a0c2b32acc35a1834099ca60eec4adbdfa0e8c5bdf0"
                 },
     "platforms":  {
                       "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUUh6WnBnYXJlMlJUWUt1S0ZyMHVnb2xHazlVbFRWZjRHR0NmN0lSNkw4K2xNZlpTZC8xODRJcG5PNTBkSGt3RzZlZVpSeDNMcm1PS1ZkRmx0M1ZCZDdzRTJtNnpFbXdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjcxMzcwCWZpbGU6w4dha21hXzQuMC41X3g2NC1zZXR1cC5leGUJdmVyc2lvbjo0LjAuNQo3ZU5nRFkzMmI1UThPQ2dyY0piSFFRTlZrZjUvZ2hhdE1TaFNsaWRCeFJNV091WU5LKzNwMXhlLyt6Wm1DWlVqMmNVcEJVVmc1dWFxMXRrckhPVDdCdz09Cg==",
+                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUUh6WnBnYXJlMlV4R1NDdU5lSE9FNVQyZUZQSEZrR08rcUJ2amhsUkpIUk9KRElSWVZOcUZWQ1JGNjBFVStJMzFYZmpmNjFJSEtabml0TEtzU29CVWNmSXNKSC9DOUFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTcyNTE3CWZpbGU6w4dha21hXzQuMC42X3g2NC1zZXR1cC5leGUJdmVyc2lvbjo0LjAuNgpnYWxQN01nWWUxbGdnb3gvR0pvbXhLRVJPT1B2bS9Ld2pXSDJTMnNjcXdXNjBXdkpwMVpoQ21MZ3UvR0pUWVBjK011VG9ENmtIYjRmU1lwS3F0a3NCdz09Cg==",
                                              "url":  "https://ses.yahyakemalokutan.com/downloads/Cakma-Setup.exe"
                                          }
                   }

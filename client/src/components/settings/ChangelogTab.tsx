@@ -15,11 +15,25 @@ export const ChangelogTab: React.FC<ChangelogTabProps> = ({ appVersion }) => {
       </div>
 
       <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-        {/* v4.0.5 - Latest */}
-        <div className="p-3.5 rounded-xl bg-gradient-to-br from-emerald-500/[0.14] via-sky-500/[0.10] to-indigo-500/[0.06] border border-emerald-400/35 space-y-2">
+        {/* v4.0.6 - Latest */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-cyan-500/[0.14] via-emerald-500/[0.10] to-indigo-500/[0.06] border border-cyan-400/35 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-cyan-200">v4.0.6 — Sıkı Medya Kartları, Ses Kalitesi Rozeti, 5-Dil i18n, Zod/Logger &amp; Android R8</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/30 text-cyan-100 font-semibold">Yeni</span>
+          </div>
+          <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
+            <li><span className="text-cyan-300 font-medium">Görsel/GIF Kart &amp; Lightbox Cilası:</span> Tekli resim ve GIF&apos;lerde sağdaki boş kutu kaldırıldı (`w-fit`, `object-contain`), köşeye `GIF` rozeti ve tek tıkla bağlantı kopyalama düğmesi, görsellere yükleme shimmer&apos;ı ve Lightbox&apos;a `0` sıfırlama kısayolu ile `aria-label` eklendi.</li>
+            <li><span className="text-emerald-300 font-medium">Ses Kalitesi &amp; Chunk Optimizasyonu:</span> Ses odası başlığında canlı `MOS` + `RTT ms` rozeti, konuşan üye kartlarında vurgulu halka ve ağır `ChatArea`/`VoiceRoomArea` alt modüllerinde tembel (`lazy`) parçalama uygulandı.</li>
+            <li><span className="text-sky-300 font-medium">5-Dil i18n, Zod &amp; Yapısal Logger:</span> Ses/medya/kanal/ayarlar arayüzüne +35 i18n anahtarı eklendi, yüksek trafikli API/Soket uç noktalarına Zod şemaları yayıldı ve sunucu/dedicated tarafındaki tüm doğrudan `console.*` çağrıları yapısal `logger`&apos;a taşındı.</li>
+            <li><span className="text-amber-300 font-medium">Android R8/ProGuard &amp; Bileşen Testleri:</span> Release APK derlemesinde R8 kod/kaynak küçültme (`minifyEnabled true`) aktif edildi; `BentoMediaGrid`, `ChatLightbox` ve dedicated HTTP/logger testleri eklendi.</li>
+          </ul>
+        </div>
+
+        {/* v4.0.5 */}
+        <div className="p-3.5 rounded-xl bg-gradient-to-br from-emerald-500/[0.12] via-sky-500/[0.08] to-indigo-500/[0.04] border border-white/10 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-emerald-200">v4.0.5 — Uçtan Uca Mimari Sertleştirme, Güvenlik &amp; Erişilebilirlik</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-100 font-semibold">Yeni</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-300 font-semibold">Önceki</span>
           </div>
           <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
             <li><span className="text-emerald-300 font-medium">Modüler Mimari &amp; Sıfır `any`:</span> İstemci, sunucu ve dedicated kaynaklarının tamamı &lt;800 satır modüllere bölündü; Zod v4 istek/soket doğrulama şemaları (`VALIDATION_ERROR`) ve katı ESLint `no-explicit-any: error` devreye alındı.</li>

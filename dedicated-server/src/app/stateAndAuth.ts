@@ -15,6 +15,7 @@ import type {
   DedicatedUser,
   DedicatedUserBadge,
 } from '../types.js';
+import { logger } from '../utils/logger.js';
 
 export const DEDICATED_DRAW_WORDS = [
   'araba', 'kedi', 'kopek', 'gunes', 'ev', 'agac', 'balik', 'roket',
@@ -75,7 +76,7 @@ export async function resolveAndVerifyLicenseAtStartup(
     }
   }
 
-  console.log('📡 Merkezi Lisans Sunucusu ile iletişim kuruluyor...');
+  logger.info('Merkezi Lisans Sunucusu ile iletişim kuruluyor...');
   for (const u of urls) {
     try {
       const res = await fetch(`${u}/api/dedicated/verify-license?licenseKey=${encodeURIComponent(config.licenseKey)}`, {
@@ -89,28 +90,21 @@ export async function resolveAndVerifyLicenseAtStartup(
         data?: LicenseData;
       };
       if (res.status === 403 || data.revoked || data.status === 'revoked') {
-        console.error('\n❌ ============================================================');
-        console.error('🚨 [LİSANS İPTAL EDİLMİŞ]: SUNUCU BAŞLATILAMAZ!');
-        console.error(`🚨 Sebep: ${data.error || 'Bu lisans anahtarı sistem yöneticisi tarafından feshedilmiştir.'}`);
-        console.error('❌ ============================================================\n');
+        logger.error(`[LİSANS İPTAL EDİLMİŞ]: ${data.error || 'Bu lisans anahtarı sistem yöneticisi tarafından feshedilmiştir.'}`);
         process.exit(1);
       }
       if (res.ok && data.valid && data.data) {
         if (!licenseResult.valid) {
           licenseResult = { valid: true, data: data.data };
         }
-        console.log('✓ MERKEZİ SUNUCU ONAYI: Lisans aktif ve onaylandı.');
+        logger.info('MERKEZİ SUNUCU ONAYI: Lisans aktif ve onaylandı.');
         return licenseResult.data || data.data;
       }
     } catch {}
   }
 
   if (!licenseResult.valid || !licenseResult.data) {
-    console.error('\n❌ ============================================================');
-    console.error('❌ [LİSANS HATASI]: SUNUCU BAŞLATILAMADI!');
-    console.error(`❌ Sebep: ${licenseResult.error || 'Geçersiz lisans anahtarı veya ana sunucuya ulaşılamadı.'}`);
-    console.error('❌ Lütfen sunucu sahibinden geçerli bir lisans temin edin.');
-    console.error('============================================================\n');
+    logger.error(`[LİSANS HATASI]: ${licenseResult.error || 'Geçersiz lisans anahtarı veya ana sunucuya ulaşılamadı.'}`);
     process.exit(1);
   }
 

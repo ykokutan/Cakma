@@ -4,6 +4,7 @@ import type { Express, RequestHandler, Response } from 'express';
 import type { Message } from '../types.js';
 import type { AuthenticatedRequest } from '../utils/adminAuth.js';
 import type { SqliteKvBackend } from '../sqliteStore.js';
+import { bookmarksUpsertBodySchema, missedCallsAckBodySchema, validateBody } from '../validation/index.js';
 
 export const MAX_BOOKMARKS_PER_USER = 200;
 export const MAX_MISSED_CALLS_PER_USER = 50;
@@ -270,7 +271,7 @@ export function registerUserProductivityRoutes(
     res.json({ ok: true, bookmarks });
   });
 
-  app.put('/api/bookmarks', deps.requireAuth, (req, res: Response) => {
+  app.put('/api/bookmarks', deps.requireAuth, validateBody(bookmarksUpsertBodySchema), (req, res: Response) => {
     const username = (req as AuthenticatedRequest).authUser?.username;
     if (!username) {
       res.status(401).json({ ok: false, error: 'Oturum gerekli.' });
@@ -324,7 +325,7 @@ export function registerUserProductivityRoutes(
     res.json({ ok: true, calls, unreadCount });
   });
 
-  app.post('/api/calls/missed/ack', deps.requireAuth, (req, res: Response) => {
+  app.post('/api/calls/missed/ack', deps.requireAuth, validateBody(missedCallsAckBodySchema), (req, res: Response) => {
     const username = (req as AuthenticatedRequest).authUser?.username;
     if (!username) {
       res.status(401).json({ ok: false, error: 'Oturum gerekli.' });

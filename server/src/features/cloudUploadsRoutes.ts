@@ -11,6 +11,7 @@ import {
 } from '../utils/s3BackupUploader.js';
 import { collectProtectedMediaUrls } from '../utils/uploadCleaner.js';
 import { validateAttachmentSafety } from '../utils/security.js';
+import { logger } from '../utils/logger.js';
 import { AuthenticatedRequest, extractSessionToken } from '../utils/adminAuth.js';
 import type { CloudSyncContext } from './cloudSyncAndEvents.js';
 
@@ -169,7 +170,7 @@ export function registerCloudUploadsRoutes(params: {
           },
         };
       }
-      console.warn('⚠️ [S3 Medya] S3 yükleme başarısız, yerel diske düşülüyor:', s3Res.error);
+      logger.warn('[S3 Medya] S3 yükleme başarısız, yerel diske düşülüyor', { error: s3Res.error });
     }
 
     const maxDiskMb = Math.max(0.01, context?.maxUploadsDiskMb ?? (Number(process.env.MAX_UPLOADS_DISK_MB) || 2048));
@@ -183,7 +184,7 @@ export function registerCloudUploadsRoutes(params: {
       ensureUploadsDir();
       await fs.promises.writeFile(path.join(uploadsDir, storedName), up.buffer);
     } catch (err) {
-      console.error('❌ [Upload] Dosya yazılamadı:', err);
+      logger.error('[Upload] Dosya yazılamadı', { err });
       return { ok: false, status: 500, error: 'Dosya sunucuya kaydedilemedi.' };
     }
 

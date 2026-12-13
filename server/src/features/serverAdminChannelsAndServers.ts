@@ -15,7 +15,11 @@ import { SERVER_TEMPLATES } from './webhooksAndTemplatesRoutes.js';
 import { getPersistentUserId, isServerOwner } from '../utils/serverIdentity.js';
 import { isUserMemberOfServer } from '../utils/serverDiscovery.js';
 import { validatePayload } from '../utils/socketGuard.js';
-import { validateSocketPayload } from '../validation/index.js';
+import {
+  deleteServerSocketSchema,
+  leaveServerSocketSchema,
+  validateSocketPayload,
+} from '../validation/index.js';
 import type { ServerAdminHandlerDeps } from './serverAdminSocketHandlers.js';
 
 interface BackupCategoryInput {
@@ -656,9 +660,14 @@ export function registerServerAdminChannelsAndServers(socket: Socket, deps: Serv
     emitToChannelAudience(channelId, serverId, 'channel_messages_cleared', { channelId, messages: messages[channelId] });
   });
 
-  socket.on('delete_server', ({ serverId }: { serverId: string }) => {
+  socket.on('delete_server', (rawPayload: unknown) => {
     const user = activeUsers.get(socket.id);
     if (!user) return;
+    const parsed = validateSocketPayload(deleteServerSocketSchema, rawPayload, undefined, (err) => {
+      socket.emit('server_action_error', { message: err.error });
+    });
+    if (!parsed) return;
+    const { serverId } = parsed;
     const sIdx = servers.findIndex((srv) => srv.id === serverId);
     if (sIdx === -1) return;
     const s = servers[sIdx];
@@ -680,9 +689,14 @@ export function registerServerAdminChannelsAndServers(socket: Socket, deps: Serv
     for (const sId of recipientSocketIds) io.to(sId).emit('server_deleted', { serverId });
   });
 
-  socket.on('leave_server', ({ serverId }: { serverId: string }) => {
+  socket.on('leave_server', (rawPayload: unknown) => {
     const user = activeUsers.get(socket.id);
-    if (!user || !serverId) return socket.emit('leave_server_response', { success: false, error: 'Geçersiz istek.' });
+    if (!user) return socket.emit('leave_server_response', { success: false, error: 'Geçersiz istek.' });
+    const parsed = validateSocketPayload(leaveServerSocketSchema, rawPayload, undefined, (err) => {
+      socket.emit('leave_server_response', { success: false, error: err.error });
+    });
+    if (!parsed) return;
+    const { serverId } = parsed;
     const srv = servers.find((s) => s.id === serverId);
     if (!srv) return socket.emit('leave_server_response', { success: false, error: 'Sunucu bulunamadı.' });
     if (isServerOwner(user, srv)) {

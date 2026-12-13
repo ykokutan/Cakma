@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { X, ZoomIn, ZoomOut, RotateCcw, RotateCw, ChevronLeft, ChevronRight, Download, Copy, Check } from 'lucide-react';
+import { AuthContext } from '../context/AuthContext';
+import { t, type AppLanguage } from '../utils/i18n';
 
 export interface LightboxImageItem {
   url: string;
@@ -12,6 +14,7 @@ interface ChatLightboxProps {
   currentIndex: number;
   onChangeIndex: (index: number) => void;
   onClose: () => void;
+  language?: AppLanguage;
 }
 
 export const ChatLightbox: React.FC<ChatLightboxProps> = ({
@@ -19,7 +22,10 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
   currentIndex,
   onChangeIndex,
   onClose,
+  language: languageProp,
 }) => {
+  const authCtx = useContext(AuthContext);
+  const language: AppLanguage = authCtx?.language ?? languageProp ?? 'tr';
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -76,6 +82,9 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         setRotation((r) => (r + 90) % 360);
+      } else if (e.key === '0') {
+        e.preventDefault();
+        resetView();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -104,7 +113,7 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
       >
         <div className="min-w-0 flex items-center gap-2 text-xs">
           <span className="font-semibold truncate max-w-[240px]">
-            {active.name || 'Görsel Önizleme'}
+            {active.name || t(language, 'imagePreview')}
           </span>
           {active.author && (
             <span className="text-white/50 truncate">· @{active.author}</span>
@@ -121,18 +130,20 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
             type="button"
             onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
             className="p-1.5 rounded-lg hover:bg-white/15 text-white/80 hover:text-white transition"
-            title="Uzaklaştır (-)"
+            title={t(language, 'zoomOut')}
+            aria-label={t(language, 'zoomOut')}
           >
             <ZoomOut className="w-4 h-4" />
           </button>
-          <span className="text-[11px] font-mono text-white/75 w-11 text-center">
+          <span className="text-[11px] font-mono text-white/75 w-11 text-center" data-testid="lightbox-zoom-value">
             %{Math.round(zoom * 100)}
           </span>
           <button
             type="button"
             onClick={() => setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))))}
             className="p-1.5 rounded-lg hover:bg-white/15 text-white/80 hover:text-white transition"
-            title="Yakınlaştır (+)"
+            title={t(language, 'zoomIn')}
+            aria-label={t(language, 'zoomIn')}
           >
             <ZoomIn className="w-4 h-4" />
           </button>
@@ -140,7 +151,8 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
             type="button"
             onClick={() => setRotation((r) => (r + 90) % 360)}
             className="p-1.5 rounded-lg hover:bg-white/15 text-white/80 hover:text-white transition"
-            title="Döndür (R)"
+            title={t(language, 'rotateImage')}
+            aria-label={t(language, 'rotateImage')}
           >
             <RotateCw className="w-3.5 h-3.5" />
           </button>
@@ -148,7 +160,8 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
             type="button"
             onClick={resetView}
             className="p-1.5 rounded-lg hover:bg-white/15 text-white/70 hover:text-white transition"
-            title="Sıfırla (%100)"
+            title={t(language, 'resetZoom')}
+            aria-label={t(language, 'resetZoom')}
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -157,7 +170,8 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
             type="button"
             onClick={handleCopy}
             className="p-1.5 rounded-lg hover:bg-white/15 text-white/80 hover:text-white transition"
-            title="Bağlantıyı Kopyala"
+            title={copied ? t(language, 'linkCopied') : t(language, 'copyLink')}
+            aria-label={copied ? t(language, 'linkCopied') : t(language, 'copyLink')}
           >
             {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
           </button>
@@ -167,7 +181,8 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             className="p-1.5 rounded-lg hover:bg-white/15 text-white/80 hover:text-white transition"
-            title="İndir"
+            title={t(language, 'downloadMedia')}
+            aria-label={t(language, 'downloadMedia')}
           >
             <Download className="w-4 h-4" />
           </a>
@@ -175,7 +190,8 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg bg-white/10 hover:bg-rose-500/80 text-white transition ml-1"
-            title="Kapat (Esc)"
+            title={`${t(language, 'closeAction')} (Esc)`}
+            aria-label={`${t(language, 'closeAction')} (Esc)`}
           >
             <X className="w-4 h-4" />
           </button>
@@ -210,7 +226,8 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
               onChangeIndex((safeIndex - 1 + images.length) % images.length);
             }}
             className="fixed left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/65 hover:bg-black/90 border border-white/15 text-white flex items-center justify-center shadow-xl transition"
-            title="Önceki Görsel (←)"
+            title={t(language, 'prevImage')}
+            aria-label={t(language, 'prevImage')}
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -218,7 +235,7 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
 
         <img
           src={active.url}
-          alt={active.name || 'Önizleme'}
+          alt={active.name || t(language, 'imagePreview')}
           draggable={false}
           onClick={(e) => e.stopPropagation()}
           onDoubleClick={(e) => {
@@ -274,7 +291,8 @@ export const ChatLightbox: React.FC<ChatLightboxProps> = ({
               onChangeIndex((safeIndex + 1) % images.length);
             }}
             className="fixed right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/65 hover:bg-black/90 border border-white/15 text-white flex items-center justify-center shadow-xl transition"
-            title="Sonraki Görsel (→)"
+            title={t(language, 'nextImage')}
+            aria-label={t(language, 'nextImage')}
           >
             <ChevronRight className="w-5 h-5" />
           </button>

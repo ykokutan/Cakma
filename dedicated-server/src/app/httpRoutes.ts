@@ -7,6 +7,7 @@ import { registerDedicatedParityRoutes } from '../parityFeatures.js';
 import { normalizeDedicatedAntiRaidConfig } from '../parityHelpers.js';
 import { getDedicatedStorageEngineName } from '../storage.js';
 import type { DedicatedRuntimeConfig, DedicatedServerContext } from '../types.js';
+import { logger } from '../utils/logger.js';
 import {
   dedicatedRevokeLicenseBodySchema,
   dedicatedTranslateBodySchema,
@@ -80,7 +81,7 @@ export function createDedicatedCorsMiddleware(config: DedicatedRuntimeConfig, ma
       if (first) corsWarnedAt.delete(first);
     }
     corsWarnedAt.set(origin, now);
-    console.warn(`⚠️ [CORS] Engellenen origin: ${origin}${host ? ` (host=${host})` : ''}`);
+    logger.warn(`[CORS] Engellenen origin: ${origin}${host ? ` (host=${host})` : ''}`);
   }
 
   function isDedicatedOriginAllowed(origin: string | undefined, requestHost?: string): boolean {
@@ -194,7 +195,7 @@ export function registerDedicatedHttpRoutes(app: express.Express, ctx: Dedicated
     res.json({
       ok: true,
       serverName: config.serverName,
-      version: '4.0.5',
+      version: '4.0.6',
       uptimeSeconds: Math.round(process.uptime()),
       memoryRssMb: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
       memoryHeapMb: Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10,
@@ -274,7 +275,7 @@ export function registerDedicatedHttpRoutes(app: express.Express, ctx: Dedicated
         normalizedSource
       )}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(rawText)}`;
       const upstream = await fetch(gtxUrl, {
-        headers: { 'User-Agent': 'CakmaDedicated/4.0.5' },
+        headers: { 'User-Agent': 'CakmaDedicated/4.0.6' },
         signal: AbortSignal.timeout(5000),
       });
       if (!upstream.ok) {
@@ -490,7 +491,7 @@ export function registerDedicatedHttpRoutes(app: express.Express, ctx: Dedicated
 
   registerDedicatedParityRoutes(app, {
     getServerName: () => String(config.serverName || 'Çakma Dedicated'),
-    getVersion: () => '4.0.5',
+    getVersion: () => '4.0.6',
     getStorageEngine: () => getDedicatedStorageEngineName(),
     getOnlineCount: () => connectedUsers.size,
     getMaxSlots: () => Number(license.maxSlots || 50),
@@ -504,7 +505,7 @@ export function registerDedicatedHttpRoutes(app: express.Express, ctx: Dedicated
   });
 
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    console.error('❌ [HTTP Error]:', err instanceof Error ? err.message : String(err));
+    logger.error('[HTTP Error]', { error: err instanceof Error ? err.message : String(err) });
     if (res.headersSent) return;
     res.status(500).json({ success: false, error: 'Sunucu içi hata oluştu.' });
   });

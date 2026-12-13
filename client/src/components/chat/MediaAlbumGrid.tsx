@@ -34,12 +34,12 @@ export const MediaAlbumGrid: React.FC<MediaAlbumGridProps> = ({ items, onOpenLig
   if (items.length === 1) {
     const single = items[0];
     return (
-      <div className="relative group/att overflow-hidden rounded-xl max-w-md">
+      <div className="relative group/att inline-block w-fit max-w-full sm:max-w-md overflow-hidden rounded-xl align-top">
         <SafeChatImage
           src={single.url}
           alt={single.name}
           onClick={() => onOpenLightbox(single.url)}
-          className="max-h-64 max-w-full rounded-xl cursor-pointer hover:opacity-95 transition object-cover shadow-lg"
+          className="block max-h-80 max-w-full w-auto h-auto rounded-xl cursor-pointer hover:opacity-95 transition object-contain shadow-lg"
         />
         <div className="absolute top-2 right-2 opacity-0 group-hover/att:opacity-100 transition flex items-center gap-1.5">
           <a
